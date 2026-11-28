@@ -27,6 +27,85 @@ LATER = '2026-11-02T01:02:03.000004Z'
 EARLIER = '2026-10-31T01:02:03.000004Z'
 
 
+def _diagnose_label_install_catalog(db, expected_schema):
+    """Private-fixture metadata only; always roll back and retain the real failure."""
+    import hashlib
+    import json
+    import re
+    import traceback
+    report = {'version': 1, 'kind': 'label_v9_catalog_diagnostic', 'diagnostic_only': True,
+              'stage': 'precondition', 'savepoint_started': False, 'rollback_complete': False}
+    try:
+        if (not re.fullmatch(r'ss_test_[a-f0-9]{32}', expected_schema)
+                or db.autocommit is not False
+                or db.execute('SELECT pg_catalog.current_schema() AS name').fetchone()['name'] != expected_schema
+                or [r['version'] for r in db.execute('SELECT version FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()] != list(range(1,16))
+                or schema_v9.inspect(db).state != 'absent'):
+            report['outcome'] = 'OWNED_EMPTY_FULL_CORE_PRECONDITION_DENIED'
+            return
+        db.execute('SAVEPOINT fixture_label_catalog_diagnostic')
+        report['savepoint_started'] = True
+        report['stage'] = 'pinned_ddl'
+        db.execute(schema_v9._read_install_sql(expected_schema), prepare=False)
+        report['stage'] = 'native_catalog_attestation'
+        result = schema_v9._inspect(db, expected_schema=expected_schema)
+        report['outcome'] = 'INSPECT_RETURNED_' + result.state.upper()
+    except Exception as error:
+        report['outcome'] = 'ORIGINAL_ATTESTATION_STILL_DENIED'
+        report['error_type'] = type(error).__name__[:80]
+        state = getattr(error, 'sqlstate', None)
+        report['sqlstate'] = state if type(state) is str and re.fullmatch(r'[A-Z0-9]{5}', state) else None
+        frames = []
+        for frame, line in traceback.walk_tb(error.__traceback__):
+            if frame.f_code.co_filename != schema_v9.__file__:
+                continue
+            row = {'module': 'hosted.intake_label_schema', 'function': frame.f_code.co_name, 'line': line}
+            local = frame.f_locals
+            spec, constraint = local.get('spec'), local.get('constraint')
+            if isinstance(spec, schema_v9.TableSpec) and spec.name in schema_v9.TABLES:
+                row['declared_table'] = spec.name
+            if isinstance(constraint, schema_v9.ConstraintSpec):
+                row['declared_constraint'] = constraint.name
+            for name in ('actual', 'expected'):
+                if type(local.get(name)) in (dict, tuple, list):
+                    row[name + '_count'] = len(local[name])
+            catalog_row = local.get('row')
+            if type(catalog_row) is dict:
+                fields = ('kind', 'no_inherit', 'enforced', 'period', 'columns', 'ref_columns',
+                          'check_definition', 'builtin_dependencies', 'collation', 'options', 'source')
+                row['known_catalog_field_types'] = {name: type(catalog_row.get(name)).__name__ for name in fields if name in catalog_row}
+                if isinstance(constraint, schema_v9.ConstraintSpec) and constraint.kind == 'c':
+                    try:
+                        wanted = schema_v9._check_tokens('CHECK (' + constraint.expression + ')')
+                        got = schema_v9._check_tokens(catalog_row.get('check_definition'))
+                        index = next((i for i in range(min(len(wanted), len(got))) if wanted[i] != got[i]), min(len(wanted), len(got)))
+                        known = set(wanted)
+                        token = got[index] if index < len(got) else None
+                        row['check_tokens'] = {'expected_count': len(wanted), 'actual_count': len(got), 'first_difference': index,
+                            'expected_token': wanted[index] if index < len(wanted) else None,
+                            'actual_token_if_already_in_declared_vocabulary': token if token in known else None,
+                            'unexpected_actual_token_sha256': hashlib.sha256(token.encode()).hexdigest() if token is not None and token not in known else None}
+                    except schema_v9.LabelSchemaError:
+                        row['check_tokens'] = {'typed_token_validation_denied': True}
+            frames.append(row)
+            if len(frames) == 12:
+                break
+        report['owned_frames'] = frames
+    finally:
+        if report['savepoint_started']:
+            try:
+                db.execute('ROLLBACK TO SAVEPOINT fixture_label_catalog_diagnostic')
+                db.execute('RELEASE SAVEPOINT fixture_label_catalog_diagnostic')
+                report['rollback_complete'] = True
+            except Exception as error:
+                report['rollback_error_type'] = type(error).__name__[:80]
+        encoded = json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False)
+        if len(encoded.encode('utf-8')) > 16384:
+            encoded = json.dumps({'version': 1, 'kind': 'label_v9_catalog_diagnostic', 'diagnostic_only': True,
+                                  'outcome': 'BOUNDED_DIAGNOSTIC_OVERFLOW', 'rollback_complete': report['rollback_complete']})
+        print('SS_LABEL_SCHEMA_DIAGNOSTIC ' + encoded)
+
+
 class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixture):
     @classmethod
     def setUpClass(cls):
@@ -38,7 +117,14 @@ class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixt
                 cls.core_ledger_before_label_install = db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()
                 if [row['version'] for row in cls.core_ledger_before_label_install] != list(range(1,16)):
                     raise AssertionError('Exact full core migration ledger 1..15 required before label installation')
-                cls.v9_before = schema_v9.install(db)
+                try:
+                    cls.v9_before = schema_v9.install(db)
+                except schema_v9.LabelSchemaError:
+                    try:
+                        _diagnose_label_install_catalog(db, cls.schema)
+                    except Exception:
+                        pass
+                    raise
                 if cls.v9_before.state != 'present' or cls.v9_before.version != 9:
                     raise AssertionError('Exact existing v9 schema required')
                 db.execute(store.migration_proposal(cls.schema))

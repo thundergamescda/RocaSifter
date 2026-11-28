@@ -2,8 +2,8 @@
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
   "status": "SOURCE_DATA_PREPARATION_ONLY_NEW_EXECUTION_UNRUN",
-  "current_public_commit": "b80545f4790bbb063ce92a83acf2ef07e3878c36",
-  "current_public_tree": "cf34c991b7316e31b45d5709c4a9d5ff8a6b73f1",
+  "current_public_commit": "5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac",
+  "current_public_tree": "0f26be67c2f16124ead6215b55424d7554691f8f",
   "public_copied_selection_count": 279,
   "public_source_pins": {
     "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\fixed-driver-commerce-candidate-20261123-r1\\PUBLIC_SOURCE_PINS.json",
@@ -284,8 +284,8 @@
       {
         "module": "test_label_policy_store_postgres",
         "path": "test_label_policy_store_postgres.py",
-        "bytes": 33582,
-        "sha256": "22ab2b126b961aab3584684ffe12d2ebbcc8201323bb5f4f532ea9e1db4eabe0",
+        "bytes": 38952,
+        "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1",
         "historical_byte_exact": false,
         "frozen_component_body_exact": false,
         "previous24_method_bodies_exact": true
@@ -293,8 +293,8 @@
       {
         "module": "test_label_postgres_store_postgres",
         "path": "test_label_postgres_store_postgres.py",
-        "bytes": 39544,
-        "sha256": "4011406c5c8e99daebb2b76f442bccd249ed1924777d0957a5f39084565b0b17",
+        "bytes": 39879,
+        "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef",
         "historical_byte_exact": false,
         "frozen_component_body_exact": true
       }
@@ -1806,8 +1806,8 @@
         ],
         "definition": {
           "path": "test_hosted_intake_label_schema.py",
-          "bytes": 32655,
-          "sha256": "9922876301adac4cf66c48b9cdc3078e5700c746272efaf104e223ec580b58e3",
+          "bytes": 32959,
+          "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a",
           "historical_byte_exact": false
         },
         "summary_name": "unit-label-schema-summary.json",
@@ -2089,5 +2089,101 @@
     "old600_ids_retained": true,
     "old99_unit_ids_and_definitions_retained": true,
     "actual_new_execution": "UNRUN"
+  },
+  "reviewed_catalog_diagnostic_and_historical_comment_correction": {
+    "status": "CONDITIONAL_GRANT_PENDING_COMPLETE_MERGED_AND_CANONICAL_REVIEW",
+    "expected_parent": "5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac",
+    "expected_parent_tree": "0f26be67c2f16124ead6215b55424d7554691f8f",
+    "grant": {
+      "path": "ROOT_MAINTAINED604126_CATALOG_DIAGNOSTIC_CONDITIONAL_CI_GRANT_20261127_r1.json",
+      "bytes": 3398,
+      "sha256": "51ea3b7b523a6424d3660a6d805deb61b4a88a26da42809b22f10dfb8e12a8bc",
+      "git_blob_sha1": "1eb010ee57b682a2ac4c9efc88dc2bb3096de8fb"
+    },
+    "diagnostic_source_review": {
+      "path": "INDEPENDENT_LABEL_CATALOG_DIAGNOSTIC_R2_SOURCE_CLOSURE_20261127_r1.json",
+      "bytes": 3038,
+      "sha256": "12dae7895262fedcf541377545c01835924ae7ac517d03cf7ee2f6d4fdad5f42",
+      "git_blob_sha1": "a8ad208ff9c4ddcae7b88808240da285ab26a3d7"
+    },
+    "core_comment_source_review": {
+      "path": "INDEPENDENT_CORE_SCHEMA_COMMENT_RELOCATION_SOURCE_REVIEW_20261127_r1.json",
+      "bytes": 2620,
+      "sha256": "9eafd57d70e6f15b746a8f5e226712a427e985c69fc6aecd1433417e4f7188e8",
+      "git_blob_sha1": "0027c574e5310bc1fa83536fb2322ca2924d45a1"
+    },
+    "source_corrections": [
+      {
+        "path": "test_hosted_intake_label_schema.py",
+        "before": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 32655,
+          "sha256": "9922876301adac4cf66c48b9cdc3078e5700c746272efaf104e223ec580b58e3",
+          "git_blob_sha1": "a8b3f3c53a1a526288012559c15ff1125f3d6a5a"
+        },
+        "after": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 32959,
+          "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a",
+          "git_blob_sha1": "cc92cb7edb9136f5bbef50f3bd1a70cbdad9b689"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_label_policy_store_postgres.py",
+        "before": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 33582,
+          "sha256": "22ab2b126b961aab3584684ffe12d2ebbcc8201323bb5f4f532ea9e1db4eabe0",
+          "git_blob_sha1": "42b448baa45bd234d4dd7a38ce07e4bbd8953c23"
+        },
+        "after": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 38952,
+          "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1",
+          "git_blob_sha1": "64aff0c2a05e79767c12c93063e124a2bfe03e3f"
+        },
+        "literal_operations": 3,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_label_postgres_store_postgres.py",
+        "before": {
+          "path": "test_label_postgres_store_postgres.py",
+          "bytes": 39544,
+          "sha256": "4011406c5c8e99daebb2b76f442bccd249ed1924777d0957a5f39084565b0b17",
+          "git_blob_sha1": "78882c7dbab9b7eab666016dcac6c8a714956f96"
+        },
+        "after": {
+          "path": "test_label_postgres_store_postgres.py",
+          "bytes": 39879,
+          "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef",
+          "git_blob_sha1": "60d07671f991aadc1274479f177927a0f8664a6e"
+        },
+        "literal_operations": 2,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "hosted/schema.sql",
+        "before": {
+          "path": "hosted/schema.sql",
+          "bytes": 102908,
+          "sha256": "a2ef78b5d05264b3d8339b784bc9790976f8655bee85e78390a3a7132555ef6e",
+          "git_blob_sha1": "2a1bff758ac81c3aee880af58483cbce46ca9a63"
+        },
+        "after": {
+          "path": "hosted/schema.sql",
+          "bytes": 102908,
+          "sha256": "ac726fd6d6b30d962e3dd141e2060957d4b6bfec63d47b366d683858f933fece",
+          "git_blob_sha1": "d28b818b475fdec29f68deaa433e48179da3f141"
+        },
+        "literal_operations": 2,
+        "full_roundtrip_verified": true
+      }
+    ],
+    "native_catalog_cause": "UNOBSERVED_NO_RULE_RELAXATION",
+    "all_counts_and_ids_unchanged": true,
+    "new_runtime_acceptance": "UNRUN"
   }
 }

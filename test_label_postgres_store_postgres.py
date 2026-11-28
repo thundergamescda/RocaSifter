@@ -60,7 +60,15 @@ class PostgreSQLArtifactRepositoryAcceptance(settlement_fixture._PostgreSQLSettl
         super().setUpClass()
         # The inherited fixture creates its own UUID schema and TLS connections.
         with cls.database.transaction() as db:
-            state = schema_v9.install(db)
+            try:
+                state = schema_v9.install(db)
+            except schema_v9.LabelSchemaError:
+                try:
+                    from test_label_policy_store_postgres import _diagnose_label_install_catalog
+                    _diagnose_label_install_catalog(db, cls.schema)
+                except Exception:
+                    pass
+                raise
             if state.version != 9 or state.state != 'present':
                 raise AssertionError('Actual v9 schema installation required')
             db.execute(POLICY_FIXTURE_SQL.format(s='"' + cls.schema + '"'))

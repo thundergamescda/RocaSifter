@@ -363,9 +363,16 @@ class IntakeLabelSchemaMetadataTests(unittest.TestCase):
             self.assertNotEqual(changed,row['source']); row['source']=changed
             self.assertDenied(ScriptedCatalog(m))
     def test_wrong_stored_function_namespace_or_nonbuiltin_check_dependency_denies(self):
-        m = catalog(); m['functions'][0]['source']=m['functions'][0]['source'].replace('"public"','"ss_test_'+'b'*32+'"')
+        m = catalog()
+        row = next(r for r in m['functions'] if r['name']=='ss_intake_label_publications_guard_v9')
+        self.assertIn('"public"',row['source'])
+        changed = row['source'].replace('"public"','"ss_test_'+'b'*32+'"')
+        self.assertNotEqual(changed,row['source'])
+        row['source'] = changed
         self.assertDenied(ScriptedCatalog(m))
-        m = catalog(); family_constraints(m,'c')[0]['builtin_dependencies']=False
+        m = catalog(); constraint = family_constraints(m,'c')[0]
+        constraint['builtin_dependencies'] = False
+        self.assertIs(constraint['builtin_dependencies'],False)
         self.assertDenied(ScriptedCatalog(m))
     def test_schema_spec_and_raw_orders_are_frozen_and_lifecycle_never_enabled(self):
         self.assertEqual(tuple(len(schema.RAW_FIELDS[t]) for t in schema.TABLES),(20,19,27,26,13))

@@ -210,7 +210,7 @@
     {
       "path": "hosted/schema.sql",
       "bytes": 102908,
-      "sha256": "a2ef78b5d05264b3d8339b784bc9790976f8655bee85e78390a3a7132555ef6e"
+      "sha256": "ac726fd6d6b30d962e3dd141e2060957d4b6bfec63d47b366d683858f933fece"
     },
     {
       "path": "hosted/security.py",
@@ -704,8 +704,8 @@
     },
     {
       "path": "test_hosted_intake_label_schema.py",
-      "bytes": 32655,
-      "sha256": "9922876301adac4cf66c48b9cdc3078e5700c746272efaf104e223ec580b58e3"
+      "bytes": 32959,
+      "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a"
     },
     {
       "path": "test_hosted_intake_postgres.py",
@@ -979,13 +979,13 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 33582,
-      "sha256": "22ab2b126b961aab3584684ffe12d2ebbcc8201323bb5f4f532ea9e1db4eabe0"
+      "bytes": 38952,
+      "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39544,
-      "sha256": "4011406c5c8e99daebb2b76f442bccd249ed1924777d0957a5f39084565b0b17"
+      "bytes": 39879,
+      "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef"
     },
     {
       "path": "test_notice_packaging.py",
@@ -1189,8 +1189,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 478770,
-      "sha256": "29f1bb45ec8829696fcd0c8d349ad894b347b36304195c81aa170273ffd52fd7"
+      "bytes": 480852,
+      "sha256": "dd03e83143771d19089fc4794032b4dd8c61c82da3223da2aff4e04dfcf41d6f"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
@@ -1244,8 +1244,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 240513,
-      "sha256": "cd4ee053a6b03bbb6b9ba13ef476991693cfa2114e89a8565555d47ce287db31"
+      "bytes": 244675,
+      "sha256": "472a8c8b6568da51a6f47a64f58ed53cdf6bd319f6c87b3ec49c41bdf3a57e9f"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
