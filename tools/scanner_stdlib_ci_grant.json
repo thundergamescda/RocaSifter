@@ -1,0 +1,8 @@
+{
+  "format": "stock-and-sleeve:scanner-stdlib-ci-grant:v1",
+  "execution_hold": null,
+  "host_execution_admitted": true,
+  "source_manifest_sha256": "66ff02d7a157bb408137f7eec240a5509ea487768902623cb6ba7a7573596a10",
+  "source_review_sha256": "f2602e80a944ea3cc886b403f4e6f6a74c378a8bdd8c6ebfc0ab2d6ff846b104",
+  "foundation_scope": "fresh-github-ubuntu24-python31216-stdlib-functional-only"
+}

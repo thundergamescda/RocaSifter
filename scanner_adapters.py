@@ -210,7 +210,8 @@ def _quantity(value):
 def _combined_condition(value):
     """TCG inventory condition labels can carry printing; do not guess treatments."""
     key = _key(value)
-    for suffix in ('reverse holofoil', 'reverse holo', 'holofoil', 'foil'):
+    for suffix in ('reverse holofoil', 'reverse holo', 'reverse foil', 'holofoil',
+                   'holo foil', 'non-foil', 'nonfoil', 'non foil', 'normal', 'holo', 'foil'):
         if key.endswith(' ' + suffix):
             condition = key[:-len(suffix)].strip()
             if condition in CONDITIONS:

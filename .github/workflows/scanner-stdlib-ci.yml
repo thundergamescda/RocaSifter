@@ -1,0 +1,46 @@
+name: Stock & Sleeve scanner stdlib functional acceptance
+run-name: Scanner64 source ${{ github.sha }}
+
+'on':
+  push:
+    branches:
+      - 'stock-sleeve-scanner-ci-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scanner-stdlib-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scanner_stdlib_64:
+    name: 'Stock & Sleeve scanner stdlib64'
+    # Source-only preview. A fresh exact Root grant and activation are required.
+    if: github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact reviewed source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Run fixed64 stdlib tests with private owned staging
+        env:
+          SS_SCANNER_SOURCE_SHA: ${{ github.sha }}
+          SS_SCANNER_RUN_ID: ${{ github.run_id }}
+          SS_SCANNER_ATTEMPT: ${{ github.run_attempt }}
+          SS_SCANNER_GRANT_SHA256: 74a178a8c3958d2eb457a1cd69435ac24d13841d52a8073647d96e30e6177ca7
+        run: |
+          test "$(/usr/bin/git rev-parse --verify HEAD)" = "$SS_SCANNER_SOURCE_SHA"
+          test "$(/usr/bin/git rev-parse --verify HEAD^)" = '5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac'
+          exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+            HOME="$RUNNER_TEMP" RUNNER_TEMP="$RUNNER_TEMP" \
+            SS_SCANNER_SOURCE_SHA="$SS_SCANNER_SOURCE_SHA" \
+            SS_SCANNER_PARENT_SHA=5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac \
+            SS_SCANNER_RUN_ID="$SS_SCANNER_RUN_ID" SS_SCANNER_ATTEMPT="$SS_SCANNER_ATTEMPT" \
+            SS_SCANNER_IMAGE_VERSION="$ImageVersion" SS_SCANNER_GRANT_SHA256="$SS_SCANNER_GRANT_SHA256" \
+            /usr/bin/setpriv --no-new-privs \
+            /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/run_scanner_stdlib_ci.py
