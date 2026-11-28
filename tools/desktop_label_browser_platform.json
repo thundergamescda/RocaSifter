@@ -13,8 +13,8 @@
   "runtime_source_files": [
     {
       "name": "desktop_label_browser_platform_runtime.py",
-      "bytes": 46545,
-      "sha256": "e0bebf899f83b1889417aa5bb1867f631f7f64cf08c95a07fc302ee467ce5ba1"
+      "bytes": 51868,
+      "sha256": "d45e1af02afef4dc68e5a32ddf3cb800ccc4dcc78ec5e8075633ac8c2eb44e35"
     },
     {
       "name": "desktop_label_browser_platform_sandbox.py",

@@ -103,7 +103,7 @@ def pinned_json(path, expected=None):
 
 
 def save(name, value):
-    require(name in ('desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'platform-foundation.json', 'platform-native-mappings.json', 'desktop-runtime-failure.json'), 'FIXED_RUNTIME_REPORT_NAME')
+    require(name in ('desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'platform-foundation.json', 'platform-native-mappings.json', 'desktop-runtime-failure.json', 'desktop-browser-startup.json'), 'FIXED_RUNTIME_REPORT_NAME')
     raw = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True,
                      allow_nan=False).encode('ascii')
     require(len(raw) <= 4 * 1024 * 1024, 'RUNTIME_REPORT_BOUND')
@@ -768,6 +768,94 @@ def save_runtime_failure(payload):
     return True
 
 
+def redact_browser_startup_line(value):
+    # Only a bounded selected Chromium stderr payload reaches this function.
+    value = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', value)
+    value = re.sub(r'\b[A-Za-z][A-Za-z0-9+.-]{1,15}://[^\s<>"\']+', '<URL>', value)
+    value = re.sub(r'\b[A-Za-z]:[\\/][^\s<>"\'\[\]{}()]+', '<PATH>', value)
+    value = re.sub(r'(?<![A-Za-z0-9])/(?:[^\s<>"\'\[\]{}()]+)', '<PATH>', value)
+    value = re.sub(r'\[\d+:\d+:\d{4}/\d{6}\.\d+:', '[pid:tid:time:', value)
+    value = re.sub(r'\[\d{4}/\d{6}\.\d+:', '[time:', value)
+    value = re.sub(r'\b\d{4}-\d{2}-\d{2}[T ][0-9:.+-]+Z?\b', '<TIME>', value)
+    value = re.sub(r'\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b', '<TIME>', value)
+    value = re.sub(r'\b(?:pid|tid|process)[=: ]+\d+\b', '<PID>', value, flags=re.IGNORECASE)
+    value = re.sub(r'\b0[xX][0-9a-fA-F]+\b|\b[0-9a-fA-F]{16,64}\b', '<ADDRESS_OR_NONCE>', value)
+    value = re.sub(r'playwright_(?:chromiumdev_profile|artifacts)-[A-Za-z0-9_.-]+', '<TEMP_PROFILE>', value)
+    value = ''.join(char if 32 <= ord(char) < 127 else ' ' for char in value)
+    return value[:512]
+
+
+def browser_startup_payload(error):
+    # This already-verified SDK is first imported by main before chromium.launch.
+    # Its Error.message property returns the stored string; no arbitrary str()
+    # conversion or traceback/stack/args serialization is used for diagnostics.
+    from playwright.sync_api import Error as SDKError
+    known_sdk = isinstance(error, SDKError)
+    name = type(error).__name__
+    safe_type = name if known_sdk and name in ('Error', 'TimeoutError', 'TargetClosedError') else 'UnexpectedException'
+    message = error.message if known_sdk else None
+    inspected = type(message) is str and len(message) <= 131072
+    raw = message.encode('utf-8', errors='strict') if inspected else b''
+    inspected = inspected and len(raw) <= 262144
+    lines, total, truncated = [], 0, False
+    if inspected:
+        for source_line in message.splitlines():
+            # The actual SDK call log may prefix a Chrome log line with " - ".
+            match = re.match(r'^\s*(?:-\s*)?\[pid=\d{1,12}\]\[err\]\s?(.*)$', source_line[:2048])
+            if match is None:
+                continue
+            # Never retain launch argv/env, even if included in an err payload.
+            payload = match.group(1)
+            if re.search(r'<(?:launching|launched)>|(?:^|\s)(?:argv|env|environment)\s*[:=]', payload, flags=re.IGNORECASE):
+                continue
+            redacted = '[pid][err] ' + redact_browser_startup_line(payload)
+            size = len(redacted.encode('ascii')) + 1
+            if len(lines) >= 32 or total + size > 8192:
+                truncated = True
+                break
+            lines.append(redacted)
+            total += size
+            truncated = truncated or len(source_line) > 2048 or len(payload) > 512
+    selected = '\n'.join(lines).lower()
+    patterns = (
+        ('NO_USABLE_SANDBOX', 'no usable sandbox'),
+        ('USER_NAMESPACE_OPERATION_FAILED', 'failed to move to new namespace'),
+        ('OPERATION_NOT_PERMITTED', 'operation not permitted'),
+        ('PERMISSION_DENIED', 'permission denied'),
+        ('DYNAMIC_LIBRARY_LOAD_FAILED', 'error while loading shared libraries'),
+        ('DISPLAY_NOT_AVAILABLE', 'missing x server'),
+        ('ROOT_SANDBOX_DENIED', 'running as root without'),
+        ('FILE_NOT_FOUND', 'no such file or directory'),
+    )
+    reasons = [code for code, literal in patterns if literal in selected]
+    source_sha = os.environ.get('SS_CI_SOURCE_SHA', '')
+    return {'format': 'stock-and-sleeve:typed-browser-startup-diagnostic:v1',
+        'successful': False, 'stage': 'chromium.launch_before_navigation',
+        'source_sha': source_sha if re.fullmatch(r'[a-f0-9]{40}', source_sha) else None,
+        'error_type': safe_type, 'reason_codes': reasons or ['UNCLASSIFIED_STARTUP_FAILURE'],
+        'selected_redacted_chrome_stderr': lines, 'selected_stderr_bytes_with_lf': total,
+        'selected_stderr_truncated': truncated, 'sdk_message_inspected': inspected,
+        'sdk_message_bytes': len(raw) if inspected else None,
+        'sdk_message_sha256': hashlib.sha256(raw).hexdigest() if inspected else None,
+        'raw_exception_argv_environment_stack_traceback_or_other_message_lines_exported': False,
+        'navigation_or_UI_case_started_at_this_call': False,
+        'launch_kwargs_permissions_sandbox_or_policy_changed': False}
+
+
+def save_browser_startup(error):
+    info = EVIDENCE.lstat()
+    if not (stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+            and info.st_mode & 0o077 == 0 and EVIDENCE.parent == RUNROOT
+            and not any(path.is_symlink() for path in (EVIDENCE, *EVIDENCE.parents))):
+        return False
+    payload = browser_startup_payload(error)
+    encoded = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+    if len(encoded) > 16384:
+        return False
+    save('desktop-browser-startup.json', payload)
+    return True
+
+
 def main():
     require(len(sys.argv) == 1 and sys.platform == 'linux' and sys.version.split()[0] == '3.12.16'
             and Path.cwd() == ROOT and ROOT.name == 'source' and os.geteuid() > 0 and os.getegid() > 0
@@ -857,8 +945,15 @@ def main():
     try:
         playwright = manager.start()
         initial = guard.bind(manager)
-        chromium = playwright.chromium.launch(executable_path=str(BROWSER), headless=True,
-            chromium_sandbox=True, timeout=30000, env=dict(FIXED_ENV))
+        try:
+            chromium = playwright.chromium.launch(executable_path=str(BROWSER), headless=True,
+                chromium_sandbox=True, timeout=30000, env=dict(FIXED_ENV))
+        except Exception as error:
+            try:
+                save_browser_startup(error)
+            except Exception:
+                pass  # keep the original SDK exception and every acceptance gate
+            raise
         require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+', chromium.version),
                 'OBSERVED_OFFICIAL_CHROME_VERSION')
         observed_version = chromium.version
