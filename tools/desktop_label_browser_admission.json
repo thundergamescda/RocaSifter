@@ -1,8 +1,8 @@
 {
   "version": 1,
   "execution_hold": "AWAITING_INDEPENDENT_TRUSTED_PLATFORM_SOURCE_NODE_API_SCOPE_OWNED_LAUNCHER_AND_ROOT_FUNCTIONAL_CI_ADMISSION",
-  "source_inputs_sha256": "55c511b64a2f3562c9af17868c1b4afc404bcdfecd02880aee5a8a4a9782552c",
-  "source_count": 107,
+  "source_inputs_sha256": "338fb68036b745923d5f63e0c94824748c613c62a06fb134fdd0246e6a1c6a41",
+  "source_count": 108,
   "expected_ids": [
     "DUI01",
     "DUI02",
@@ -10,7 +10,9 @@
     "DUI04",
     "DUI05",
     "DUI06",
-    "DUI07"
+    "DUI07",
+    "ASUI01",
+    "ASUI02"
   ],
   "expected_capture_names": [
     "DUI01_done",
@@ -26,7 +28,11 @@
     "DUI06_rejected",
     "DUI06_recovered",
     "DUI07_rejected",
-    "DUI07_recovered"
+    "DUI07_recovered",
+    "ASUI01_challenge",
+    "ASUI01_workspace",
+    "ASUI02_error",
+    "ASUI02_recovered"
   ],
   "required_linux_launcher": true
 }

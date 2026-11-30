@@ -164,9 +164,152 @@ class ReadOnlyBroker:
                                 '/api/credit/customers', '/api/auth/login', '/api/auth/logout') else '/[unknown]'
 
 
+class AuthSetupBroker(ReadOnlyBroker):
+    """Two fictional protocol journeys only; never real provider traffic."""
+    def __init__(self, remote, receipt, case_id, mfa_remote=None):
+        super().__init__(remote, receipt)
+        require(case_id in ('ASUI01', 'ASUI02'), 'FIXED_AUTH_SETUP_CASE')
+        self.case_id, self.mfa_remote = case_id, mfa_remote
+        self.setup_lock = threading.RLock()
+        self.setup_threads, self.setup_requests = {}, []
+        self.setup_fault = None
+
+    def begin_setup(self, session):
+        with self.setup_lock:
+            ident = threading.get_ident()
+            require(self.case_id == 'ASUI02' and ident not in self.setup_threads
+                    and len(self.setup_requests) < MAX_LEDGER_ROWS, 'BOUNDED_SETUP_REQUEST_SCOPE')
+            row = {'sequence': len(self.setup_requests), 'session_context_sha256': fingerprint(session),
+                   'status': None, 'fault_id': None}
+            self.setup_requests.append(row)
+            self.setup_threads[ident] = row
+            return row['sequence']
+
+    def setup_response(self, status):
+        with self.setup_lock:
+            row = self.setup_threads.get(threading.get_ident())
+            require(row is not None and row['status'] is None, 'EXACT_SETUP_RESPONSE_SCOPE')
+            row['status'] = status
+            return row['sequence']
+
+    def end_setup(self, sequence):
+        with self.setup_lock:
+            row = self.setup_threads.pop(threading.get_ident(), None)
+            require(row is not None and row['sequence'] == sequence, 'EXACT_SETUP_THREAD_SCOPE_END')
+
+    def arm_setup_failure(self, saved):
+        with self.setup_lock:
+            require(self.case_id == 'ASUI02' and self.setup_fault is None and not self.setup_threads
+                    and type(saved) is dict and re.fullmatch(r'[a-f0-9]{32}', saved.get('session_id', ''))
+                    and saved.get('store') == 'fictional-store'
+                    and re.fullmatch(r'[A-Za-z0-9_-]{20,256}', saved.get('token', '')),
+                    'ONE_CURRENT_SESSION_SETUP_FAULT')
+            self.setup_fault = {'id': 'ASUI02_SETUP_TRANSIENT_1', 'used': 0,
+                'session_context_sha256': fingerprint(saved['session_id']),
+                'token_sha256': hashlib.sha256(saved['token'].encode()).hexdigest(),
+                'setup_request_sequence': None}
+
+    def evidence(self):
+        result = super().evidence()
+        with self.setup_lock:
+            if self.case_id == 'ASUI02':
+                fault = self.setup_fault
+                result['auth_setup'] = {'case': self.case_id,
+                    'fault': ({key: fault[key] for key in ('id', 'used', 'session_context_sha256',
+                              'setup_request_sequence')} if fault is not None else None),
+                    'setup_requests': copy.deepcopy(self.setup_requests),
+                    'active_setup_requests': len(self.setup_threads)}
+            else:
+                remote = self.mfa_remote
+                with remote.lock:
+                    result['auth_setup'] = {'case': self.case_id, 'mfa_supported': remote.mfa_supported,
+                        'challenge_count': len(remote.challenges),
+                        'completed_challenges': sum(value['state'] == 'complete' for value in remote.challenges.values()),
+                        'verify_calls': sum(method == 'POST' and path == '/api/auth/mfa/challenge'
+                                            for method, path in remote.calls),
+                        'used_totp_count': len(remote.used_totp),
+                        'live_device_or_TOTP_backend_claim': False}
+        return result
+
+    def request(self, method, url, *, headers, json=None, **options):
+        from station_cloud import ORIGIN
+        from test_station_cloud import response, fixture_tenant_id
+        value = urlsplit(url)
+        if self.case_id == 'ASUI02':
+            if method == 'GET' and value.path == '/api/square/status':
+                token = headers.get('Authorization', '').removeprefix('Bearer ')
+                actor = self.remote.sessions.get(token)
+                with self.setup_lock:
+                    scope, fault = self.setup_threads.get(threading.get_ident()), self.setup_fault
+                    if (url.startswith(ORIGIN + '/') and not value.query and not value.fragment
+                            and scope is not None and fault is not None and fault['used'] == 0
+                            and scope['session_context_sha256'] == fault['session_context_sha256']
+                            and hashlib.sha256(token.encode()).hexdigest() == fault['token_sha256']
+                            and actor and actor['store'] == 'fictional-store' and actor['role'] == 'manager'):
+                        fault['used'] = 1
+                        fault['setup_request_sequence'] = scope['sequence']
+                        scope['fault_id'] = fault['id']
+                        self._record(True, {'method': 'GET', 'route': value.path,
+                            'setup_fault_id': fault['id'], 'setup_request_sequence': scope['sequence']})
+                        return response(503, {'error': 'Fictional transient setup metadata outage.'})
+            return super().request(method, url, headers=headers, json=json, **options)
+        allowed = (url.startswith(ORIGIN + '/') and not value.fragment and
+            (method == 'GET' and value.path in ('/api/me', '/api/square/status',
+                                               '/api/receiving/readiness', '/api/credit/customers') or
+             method == 'POST' and not value.query and value.path in
+                ('/api/auth/login', '/api/auth/logout', '/api/auth/mfa/challenge')))
+        self._record(allowed, {'method': method if method in ('GET', 'POST') else 'OTHER',
+                              'route': value.path if allowed else '/[unknown]'})
+        require(allowed, 'UNALLOWLISTED_AUTH_SETUP_BROKER_CALL')
+        remote = self.mfa_remote
+        if method == 'GET' and value.path in ('/api/square/status', '/api/receiving/readiness'):
+            with remote.lock:
+                actor = remote.sessions.get(headers.get('Authorization', '').removeprefix('Bearer '))
+                require(actor and actor['store'] == 'fictional-store' and actor['role'] == 'manager'
+                        and remote.enabled is True and actor.get('mfa_authenticated') is True
+                        and any(challenge['state'] == 'complete' and challenge.get('issued_token') ==
+                                headers.get('Authorization', '').removeprefix('Bearer ')
+                                for challenge in remote.challenges.values()),
+                        'ACTUAL_VERIFIED_FICTIONAL_MFA_SETUP_ACTOR')
+            if value.path == '/api/square/status':
+                return response(200, {'oauth_configured': True, 'connected': True,
+                    'connection_status': 'connected', 'environment': 'sandbox',
+                    'saved_environment': 'sandbox', 'requested_profile': 'receiving',
+                    'grants_verified': False, 'write_checkout_enabled': False, 'scopes': [],
+                    'requested_scopes': ['ITEMS_READ', 'ITEMS_WRITE', 'INVENTORY_READ', 'INVENTORY_WRITE']})
+            # Same bounded readonly readiness metadata as existing HostedTransport.
+            return response(200, {'protocol_version': 1, 'physical_ownership_versions': [1, 2],
+                'write_enabled': self.remote.write_enabled, 'server_write_enabled': self.remote.write_enabled,
+                'tenant_write_enabled': self.remote.write_enabled, 'same_price_existing_supported': True,
+                'new_price_supported': False, 'new_parent_enabled': False, 'fresh_mfa_required': True,
+                'max_targets': 100, 'location_selection_required': True, 'grants_verified': False,
+                'required_scopes': ['ITEMS_READ', 'INVENTORY_WRITE']})
+        result = remote.request(method, url, headers=headers, json=json, **options)
+        # The public legacy fixture predates hosted tenant/setup metadata.
+        # Project only the actor issued by its actual completed challenge.
+        if (method == 'POST' and value.path == '/api/auth/mfa/challenge' and result.status_code == 200):
+            payload = result.json()
+            with remote.lock:
+                token = payload.get('access_token')
+                actor = remote.sessions.get(token)
+                require(actor and actor['store'] == 'fictional-store' and actor['role'] == 'manager'
+                        and actor.get('mfa_authenticated') is True and remote.enabled is True
+                        and any(challenge['state'] == 'complete' and challenge.get('issued_token') == token
+                                for challenge in remote.challenges.values()),
+                        'MFA_SETUP_ADAPTER_USES_ACTUALLY_ISSUED_ACTOR')
+            return response(200, dict(payload, tenant_id=fixture_tenant_id(actor['store'])))
+        if method == 'GET' and value.path == '/api/me' and result.status_code == 200:
+            actor = result.json()
+            require(actor.get('store') == 'fictional-store' and actor.get('role') == 'manager'
+                    and actor.get('mfa_authenticated') is True and remote.enabled is True,
+                    'MFA_SETUP_CURRENT_ACTOR_METADATA')
+            return response(200, dict(actor, tenant_id=fixture_tenant_id(actor['store']), mfa_enabled=True))
+        return result
+
+
 class DesktopFixture:
     def __init__(self, case_id):
-        require(case_id in ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07'), 'FIXED_DESKTOP_CASE_REQUIRED')
+        require(case_id in ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07', 'ASUI01', 'ASUI02'), 'FIXED_DESKTOP_CASE_REQUIRED')
         self.case_id = case_id
         self.hold = None
         self.server = None
@@ -272,8 +415,18 @@ class DesktopFixture:
             self.remote = self.seed.fixture.remote
             self.stock_baseline = self.remote.stock_calls
             self.before_cards = fingerprint(self.receipt['cards'])
-            self.broker = ReadOnlyBroker(self.remote, self.receipt)
+            if self.case_id == 'ASUI01':
+                from test_station_mfa import MfaFixtureTransport
+                self.service.cloud.logout()
+                self.mfa_remote = MfaFixtureTransport()
+                self.broker = AuthSetupBroker(self.remote, self.receipt, self.case_id, self.mfa_remote)
+            elif self.case_id == 'ASUI02':
+                self.broker = AuthSetupBroker(self.remote, self.receipt, self.case_id)
+            else:
+                self.broker = ReadOnlyBroker(self.remote, self.receipt)
             self.service.cloud.transport = self.broker
+            if self.case_id in ('ASUI01', 'ASUI02'):
+                self.financial_before = self.financial_hash()
             self.service.auth.set_password(DEVICE_PASSWORD)
             self.expected = self.seed.expected
             self.label_path = '/api/receipts/' + self.ident + '/labels'
@@ -301,6 +454,15 @@ class DesktopFixture:
             base = make_handler(core)
 
             class ObservedHandler(base):
+                def do_GET(self):
+                    if owner.case_id != 'ASUI02' or self.command != 'GET' or self.path != '/api/cloud/setup-status':
+                        return super().do_GET()
+                    sequence = owner.broker.begin_setup(self.headers.get('X-SS-Local-Session', ''))
+                    try:
+                        return super().do_GET()
+                    finally:
+                        owner.broker.end_setup(sequence)
+
                 def dispatch_post(self, data):
                     if self.command != 'POST' or self.path != owner.label_path:
                         return super().dispatch_post(data)
@@ -348,8 +510,11 @@ class DesktopFixture:
                         if len(owner.responses) >= MAX_LEDGER_ROWS:
                             owner.response_overflow = True
                             raise FixtureFailure('SERVER_LEDGER_LIMIT')
-                        owner.responses.append({'method': self.command, 'route': route,
-                                                'status': status, 'bytes': len(content)})
+                        observation = {'method': self.command, 'route': route,
+                                       'status': status, 'bytes': len(content)}
+                        if owner.case_id == 'ASUI02' and self.command == 'GET' and self.path == '/api/cloud/setup-status':
+                            observation['setup_request_sequence'] = owner.broker.setup_response(status)
+                        owner.responses.append(observation)
                     return super().send_bytes(content, status, content_type, cookie=cookie, disposition=disposition)
 
             class ObservedServer(ThreadingHTTPServer):
@@ -462,6 +627,27 @@ class DesktopFixture:
     def session_hash(self):
         saved = self.service.cloud._saved()
         return fingerprint(saved['session_id']) if saved else None
+
+    def financial_hash(self):
+        value = {'base_customers': self.remote.customers, 'base_entries': self.remote.entries}
+        if self.case_id == 'ASUI01':
+            value.update(mfa_customers=self.mfa_remote.customers, mfa_entries=self.mfa_remote.entries)
+        return fingerprint(value)
+
+    def arm_setup_failure(self):
+        require(self.case_id == 'ASUI02', 'SETUP_FAULT_CASE_REQUIRED')
+        with self.service.cloud.lock:
+            self.broker.arm_setup_failure(self.service.cloud._saved())
+
+    def auth_setup_evidence(self):
+        require(self.case_id in ('ASUI01', 'ASUI02'), 'AUTH_SETUP_EVIDENCE_CASE_REQUIRED')
+        with self.service.cloud.lock:
+            saved = self.service.cloud._saved()
+            result = copy.deepcopy(self.broker.evidence()['auth_setup'])
+            result.update(session_context_sha256=self.session_hash(),
+                          saved_mfa_authenticated=bool(saved and saved.get('mfa_authenticated')),
+                          financial_unchanged=self.financial_hash() == self.financial_before)
+        return result
 
     def remote_role(self, role):
         require(role in ('manager', 'cashier'), 'UNKNOWN_OWNED_ROLE')

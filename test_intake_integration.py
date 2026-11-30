@@ -1,6 +1,8 @@
 """Isolated receipt/CLI tests for real multi-game scanner and manual intake paths."""
 import csv
+import hashlib
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,6 +12,9 @@ from unittest.mock import patch
 import roca_to_square as core
 from station_service import StationService
 from station_store import StationError
+from intake_manifest import source_lines
+from intake_physical_identity import physical_key_v2
+from scanner_adapters import normalize_manual_card
 
 
 def fixture(headers, *rows):
@@ -20,18 +25,25 @@ def fixture(headers, *rows):
 
 class IntakeIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory();self.root = Path(self.temp.name)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        # Supported fictional legacy evidence; no token or installed edition is used.
+        (self.root / 'settings.json').write_text(
+            json.dumps({'squareLocationId': 'fixture-location'}), encoding='utf-8')
+        (self.root / 'roca_edition.json').write_text(
+            json.dumps({'edition': 'standard'}), encoding='utf-8')
         self.patches = [patch.object(core, 'SETTINGS_FILE', str(self.root / 'settings.json')),
                         patch.object(core, 'OUTPUT_DIR', str(self.root / 'outputs')),
                         patch.object(core.requests, 'get', side_effect=AssertionError('Live network forbidden')),
                         patch.object(core.requests, 'post', side_effect=AssertionError('Live network forbidden'))]
-        for item in self.patches:item.start()
+        for item in self.patches:
+            item.start()
+            self.addCleanup(item.stop)
         self.service = StationService(core)
+        self.assertEqual(self.service.profile.mode, 'legacy_compatibility')
+        self.assertEqual(self.service.edition, 'standard')
         self.service.store.put('preferences', self.service.preferences() | {'pricingEnabled': False})
-
-    def tearDown(self):
-        for item in reversed(self.patches):item.stop()
-        self.temp.cleanup()
 
     def test_mixed_game_file_survives_receipt_save_and_duplicate_retry(self):
         games = ['Pokémon', 'Magic: The Gathering', 'Riftbound', 'One Piece', 'Union Arena', 'Gundam', 'Sports', 'Flesh and Blood']
@@ -53,15 +65,22 @@ class IntakeIntegrationTests(unittest.TestCase):
         card = receipt['cards'][0]
         self.assertTrue(card['price_missing']);self.assertEqual(card['market_price_cents'], 999)
         card['reviewed'] = True
+        receipt = self.service.save_receipt(receipt['id'], receipt)
+        self.assertFalse(receipt['cards'][0]['reviewed'])
+        self.assertTrue(receipt['cards'][0]['price_missing'])
         with self.assertRaisesRegex(StationError, 'selling price'):
-            self.service.save_receipt(receipt['id'], receipt)
+            self.service.review_cards(receipt['id'], {'revision': receipt['revision'],
+                'rowIds': [receipt['cards'][0]['row_id']]})
         # Even a persisted legacy/bad review flag cannot bypass action boundaries.
         receipt['cards'][0]['reviewed'] = True;receipt['inventory_intent'] = 'new'
         self.service.store.save_receipt(receipt)
-        for action in (lambda:self.service.labels(receipt['id']),
-                       lambda:self.service.receive(receipt['id']),
-                       lambda:self.service.accept_buy(receipt['id'], 'credit')):
-            with self.assertRaises(StationError):action()
+        actions = ((lambda:self.service.labels(receipt['id']), 'selling price'),
+                   (lambda:self.service.receive(receipt['id']), 'selling price'),
+                   (lambda:self.service.accept_buy(receipt['id'], 'credit'), 'Review all included cards'))
+        for action, message in actions:
+            with self.assertRaisesRegex(StationError, message):action()
+        core.requests.get.assert_not_called()
+        core.requests.post.assert_not_called()
 
     def test_explicit_positive_price_or_deliberate_zero_confirmation_unlocks_review(self):
         text = 'Name,Game,Market Price,Quantity\nA,Gundam,9.99,1\n'
@@ -69,11 +88,19 @@ class IntakeIntegrationTests(unittest.TestCase):
         first['cards'][0].update(final_price=8.13, reviewed=True)
         first = self.service.save_receipt(first['id'], first)
         self.assertFalse(first['cards'][0]['price_missing'])
+        self.assertFalse(first['cards'][0]['reviewed'])
+        first = self.service.review_cards(first['id'], {'revision': first['revision'],
+            'rowIds': [first['cards'][0]['row_id']]})
+        self.assertTrue(first['cards'][0]['reviewed'])
         self.assertEqual(self.service.approved_cards(first)[0]['final_price'], 8.13)
         second = self.service.import_csv(text, 'second.csv', 'labels', new_delivery=True)['receipt']
         second['cards'][0].update(price_confirmed=True, final_price=0, reviewed=True)
         second = self.service.save_receipt(second['id'], second)
         self.assertFalse(second['cards'][0]['price_missing'])
+        self.assertFalse(second['cards'][0]['reviewed'])
+        second = self.service.review_cards(second['id'], {'revision': second['revision'],
+            'rowIds': [second['cards'][0]['row_id']]})
+        self.assertTrue(second['cards'][0]['reviewed'])
         self.assertEqual(self.service.approved_cards(second)[0]['final_price'], 0)
 
     def test_stock_snapshot_is_explicit_and_never_automatically_received(self):
@@ -120,6 +147,92 @@ class IntakeIntegrationTests(unittest.TestCase):
         receipt = self.service.save_receipt(receipt['id'], receipt)
         self.assertEqual(receipt['cards'][0]['source_ids'], expected)
         self.assertEqual(receipt['cards'][0]['sku_override'], '')
+
+    def test_sport_and_league_survive_csv_manual_save_and_original_manifest(self):
+        text=fixture(['Name','Game','Set','Number','Sport','League','Price','Quantity'],
+                     ['Player A','Sports','Set A','001',' Baseball ',' NCAA ','1.13',1])
+        imported=self.service.import_csv(text,'sports.csv','labels')['receipt']
+        manual=self.service.add_manual_item({'requestId':str(uuid.uuid4()),'mode':'labels','game':'sports',
+            'item':{'card_name':'Player B','card_set':'Set B','card_num':'002','condition':'Near Mint',
+                    'printing':'Normal','language':'English','sport':'Hockey','league':'NHL','final_price':'4.25','qty':1}})
+        for receipt,sport,league in ((imported,'Baseball','NCAA'),(manual,'Hockey','NHL')):
+            with self.subTest(sport=sport):
+                saved=self.service.save_receipt(receipt['id'],receipt)
+                self.assertEqual((saved['cards'][0]['sport'],saved['cards'][0]['league']),(sport,league))
+                identity=source_lines(saved['source_manifest'])[0]['identity']
+                self.assertEqual((identity['sport'],identity['league']),(sport,league))
+                stored=self.service.store.receipt(saved['id'])
+                self.assertEqual((stored['cards'][0]['sport'],stored['cards'][0]['league']),(sport,league))
+
+    def test_sport_league_edits_change_physical_review_and_lock_after_receiving(self):
+        receipt=self.service.import_csv('Name,Game,Price,Sport,League\nPlayer A,Sports,1,Baseball,NCAA\n','physical-sports.csv','labels')['receipt']
+        receipt=self.service.review_cards(receipt['id'],{'revision':receipt['revision'],
+            'rowIds':[receipt['cards'][0]['row_id']]})
+        self.assertTrue(receipt['cards'][0]['reviewed'])
+        old_key=physical_key_v2(receipt['cards'][0]);old_sku=receipt['cards'][0]['sku']
+        receipt['cards'][0].update(sport='Hockey',league='NHL')
+        saved=self.service.save_receipt(receipt['id'],receipt)
+        self.assertEqual((saved['cards'][0]['sport'],saved['cards'][0]['league']),('Hockey','NHL'))
+        self.assertNotEqual(physical_key_v2(saved['cards'][0]),old_key)
+        self.assertEqual(saved['cards'][0]['sku'],old_sku)
+        self.assertFalse(saved['cards'][0]['reviewed'])
+        self.assertIs(saved['cards'][0]['physical_review_required'],True)
+        original=source_lines(saved['source_manifest'])[0]['identity']
+        self.assertEqual((original['sport'],original['league']),('Baseball','NCAA'))
+        saved['inventory_status']='received';self.service.store.save_receipt(saved)
+        saved['cards'][0]['league']='NCAA'
+        with self.assertRaisesRegex(StationError,'locked'):self.service.save_receipt(saved['id'],saved)
+
+    def test_app_identifier_conflict_is_atomic_before_receipt_creation(self):
+        text='Name,Game,Price,Quantity,SKU,TCGplayer ID\nA,Magic,1,1,000111,000111\nB,Magic,2,1,000222,000333\n'
+        before=self.service.store.summaries()
+        with self.assertRaisesRegex(StationError,'TCGplayer'):
+            self.service.import_csv(text,'conflicting-identifiers.csv','labels',intake_options={'adapter':'tcgplayer_app'})
+        self.assertEqual(self.service.store.summaries(),before)
+
+    def test_legacy_locked_rows_allow_storage_edits_but_not_new_physical_facts(self):
+        for status,purchase in (('received',None),('not_received',{'offer':'cash','amount':1.0,'items':[]})):
+            with self.subTest(status=status,purchased=bool(purchase)):
+                receipt=self.service.import_csv('Name,Game,Price\nLegacy '+status+',Magic,1\n','legacy.csv','labels')['receipt']
+                for key in ('sport','league'):receipt['cards'][0].pop(key,None)
+                receipt.update(inventory_status=status,purchase=purchase)
+                self.service.store.save_receipt(receipt)
+                receipt['cards'][0]['storage_location']='Shelf B'
+                saved=self.service.save_receipt(receipt['id'],receipt)
+                self.assertEqual(saved['cards'][0]['storage_location'],'Shelf B')
+                self.assertEqual((saved['cards'][0]['sport'],saved['cards'][0]['league']),('',''))
+                for field in ('sport','league'):
+                    changed=self.service.store.receipt(saved['id'])
+                    changed['cards'][0][field]='New physical detail'
+                    with self.assertRaisesRegex(StationError,'locked'):
+                        self.service.save_receipt(changed['id'],changed)
+
+    def test_legacy_manual_request_retries_reuse_the_saved_item(self):
+        data={'requestId':str(uuid.uuid4()),'mode':'labels','game':'magic',
+              'item':{'card_name':'Legacy Manual','final_price':'4.25','qty':1}}
+        # Historical request hashes covered the validated pre-save card and
+        # contained neither of the newly retained optional metadata keys.
+        legacy=normalize_manual_card(dict(data['item'],game='magic',game_label='Magic: The Gathering'),
+                                     game='Magic: The Gathering')
+        legacy.update(row_id=uuid.uuid5(uuid.NAMESPACE_URL,'roca-manual:'+data['requestId']).hex,
+                      entry_source='manual',include=True,reviewed=False,
+                      price_missing=False,price_confirmed=True)
+        legacy=self.service.validate_card(legacy)
+        for key in ('sport','league'):legacy.pop(key,None)
+        old_hash=hashlib.sha256(json.dumps(legacy,sort_keys=True).encode()).hexdigest()
+        receipt=self.service.add_manual_item(data)
+        receipt['cards'][0]['manual_payload_hash']=old_hash
+        for key in ('sport','league'):receipt['cards'][0].pop(key,None)
+        self.service.store.save_receipt(receipt)
+        before=self.service.store.summaries()
+        replay=self.service.add_manual_item(data)
+        self.assertEqual(replay['id'],receipt['id'])
+        self.assertEqual(len(replay['cards']),1)
+        self.assertEqual(self.service.store.summaries(),before)
+        for field in ('sport','league'):
+            changed=dict(data,item=dict(data['item'],**{field:'New physical detail'}))
+            with self.assertRaisesRegex(StationError,'different details'):
+                self.service.add_manual_item(changed)
 
     def test_card_game_edits_keep_batch_scope_consistent_and_cannot_erase_identity(self):
         text = 'Name,Game,Price,Quantity\nA,Gundam,1,1\nB,Gundam,2,1\n'

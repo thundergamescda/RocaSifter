@@ -27,6 +27,85 @@ LATER = '2026-11-02T01:02:03.000004Z'
 EARLIER = '2026-10-31T01:02:03.000004Z'
 
 
+def _diagnose_label_install_catalog(db, expected_schema):
+    """Private-fixture metadata only; always roll back and retain the real failure."""
+    import hashlib
+    import json
+    import re
+    import traceback
+    report = {'version': 1, 'kind': 'label_v9_catalog_diagnostic', 'diagnostic_only': True,
+              'stage': 'precondition', 'savepoint_started': False, 'rollback_complete': False}
+    try:
+        if (not re.fullmatch(r'ss_test_[a-f0-9]{32}', expected_schema)
+                or db.autocommit is not False
+                or db.execute('SELECT pg_catalog.current_schema() AS name').fetchone()['name'] != expected_schema
+                or [r['version'] for r in db.execute('SELECT version FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()] != list(range(1,16))
+                or schema_v9.inspect(db).state != 'absent'):
+            report['outcome'] = 'OWNED_EMPTY_FULL_CORE_PRECONDITION_DENIED'
+            return
+        db.execute('SAVEPOINT fixture_label_catalog_diagnostic')
+        report['savepoint_started'] = True
+        report['stage'] = 'pinned_ddl'
+        db.execute(schema_v9._read_install_sql(expected_schema), prepare=False)
+        report['stage'] = 'native_catalog_attestation'
+        result = schema_v9._inspect(db, expected_schema=expected_schema)
+        report['outcome'] = 'INSPECT_RETURNED_' + result.state.upper()
+    except Exception as error:
+        report['outcome'] = 'ORIGINAL_ATTESTATION_STILL_DENIED'
+        report['error_type'] = type(error).__name__[:80]
+        state = getattr(error, 'sqlstate', None)
+        report['sqlstate'] = state if type(state) is str and re.fullmatch(r'[A-Z0-9]{5}', state) else None
+        frames = []
+        for frame, line in traceback.walk_tb(error.__traceback__):
+            if frame.f_code.co_filename != schema_v9.__file__:
+                continue
+            row = {'module': 'hosted.intake_label_schema', 'function': frame.f_code.co_name, 'line': line}
+            local = frame.f_locals
+            spec, constraint = local.get('spec'), local.get('constraint')
+            if isinstance(spec, schema_v9.TableSpec) and spec.name in schema_v9.TABLES:
+                row['declared_table'] = spec.name
+            if isinstance(constraint, schema_v9.ConstraintSpec):
+                row['declared_constraint'] = constraint.name
+            for name in ('actual', 'expected'):
+                if type(local.get(name)) in (dict, tuple, list):
+                    row[name + '_count'] = len(local[name])
+            catalog_row = local.get('row')
+            if type(catalog_row) is dict:
+                fields = ('kind', 'no_inherit', 'enforced', 'period', 'columns', 'ref_columns',
+                          'check_definition', 'builtin_dependencies', 'collation', 'options', 'source')
+                row['known_catalog_field_types'] = {name: type(catalog_row.get(name)).__name__ for name in fields if name in catalog_row}
+                if isinstance(constraint, schema_v9.ConstraintSpec) and constraint.kind == 'c':
+                    try:
+                        wanted = schema_v9._check_tokens('CHECK (' + constraint.expression + ')')
+                        got = schema_v9._check_tokens(catalog_row.get('check_definition'))
+                        index = next((i for i in range(min(len(wanted), len(got))) if wanted[i] != got[i]), min(len(wanted), len(got)))
+                        known = set(wanted)
+                        token = got[index] if index < len(got) else None
+                        row['check_tokens'] = {'expected_count': len(wanted), 'actual_count': len(got), 'first_difference': index,
+                            'expected_token': wanted[index] if index < len(wanted) else None,
+                            'actual_token_if_already_in_declared_vocabulary': token if token in known else None,
+                            'unexpected_actual_token_sha256': hashlib.sha256(token.encode()).hexdigest() if token is not None and token not in known else None}
+                    except schema_v9.LabelSchemaError:
+                        row['check_tokens'] = {'typed_token_validation_denied': True}
+            frames.append(row)
+            if len(frames) == 12:
+                break
+        report['owned_frames'] = frames
+    finally:
+        if report['savepoint_started']:
+            try:
+                db.execute('ROLLBACK TO SAVEPOINT fixture_label_catalog_diagnostic')
+                db.execute('RELEASE SAVEPOINT fixture_label_catalog_diagnostic')
+                report['rollback_complete'] = True
+            except Exception as error:
+                report['rollback_error_type'] = type(error).__name__[:80]
+        encoded = json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False)
+        if len(encoded.encode('utf-8')) > 16384:
+            encoded = json.dumps({'version': 1, 'kind': 'label_v9_catalog_diagnostic', 'diagnostic_only': True,
+                                  'outcome': 'BOUNDED_DIAGNOSTIC_OVERFLOW', 'rollback_complete': report['rollback_complete']})
+        print('SS_LABEL_SCHEMA_DIAGNOSTIC ' + encoded)
+
+
 class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixture):
     @classmethod
     def setUpClass(cls):
@@ -35,7 +114,17 @@ class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixt
         super().setUpClass()
         try:
             with cls.database.transaction() as db:
-                cls.v9_before = schema_v9.install(db)
+                cls.core_ledger_before_label_install = db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()
+                if [row['version'] for row in cls.core_ledger_before_label_install] != list(range(1,16)):
+                    raise AssertionError('Exact full core migration ledger 1..15 required before label installation')
+                try:
+                    cls.v9_before = schema_v9.install(db)
+                except schema_v9.LabelSchemaError:
+                    try:
+                        _diagnose_label_install_catalog(db, cls.schema)
+                    except Exception:
+                        pass
+                    raise
                 if cls.v9_before.state != 'present' or cls.v9_before.version != 9:
                     raise AssertionError('Exact existing v9 schema required')
                 db.execute(store.migration_proposal(cls.schema))
@@ -87,6 +176,32 @@ class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixt
             policy_state='enabled' if evidence.accepted_enabled else 'disabled',
             current_version_revision=evidence.revision,current_policy_hash=evidence.policy_hash)
         return store.prepare_append(expected,evidence,head)
+
+    def test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom(self):
+        import json
+        with self.database.transaction() as db:
+            version = db.execute("SELECT pg_catalog.current_setting('server_version_num')::integer AS version").fetchone()['version']
+            rows = db.execute('''SELECT k.conname,pg_catalog.pg_get_constraintdef(k.oid,FALSE) AS definition
+                FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
+                JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname=%s AND c.relname=%s AND k.conname=%s AND k.contype='c' LIMIT 2''',
+                (self.schema,'ss_intake_label_inputs','ss_intake_label_inputs_hashes_ck_v9')).fetchall()
+            state = schema_v9.inspect(db)
+        self.assertIs(type(version),int)
+        self.assertEqual(version//10000,18)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(state.state,'present')
+        spec = next(c for c in schema_v9.SCHEMA_SPEC[0].constraints if c.name==rows[0]['conname'])
+        expected = 'CHECK ('+spec.expression+')'
+        actual = rows[0]['definition']
+        expected_tokens,actual_tokens = schema_v9._check_tokens(expected),schema_v9._check_tokens(actual)
+        self.assertEqual((len(expected_tokens),len(actual_tokens)),(94,92))
+        self.assertNotEqual(expected_tokens,actual_tokens)
+        self.assertEqual(schema_v9._check_boolean_signature(expected),schema_v9._check_boolean_signature(actual))
+        print('LABEL_PG18_BOOLEAN_GROUPING_WITNESS='+json.dumps({
+            'server_version_num':version,'declared_constraint':spec.name,
+            'expected_raw_token_count':len(expected_tokens),'actual_raw_token_count':len(actual_tokens),
+            'ordered_boolean_signature_equal':True,'catalog_state':state.state},sort_keys=True,allow_nan=False))
 
     def test_empty_install_does_not_create_acceptance_clock_or_feature_defaults(self):
         self.assertEqual(self.counts(),(0,0))
@@ -426,6 +541,98 @@ class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixt
             with self.database.transaction() as db:
                 db.execute('ALTER TABLE ss_store_label_policy_heads DROP CONSTRAINT fixture_extra_unenforced')
 
+    def test_label_protocol9_install_preserves_full_core15_and_physical9_history(self):
+        with self.database.transaction() as db:
+            before = db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()
+            self.assertEqual([row['version'] for row in before],list(range(1,17)))
+            self.assertEqual([row for row in before if row['version']<=15],self.core_ledger_before_label_install)
+            column = db.execute("SELECT pg_catalog.format_type(atttypid,atttypmod) AS kind FROM pg_catalog.pg_attribute WHERE attrelid='ss_receiving_bindings'::pg_catalog.regclass AND attname='physical_ownership' AND NOT attisdropped").fetchone()
+            self.assertEqual(column['kind'],'jsonb')
+            self.assertEqual(schema_v9.SCHEMA_VERSION,9)
+            self.assertEqual(schema_v9.MIGRATION_VERSION,16)
+            state = schema_v9.install(db)
+            self.assertEqual((state.version,state.state,state.table_count,state.operator_lifecycle_available),(9,'present',5,False))
+            after = db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()
+            self.assertEqual(after,before)
+        self.assertTrue(self.database.ready())
+        self.assertEqual(self.counts(),(0,0))
+
+    def test_label_physical_family_without_component16_marker_is_not_repaired(self):
+        with self.database.transaction() as db:
+            db.execute('SAVEPOINT fixture_missing_label_marker')
+            try:
+                db.execute('DELETE FROM ss_schema_versions WHERE version=16')
+                self.assertEqual(db.execute('SELECT version FROM ss_schema_versions WHERE version IN (9,16) ORDER BY version').fetchall(),[{'version':9}])
+                with self.assertRaises(schema_v9.LabelSchemaError) as denied:
+                    schema_v9.install(db)
+                self.assertEqual(denied.exception.code,'INTAKE_LABEL_SCHEMA_PARTIAL')
+                self.assertIsNone(db.execute('SELECT version FROM ss_schema_versions WHERE version=16').fetchone())
+            finally:
+                db.execute('ROLLBACK TO SAVEPOINT fixture_missing_label_marker')
+                db.execute('RELEASE SAVEPOINT fixture_missing_label_marker')
+            self.assertEqual(schema_v9.inspect(db).state,'present')
+        self.assertEqual(self.counts(),(0,0))
+
+    def test_orphan_component16_in_fresh_full_core_schema_is_not_repaired(self):
+        from psycopg import sql
+        scratch = 'ss_test_'+uuid.uuid4().hex
+        self.assertRegex(scratch,r'^ss_test_[a-f0-9]{32}$')
+        self.assertNotEqual(scratch,self.schema)
+        with psycopg.connect(self.url,sslmode='require') as db:
+            db.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(scratch)))
+        isolated = pg_fixture.Database(self.url,schema=scratch)
+        try:
+            isolated.migrate()
+            with isolated.transaction() as db:
+                core = db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()
+                self.assertEqual([row['version'] for row in core],list(range(1,16)))
+                self.assertEqual(schema_v9.inspect(db).state,'absent')
+                db.execute('INSERT INTO ss_schema_versions(version) VALUES(16)')
+                with self.assertRaises(schema_v9.LabelSchemaError) as denied:
+                    schema_v9.install(db)
+                self.assertEqual(denied.exception.code,'INTAKE_LABEL_SCHEMA_PARTIAL')
+                self.assertEqual(db.execute('SELECT count(*) AS n FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname LIKE %s',(scratch,'ss_intake_label_%')).fetchone()['n'],0)
+                self.assertEqual(db.execute('SELECT version,installed_at FROM ss_schema_versions WHERE version<=15 ORDER BY version').fetchall(),core)
+                self.assertIsNotNone(db.execute('SELECT version FROM ss_schema_versions WHERE version=16').fetchone())
+        finally:
+            isolated.close()
+            with psycopg.connect(self.url,sslmode='require') as db:
+                db.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(scratch)))
+        self.assertEqual(self.counts(),(0,0))
+
+    def test_reserved16_base_source_is_denied_before_real_fixture_transaction_or_ddl(self):
+        from unittest.mock import patch
+        from hosted import database as database_module
+        base_source = database_module.Path(database_module.__file__).with_name('schema.sql').read_text()
+        with self.database.transaction() as db:
+            before = db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall()
+            physical_before = db.execute("SELECT attname,atttypid FROM pg_catalog.pg_attribute WHERE attrelid='ss_receiving_bindings'::pg_catalog.regclass AND attname='physical_ownership'").fetchone()
+        entered = []
+        original_transaction = self.database.transaction
+        @contextmanager
+        def witnessed_transaction():
+            entered.append(True)
+            with original_transaction() as db:
+                yield db
+        marker = 'INSERT INTO ss_schema_versions(version) VALUES (15) ON CONFLICT DO NOTHING;'
+        self.assertEqual(base_source.count(marker),1)
+        variants = {
+            'reserved_component':base_source+'\nINSERT INTO ss_schema_versions(version) VALUES (16) ON CONFLICT DO NOTHING;\n',
+            'missing_core_marker':base_source.replace(marker,''),
+            'noncanonical_marker':base_source.replace(marker,marker.replace('VALUES (15)','VALUES (015)')),
+        }
+        for name,invalid_source in variants.items():
+            with self.subTest(source=name), \
+                    patch.object(database_module.Path,'read_text',return_value=invalid_source), \
+                    patch.object(self.database,'transaction',witnessed_transaction):
+                with self.assertRaisesRegex(RuntimeError,'Invalid core schema migration source'):
+                    self.database.migrate()
+                self.assertEqual(entered,[])
+        self.assertIn((16,'intake-labels-protocol-v9'),database_module.RESERVED_COMPONENT_SCHEMA_VERSIONS)
+        with self.database.transaction() as db:
+            self.assertEqual(db.execute('SELECT version,installed_at FROM ss_schema_versions ORDER BY version LIMIT 18').fetchall(),before)
+            self.assertEqual(db.execute("SELECT attname,atttypid FROM pg_catalog.pg_attribute WHERE attrelid='ss_receiving_bindings'::pg_catalog.regclass AND attname='physical_ownership'").fetchone(),physical_before)
+            self.assertEqual(schema_v9.inspect(db).state,'present')
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

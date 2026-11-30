@@ -127,7 +127,7 @@ def verify_source(native):
     inputs, source_pin = pinned_json(TOOLS / 'desktop_label_browser_inputs.json',
                                     native['source_inputs_sha256'])
     rows = inputs['sources']
-    require(type(rows) is list and len(rows) == 107, 'EXACT_107_BROWSER_INPUTS')
+    require(type(rows) is list and len(rows) == 108, 'EXACT_108_BROWSER_INPUTS')
     names, observed = set(), []
     for row in rows:
         name = row['path']
@@ -137,7 +137,7 @@ def verify_source(native):
         names.add(name.casefold())
         actual = pin_file(ROOT / name, 4 * 1024 * 1024)
         require(type(row['bytes']) is int and actual['bytes'] == row['bytes']
-                and actual['sha256'] == row['sha256'], 'ACTUAL_107_SOURCE_BYTES')
+                and actual['sha256'] == row['sha256'], 'ACTUAL_108_SOURCE_BYTES')
         observed.append(actual)
     runtime_files = native['runtime_source_files']
     require(type(runtime_files) is list and 3 <= len(runtime_files) <= 16, 'EXPLICIT_EXTRA_RUNTIME_SOURCE_SCOPE')
@@ -593,7 +593,7 @@ def managed_label_worker_main():
         pre = {'successful': True, 'phase': 'pre', 'case': contract['case'],
             'source_sha': contract['source_sha'], 'contract_sha256': contract_pin['sha256'],
             'input_sha256': contract['input']['sha256'], 'process': process,
-            'source_count': 107, 'package_count': 1202, 'distributions': 18,
+            'source_count': 108, 'package_count': 1202, 'distributions': 18,
             'source_inputs_sha256': source_pin['sha256'], 'installed_ledger_sha256': installed_pin['sha256'],
             'source_inventory_sha256': worker_inventory_digest(sources),
             'package_inventory_sha256': worker_inventory_digest(installed),
@@ -859,7 +859,7 @@ def exact_source_namespace(platform):
 
 
 SAFE_RUNTIME_FAILURE_CODES = frozenset((
-    'ACTUAL_107_SOURCE_BYTES',
+    'ACTUAL_108_SOURCE_BYTES',
     'ACTUAL_DOWNLOADED_PDF_EXACT_SKU',
     'ACTUAL_DOWNLOADED_ZPL_EXACT_SKU',
     'ACTUAL_DRIVER_AUDIT_SCHEMA',
@@ -921,7 +921,7 @@ SAFE_RUNTIME_FAILURE_CODES = frozenset((
     'DURABLE_PUBLISHED_PAIR_REQUIRED',
     'EVERY_FINAL_DOWNLOAD_EVENT_HAS_ONE_VERIFIED_DISK_JOURNAL_ARTIFACT',
     'EVIDENCE_CHANGED_DURING_READ',
-    'EXACT_107_BROWSER_INPUTS',
+    'EXACT_108_BROWSER_INPUTS',
     'EXACT_18_DISTRIBUTIONS_1202_REGULAR_FILES',
     'EXACT_ACTUAL_PLATFORM_CHROME_BYTES',
     'EXACT_CAPTURE_VIEWPORT',
@@ -1108,7 +1108,7 @@ SAFE_RUNTIME_FAILURE_CODES = frozenset((
     'RUNTIME_PATH_OR_SYMLINK',
     'RUNTIME_REGULAR_READONLY_BOUNDED_FILE',
     'RUNTIME_REPORT_BOUND',
-    'SEPARATE_PLATFORM_SEVEN_FLOW_SOURCE_EXECUTION_HOLD',
+    'SEPARATE_PLATFORM_NINE_FLOW_SOURCE_EXECUTION_HOLD',
     'SEPARATE_PLATFORM_SOURCE_AND_NODE_API_EXECUTION_HOLD',
     'SERVER_LEDGER_LIMIT',
     'SINGLE_ACTUAL_BARCODE_REQUIRED',
@@ -1144,6 +1144,40 @@ SAFE_RUNTIME_FAILURE_CODES = frozenset((
     'UNKNOWN_OWNED_ROLE',
     'UNKNOWN_OWNED_SOURCE_STATE',
     'USER',
+    'ACTUAL_FICTIONAL_MFA_CHALLENGE_VERIFY_AND_COMMIT',
+    'ACTUAL_VERIFIED_FICTIONAL_MFA_SETUP_ACTOR',
+    'ASUI01',
+    'ASUI02',
+    'ASUI02_SETUP_TRANSIENT_1',
+    'AUTH_SETUP_EVIDENCE_CASE_REQUIRED',
+    'AUTH_SETUP_NATIVE_REQUESTS_NOT_QUIESCENT',
+    'AUTH_SETUP_NO_LABEL_WORKER_OR_FINANCIAL_CHANGE',
+    'BOUNDED_CURRENT_SETUP_SESSION_HEADER',
+    'BOUNDED_PUBLIC_AUTH_REPLY_SHAPE',
+    'BOUNDED_REAL_AUTH_REPLY',
+    'BOUNDED_SETUP_REQUEST_SCOPE',
+    'EXACT9_BROWSER_SELECTION',
+    'EXACT_SETUP_RESPONSE_SCOPE',
+    'EXACT_SETUP_THREAD_SCOPE_END',
+    'EXPECTED_NATIVE_AUTH_STATE',
+    'FIXED_AUTH_SETUP_CASE',
+    'MFA_CHALLENGE_HAS_NO_SAVED_AUTHENTICATED_SESSION',
+    'MFA_SETUP_ADAPTER_USES_ACTUALLY_ISSUED_ACTOR',
+    'MFA_SETUP_CURRENT_ACTOR_METADATA',
+    'MFA_SUCCESS_OWNS_ONE_CURRENT_SESSION_SETUP_REFRESH',
+    'NEW_AUTH_SETUP_CASES_HAVE_ZERO_RENDER_WORKERS',
+    'ONE_CURRENT_SESSION_COMPLETED_SETUP_ERROR',
+    'ONE_CURRENT_SESSION_SETUP_FAULT',
+    'ONE_REAL_COMPLETED_CURRENT_SESSION_SETUP_503',
+    'PUBLIC_AUTH_REPLY_HAS_NO_REMOTE_CREDENTIAL_FIELDS',
+    'REAL_LOCAL_MFA_CHALLENGE_NONCE',
+    'SAME_PANEL_EXPLICIT_REFRESH_RECOVERS_WITHOUT_RELOAD',
+    'SETUP_503_CORRELATED_TO_ONE_OWNED_BROKER_FAULT_AND_RESPONSE',
+    'SETUP_FAULT_CASE_REQUIRED',
+    'SETUP_FAULT_CONSUMED_WITHOUT_SESSION_OR_RECEIPT_CHANGE',
+    'SETUP_RETRY_PRESERVES_AUTHORITY_STOCK_CREDIT_AND_ZERO_WORKERS',
+    'SETUP_RETRY_STARTS_IN_CURRENT_STORE_SESSION',
+    'UNALLOWLISTED_AUTH_SETUP_BROKER_CALL',
 ))
 
 
@@ -1325,10 +1359,10 @@ def main():
     exact_source_namespace(platform)
     suite, suite_pin = pinned_json(TOOLS / 'desktop_label_browser_admission.json')
     require(suite['execution_hold'] is None and suite['required_linux_launcher'] is True
-            and suite['version'] == 1 and suite['source_count'] == 107
+            and suite['version'] == 1 and suite['source_count'] == 108
             and suite['source_inputs_sha256'] == source_pin['sha256']
-            and suite['expected_ids'] == ['DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07'],
-            'SEPARATE_PLATFORM_SEVEN_FLOW_SOURCE_EXECUTION_HOLD')
+            and suite['expected_ids'] == ['DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07', 'ASUI01', 'ASUI02'],
+            'SEPARATE_PLATFORM_NINE_FLOW_SOURCE_EXECUTION_HOLD')
     installed_pin, installed = verify_python_payload(platform)
     for path, expected in ((NODE, NODE_PIN), (CLI, CLI_PIN)):
         actual = pin_file(path, 192 * 1024 * 1024)
@@ -1405,7 +1439,7 @@ def main():
         save('platform-native-mappings.json', providers)
         run_browser_suite(chromium, {'browser': browser, 'driver': initial,
                                     'platform_admission_sha256': platform_pin['sha256']})
-        guard.observe('after_all7_cases_and_browser_close')
+        guard.observe('after_all9_cases_and_browser_close')
         successful = True
     finally:
         try:
@@ -1438,7 +1472,8 @@ def main():
     require(dict(os.environ) == environment and successful and driver_cleanup and not cleanup_errors,
             'FINAL_PLATFORM_ENV_SUITE_OR_CLEANUP_FAILED')
     save('desktop-runtime-summary.json', {'successful': True, 'source_sha': environment['SS_CI_SOURCE_SHA'],
-        'flows': 7, 'captures': 14, 'verified_downloads': 8, 'actual_download_events': 8,
+        'flows': 9, 'captures': 18, 'verified_downloads': 8, 'actual_download_events': 8,
+        'label_flows': 7, 'auth_setup_flows': 2, 'render_workers': 7,
         'playwright': '1.65.2', 'greenlet': '3.5.6', 'mandatory_distributions': 18,
         'regular_python_files': 1202, 'node_version_source_pin': '26.13.1',
         'browser': browser, 'browser_version': observed_version,

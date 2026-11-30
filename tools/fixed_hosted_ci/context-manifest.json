@@ -79,8 +79,8 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 4173,
-      "sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073"
+      "bytes": 5533,
+      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
     },
     {
       "path": "hosted/intake.py",
@@ -114,13 +114,13 @@
     },
     {
       "path": "hosted/intake_label_schema.py",
-      "bytes": 76001,
-      "sha256": "ee713633a14e2ba134960d0af5a30704c01200e1f8c87aca52e1a4327d4ef457"
+      "bytes": 78597,
+      "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3"
     },
     {
       "path": "hosted/intake_label_schema.sql",
-      "bytes": 50235,
-      "sha256": "60b96a5777597b24112dc55d993566c03e62ebe222d4cb43b1ac6bce0f698696"
+      "bytes": 50271,
+      "sha256": "9b3dd4eaac08e3af014ea0a7ea5da4279ab30d3e76488c7b73f2e10765368462"
     },
     {
       "path": "hosted/integration.py",
@@ -134,8 +134,8 @@
     },
     {
       "path": "hosted/label_postgres_store.py",
-      "bytes": 26289,
-      "sha256": "7190e7fff68855a274b12d41b459616aed1875d6220ea92e6a6be33f33ce2d8e"
+      "bytes": 26295,
+      "sha256": "d72350e6d5af352407e9cd592b75b221b834844ee695c02c9c30afc511d931f4"
     },
     {
       "path": "hosted/ledger.py",
@@ -209,8 +209,8 @@
     },
     {
       "path": "hosted/schema.sql",
-      "bytes": 102666,
-      "sha256": "502d3122a773b6b128c6e78ec69a79043e6351a0fe4abb0970e6e4c90010e19a"
+      "bytes": 102908,
+      "sha256": "ac726fd6d6b30d962e3dd141e2060957d4b6bfec63d47b366d683858f933fece"
     },
     {
       "path": "hosted/security.py",
@@ -454,8 +454,8 @@
     },
     {
       "path": "scanner_adapters.py",
-      "bytes": 28531,
-      "sha256": "4e43bb5438d447bc86b9e2463a4678ed2c747882beba0232dd4430ba74cef93b"
+      "bytes": 28632,
+      "sha256": "170cd802c5814be3addf2f45515cc86c0dda7b8596ac14c3d1cea469ebb8cf55"
     },
     {
       "path": "square_variations.py",
@@ -701,6 +701,11 @@
       "path": "test_hosted_intake.py",
       "bytes": 5736,
       "sha256": "4524bd30ee2d79f71ff83a06fa97ddfc340e921f14528ead92c700896dcdefe8"
+    },
+    {
+      "path": "test_hosted_intake_label_schema.py",
+      "bytes": 38784,
+      "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
     },
     {
       "path": "test_hosted_intake_postgres.py",
@@ -959,8 +964,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 9755,
-      "sha256": "897eb94b333ed6471fe9d6ff3a3733436bbda16a5e284884555d9e983e4245c7"
+      "bytes": 17593,
+      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
     },
     {
       "path": "test_intake_manifest.py",
@@ -974,13 +979,13 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 26481,
-      "sha256": "b7ca95942b0e85ee0452850b42f6c71a2e65cce7982c59d5be73e35b3548213b"
+      "bytes": 40838,
+      "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39544,
-      "sha256": "4011406c5c8e99daebb2b76f442bccd249ed1924777d0957a5f39084565b0b17"
+      "bytes": 40216,
+      "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732"
     },
     {
       "path": "test_notice_packaging.py",
@@ -1184,18 +1189,18 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 475814,
-      "sha256": "6e2f890525259e844ad17808404480224a534ba67e4b5b15e5b910ddb6e71068"
+      "bytes": 510943,
+      "sha256": "0ae3acc10c6d0dbe6dcf89508d9119681cacbe393c007705f2a9682de8c983af"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
-      "bytes": 7087,
-      "sha256": "6c3945aea640a4f845f127f7f2155ee8b2f790e533d47bbd73388068222b5f4a"
+      "bytes": 12966,
+      "sha256": "061f7001da5344bbc2f63808f53f2d2380d9070f0ce559c1364dfecddb57a491"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
-      "bytes": 8088,
-      "sha256": "7254859126148d66da88aa8d653ed274cd20576616540437b6fcee687d85bfe3"
+      "bytes": 10630,
+      "sha256": "69effdf8b573cabb0fbf190832493edb0bb704d49e26649f7ecd8e89cd370207"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_requirements.txt",
@@ -1234,28 +1239,28 @@
     },
     {
       "path": "tools/fixed_hosted_ci/public-source-pins.json",
-      "bytes": 107300,
-      "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
+      "bytes": 128871,
+      "sha256": "98ced1a0ca6f467e9b663cda8aa7b99da850b9c2533c77942419a046892be0fc"
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 228377,
-      "sha256": "92ddca04df6b1f3fca2bc27a4bc601c8bf399aef59509851e37116b9a969708f"
+      "bytes": 274009,
+      "sha256": "98ce54fb5635376ce3a4335965c864cd58ce981377ea12787911944c38b229b4"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
-      "bytes": 31173,
-      "sha256": "4b76bad8f4e8d8def620bc667a98f964b8a45da6482b0ecbc6316c9f464486e5"
+      "bytes": 36201,
+      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_ci_preflight.py",
       "bytes": 14634,
-      "sha256": "cae09ee6abd7463ec4b2731a8b1ba6eae502775a804a2184225934edd9dedf5f"
+      "sha256": "07069a8c3876225fd68e9680d8dae2975829c440e7342736938d45f37138dc03"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
-      "bytes": 21511,
-      "sha256": "7c44aa56876e7cbd7bab9e60609836127356a173f04e9a26ecd51ce20e51203e"
+      "bytes": 22131,
+      "sha256": "219d65c6f13f07cd55d20bbdbb2f86632c551bcfbc562e5db9e5cfe75dc8cbff"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_native_data.py",

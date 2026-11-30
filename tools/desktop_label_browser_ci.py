@@ -23,11 +23,14 @@ ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT.parent / 'evidence'
 RUNTIME = ROOT.parent / 'runtime'
 
-EXPECTED_IDS = ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07')
+LABEL_IDS = ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07')
+AUTH_SETUP_IDS = ('ASUI01', 'ASUI02')
+EXPECTED_IDS = LABEL_IDS + AUTH_SETUP_IDS
 EXPECTED_CAPTURES = (
     'DUI01_done', 'DUI02_denied', 'DUI02_recovered', 'DUI03_denied', 'DUI03_recovered',
     'DUI04_admin_context', 'DUI04_rejected', 'DUI04_recovered', 'DUI05_signed_out', 'DUI05_reopened',
-    'DUI06_rejected', 'DUI06_recovered', 'DUI07_rejected', 'DUI07_recovered')
+    'DUI06_rejected', 'DUI06_recovered', 'DUI07_rejected', 'DUI07_recovered',
+    'ASUI01_challenge', 'ASUI01_workspace', 'ASUI02_error', 'ASUI02_recovered')
 STATIC_ASSETS = frozenset((
     '/assets/stock-and-sleeve.ico', '/assets/stock-and-sleeve.png',
     '/cloud.css', '/cloud.js', '/import.css', '/import.js', '/intake-claim.css', '/intake-claim.js',
@@ -176,7 +179,8 @@ class BrowserCase:
         path = self.fixture.route(url) if local else '/[external]'
         allowed = (local and not value.query and not value.fragment and
                    (request.method == 'GET' and path in GET_ROUTES or
-                    request.method == 'POST' and path in POST_ROUTES))
+                    request.method == 'POST' and (path in POST_ROUTES or
+                        self.case_id == 'ASUI01' and path == '/api/cloud/mfa-verify')))
         return path if allowed else '/[unallowlisted]', allowed, False
 
     def _route(self, route):
@@ -191,6 +195,10 @@ class BrowserCase:
         row = {'sequence': len(self.network), 'method': request.method if request.method in ('GET', 'POST') else 'OTHER',
                'route': path, 'allowed': allowed, 'owned_blob': blob, 'status': None, 'terminal': None,
                'resource_type': request.resource_type, 'query_present': bool(urlsplit(request.url).query)}
+        if self.case_id in AUTH_SETUP_IDS and path == '/api/cloud/setup-status':
+            nonce = request.headers.get('x-ss-local-session', '')
+            require(nonce == '' or re.fullmatch(r'[a-f0-9]{32}', nonce), 'BOUNDED_CURRENT_SETUP_SESSION_HEADER')
+            row['session_context_sha256'] = fingerprint(nonce) if nonce else None
         self._requests[request] = row
         self._add(self.network, row)
         if path == '/api/receipts/{receipt}/labels':
@@ -277,13 +285,16 @@ class BrowserCase:
         location = message.location
         value = urlsplit(location.get('url', ''))
         path = self.fixture.route(location.get('url', '')) if value.scheme + '://' + value.netloc == self.fixture.origin else '/[external]'
-        match = re.fullmatch(r'Failed to load resource: the server responded with a status of (400|409|502) \([A-Za-z ]+\)', message.text)
+        match = re.fullmatch(r'Failed to load resource: the server responded with a status of (400|409|502|503) \([A-Za-z ]+\)', message.text)
         status = int(match[1]) if match else None
         expected = (message.type == 'error' and path == '/api/receipts/{receipt}/labels'
                     and status == EXPECTED_HTTP_ERROR.get(self.case_id))
         self._add(self.console, {'type': message.type, 'route': path,
             'message_sha256': hashlib.sha256(message.text.encode()).hexdigest(),
             'expected_label_http_error': expected, 'status': status})
+        if self.case_id == 'ASUI02':
+            self.console[-1]['expected_setup_http_error'] = (message.type == 'error'
+                and path == '/api/cloud/setup-status' and status == 503)
 
     def wait(self, page, predicate, code, seconds=20):
         deadline = time.monotonic() + seconds
@@ -315,7 +326,7 @@ class BrowserCase:
                                       for r in self.network) for asset in scripts), 'REAL14_SCRIPT_BOOTSTRAP_REQUIRED')
         self.check(len(STATIC_ASSETS) == 28, 'FIXED28_REAL_ASSETS')
         expect(page.locator('#version')).to_have_text('2.6.0')
-        expect(page.locator('#cloudStoreName')).to_have_text('fictional-store')
+        expect(page.locator('#cloudStoreName')).to_have_text('' if self.case_id == 'ASUI01' else 'fictional-store')
         self.bootstrap_complete = True
 
     def capture(self, page, name):
@@ -445,12 +456,36 @@ class BrowserCase:
                        for r in http), 'EXACT_REAL_HTTP_MIME_SCOPE')
         negative = [r for r in http if r['status'] != 200]
         expected = EXPECTED_HTTP_ERROR.get(self.case_id)
-        self.check((len(negative) == 1 and negative[0]['route'] == '/api/receipts/{receipt}/labels'
-                    and negative[0]['status'] == expected) if expected else not negative, 'EXACT_HTTP_ERROR_SCOPE')
+        if self.case_id == 'ASUI02':
+            setup = broker['auth_setup']
+            fault = setup['fault']
+            self.check(len(negative) == 1 and negative[0]['method'] == 'GET'
+                       and negative[0]['route'] == '/api/cloud/setup-status'
+                       and negative[0]['status'] == 503 and negative[0]['terminal'] == 'finished'
+                       and fault is not None and fault['id'] == 'ASUI02_SETUP_TRANSIENT_1'
+                       and fault['used'] == 1 and setup['active_setup_requests'] == 0
+                       and negative[0]['session_context_sha256'] == fault['session_context_sha256'],
+                       'ONE_CURRENT_SESSION_COMPLETED_SETUP_ERROR')
+            sequence = fault['setup_request_sequence']
+            matched = [r for r in setup['setup_requests'] if r['sequence'] == sequence]
+            sent = [r for r in owned['responses'] if r.get('setup_request_sequence') == sequence]
+            injected = [r for r in broker['calls'] if r.get('setup_fault_id') == fault['id']]
+            self.check(len(matched) == len(sent) == len(injected) == 1
+                       and matched[0]['fault_id'] == fault['id'] and matched[0]['status'] == 503
+                       and matched[0]['session_context_sha256'] == fault['session_context_sha256']
+                       and sent[0]['method'] == 'GET' and sent[0]['route'] == '/api/cloud/setup-status'
+                       and sent[0]['status'] == 503 and injected[0]['setup_request_sequence'] == sequence,
+                       'SETUP_503_CORRELATED_TO_ONE_OWNED_BROKER_FAULT_AND_RESPONSE')
+        else:
+            self.check((len(negative) == 1 and negative[0]['route'] == '/api/receipts/{receipt}/labels'
+                        and negative[0]['status'] == expected) if expected else not negative, 'EXACT_HTTP_ERROR_SCOPE')
         self.check(all(m['type'] not in ('error', 'warning') or m['expected_label_http_error']
+                       or self.case_id == 'ASUI02' and m.get('expected_setup_http_error')
                        for m in final['console']), 'NO_UNEXPECTED_CONSOLE_ERROR')
         self.check(all(any(r['route'] == m['route'] and r['status'] == m['status'] for r in negative)
-                       for m in final['console'] if m['expected_label_http_error']), 'CONSOLE_HTTP_ERROR_CORRESPONDENCE')
+                       for m in final['console'] if m['expected_label_http_error'] or
+                           self.case_id == 'ASUI02' and m.get('expected_setup_http_error')),
+                   'CONSOLE_HTTP_ERROR_CORRESPONDENCE')
         self.check(all(any(s['method'] == r['method'] and s['route'] == r['route'] and s['status'] == r['status']
                            for s in owned['responses']) for r in http), 'BROWSER_HTTP_MATCHES_REAL_SERVER_LEDGER')
 
@@ -482,7 +517,7 @@ def _run_browser_suite(browser, runtime_identity):
             'ACTUAL_PREINSTALLED_CHROME_VERSION_REQUIRED')
     from tools.desktop_label_browser_platform_sandbox import sandbox_probe, owned_browser_processes_gone
     from tools.desktop_label_browser_cases import CASES
-    require(tuple(item[0] for item in CASES) == EXPECTED_IDS, 'EXACT7_BROWSER_SELECTION')
+    require(tuple(item[0] for item in CASES) == EXPECTED_IDS, 'EXACT9_BROWSER_SELECTION')
     readiness = browser.new_context(ignore_https_errors=False, service_workers='block')
     try:
         sandbox = sandbox_probe(browser, readiness, runtime_identity['driver']['process']['pid'],
@@ -512,6 +547,11 @@ def _run_browser_suite(browser, runtime_identity):
                 # Preserve the actual disk/SQLite observation before owned
                 # cleanup. Native completion alone never grants evidence PASS.
                 row.update(native_flow_complete=True, durable=fixture.durable())
+                if case_id in AUTH_SETUP_IDS:
+                    require(ctx.auth_setup['zero_render_workers'] is True
+                            and row['durable']['renders'] == row['durable']['jobs'] == row['durable']['published_events'] == 0,
+                            'NEW_AUTH_SETUP_CASES_HAVE_ZERO_RENDER_WORKERS')
+                    row['auth_setup'] = copy.deepcopy(ctx.auth_setup)
             except Exception as error:
                 row['error_type'] = error_type(error)
                 row['error_code'] = str(error) if isinstance(error, FixtureFailure) and re.fullmatch(r'[A-Z][A-Z0-9_]{0,95}', str(error)) else 'DESKTOP_BROWSER_CASE_FAILED'
@@ -598,7 +638,7 @@ def _run_browser_suite(browser, runtime_identity):
     except Exception as error:
         after = []
         suite_errors.append({'code': 'SOURCE_AFTER_CHECK_FAILED', 'error_type': error_type(error)})
-    passed = (len(results) == 7 and all(r['status'] == 'PASS' and r['cleanup_complete'] for r in results)
+    passed = (len(results) == 9 and all(r['status'] == 'PASS' and r['cleanup_complete'] for r in results)
               and tuple(c['name'] for c in captures) == EXPECTED_CAPTURES and len(downloads) == 8 and len(download_events) == 8
               and cleanup and process_cleanup and not suite_errors)
     save_json('desktop-network-ledger.json', networks)
@@ -615,6 +655,9 @@ def _run_browser_suite(browser, runtime_identity):
         'identity_scope': 'main browser and readiness-renderer identities; launcher separately attests actual Node pipe/argv/process and all container descendants'})
     save_json('desktop-browser-summary.json', {'scope': 'Owned current desktop UI, fictional broker only',
         'status': 'PASS' if passed else 'FAIL', 'expected_ids': list(EXPECTED_IDS), 'cases': results,
+        'label_ids': list(LABEL_IDS), 'auth_setup_ids': list(AUTH_SETUP_IDS),
+        'cohort_counts': {'label_flows': 7, 'auth_setup_flows': 2, 'flows': 9, 'captures': 18,
+                          'verified_downloads': 8, 'actual_download_events': 8, 'render_workers': 7},
         'captures': captures, 'downloads': downloads, 'download_events': download_events,
         'cleanup_complete': cleanup,
         'browser_closed': browser_closed, 'suite_errors': suite_errors,

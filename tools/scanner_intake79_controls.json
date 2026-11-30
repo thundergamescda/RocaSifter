@@ -1,0 +1,46 @@
+{
+  "format": "stock-and-sleeve:scanner-intake79-controls:v1",
+  "source_count": 112,
+  "files": [
+    {
+      "path": "tools/scanner_intake79_host.py",
+      "bytes": 20372,
+      "sha256": "59176e45b5e2d3c8029a0ec8666faf4bcedaab8d8b84434a1984916e94a5d79a"
+    },
+    {
+      "path": "tools/scanner_intake79_runtime.py",
+      "bytes": 32906,
+      "sha256": "65a3cda6b220f58ed1ee318e5e0fe54ad0945451f233cb50460b48f8d2abf173"
+    },
+    {
+      "path": "tools/scanner_intake79_desktop_host_helper.py",
+      "bytes": 53361,
+      "sha256": "8f1846edafdcfcbbaaf007c07bbba750bce4f74eb0d8367e70720d18b3c2af11"
+    },
+    {
+      "path": "tools/scanner_intake79_desktop_runtime_helper.py",
+      "bytes": 79894,
+      "sha256": "90810e98f0b56a4e35804262758bb54fcf297a37bab86bd1ff67e374e528de97"
+    },
+    {
+      "path": "tools/desktop_label_platform_wheels.json",
+      "bytes": 9403,
+      "sha256": "781797d1865dd982fa87a9f41d0bf72c758eaa9a4af3756c394ff7c16ea96fc9"
+    },
+    {
+      "path": "tools/desktop_label_browser_installed_files.json",
+      "bytes": 358622,
+      "sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96"
+    },
+    {
+      "path": "tools/scanner_intake79_inputs.json",
+      "bytes": 17871,
+      "sha256": "5034aa16a49ed98d40654652714a6a624d41a07fcf928de6f0225eafb1a919dd"
+    },
+    {
+      "path": "tools/scanner_intake79_cases.json",
+      "bytes": 9585,
+      "sha256": "bd694f400c2e851836577a7a339eb2494192fa8a3b6be5743e5cbc8074f367cb"
+    }
+  ]
+}

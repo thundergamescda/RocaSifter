@@ -58,7 +58,7 @@
  function create(container,{loadSnapshot,onAction}={}){
   if(!(container instanceof Element)||typeof loadSnapshot!=='function'||typeof onAction!=='function')throw TypeError('StoreSetup needs a container and load/action adapters.');
   let epoch=0,abort=null,destroyed=false;container.classList.add('store-setup');
-  function message(text,error=false){container.replaceChildren();container.removeAttribute('aria-busy');const n=el('p','store-setup-message'+(error?' store-setup-error':''),text);n.setAttribute('role','status');container.append(n);}
+  function message(text,error=false){container.replaceChildren();container.removeAttribute('aria-busy');const n=el('p','store-setup-message'+(error?' store-setup-error':''),text);n.setAttribute('role','status');container.append(n);if(error)action(container,'refresh','Refresh status');}
   function action(parent,name,label,disabled=false){
    if(!ACTIONS.has(name))throw Error('Unsupported setup action');const url=URLS[name],n=el(url?'a':'button','store-setup-action',label);
    if(url){n.href=url;n.target='_blank';n.rel='noopener noreferrer';}else n.type='button';n.dataset.setupAction=name;
@@ -80,7 +80,7 @@
    const q=squareText[v.square.state];n=card(3,'Review Square receiving access',q[0],q[1]);
    const renewal=renewalText(v.square);if(renewal){const note=el('p','store-setup-note',renewal);note.setAttribute('role','status');n.append(note);}
    if(connected&&owner&&v.square.oauthConfigured===true)action(n,'square_receiving',['revocation_pending','application_mismatch'].includes(v.square.state)?'Start a new Square connection':'Review receiving access',v.security.mfaEnrolled!==true);
-   else if(connected&&!owner)n.append(el('p','store-setup-note',['revocation_pending','application_mismatch'].includes(v.square.state)?'Ask your store owner to start a new Square connection.':'Ask your store owner to connect Square.'));
+   else if(connected&&!owner)n.append(el('p','store-setup-note',['revocation_pending','application_mismatch'].includes(v.square.state)?'Ask your store owner to start a new Square connection.':['standard_authorization_saved','receiving_authorization_saved'].includes(v.square.state)?'Ask your store owner to review receiving access and any renewal notice.':'Ask your store owner to connect Square.'));
    if(connected&&owner&&v.square.oauthConfigured===true&&v.security.mfaEnrolled!==true)n.append(el('p','store-setup-note','Enroll your authenticator first, then sign in with verification.'));
    const r=v.receiving.state,details=r==='access_restricted'?'Your current role cannot prepare stock. An owner or manager reviews receiving.':r==='receiving_disabled'?'Receiving activation is pending for this store. Setup does not turn on stock changes.':'Choose a verified location while reviewing each batch. The saved plan, current permissions and recent verification control any stock change.';
    n=card(4,'Choose location and review stock',r==='receiving_disabled'?'Not activated':r==='access_restricted'?'Role restricted':r==='review_required'?'Per-batch review required':'After sign-in',details);

@@ -5,6 +5,7 @@ preflight. No acceptance definition, financial/provider operation or schema is
 created here. Loopback HTTP is the explicit trusted proxy-to-WSGI hop only; the
 unchanged hosted HTTPS/TLS-negative and real PostgreSQL TLS gates remain required.
 """
+from contextlib import closing
 from datetime import datetime, timezone
 import base64
 import hashlib
@@ -87,7 +88,8 @@ def post_worker_init(worker):
     check(STATE and worker.pid == os.getpid() and os.getppid() == STATE['master_pid'], 'WORKER_PARENT')
     check(worker.cfg.workers == 2 and worker.cfg.threads == 2
           and type(worker).__module__ == 'gunicorn.workers.gthread'
-          and worker.cfg.pre_request is pre_request, 'WORKER_CONFIGURATION')
+          and worker.cfg.pre_request is pre_request and worker.cfg.preload_app is False,
+          'WORKER_CONFIGURATION')
     preflight = STATE['preflight']
     imports = STATE['imported_sources'](preflight, STATE['admission'])
     snapshot = preflight.source_snapshot(STATE['admission'])
@@ -96,7 +98,7 @@ def post_worker_init(worker):
         'format': 'stock-and-sleeve:real-gunicorn-worker-proof:v1', 'passed': True,
         'pid': os.getpid(), 'parent_pid': os.getppid(), 'owner_nonce_sha256': STATE['owner_nonce_sha256'],
         'gunicorn_version': '27.0.1', 'worker_module': type(worker).__module__,
-        'workers': worker.cfg.workers, 'threads': worker.cfg.threads,
+        'workers': worker.cfg.workers, 'threads': worker.cfg.threads, 'preload_app': worker.cfg.preload_app,
         'parser_dispatch_hook_verified': True,
         'actual_imports': imports, 'source_snapshot': snapshot,
         'application': 'hosted.app:create_app()', 'application_testing': worker.wsgi.config['TESTING'],
@@ -253,7 +255,7 @@ def run(preflight, admission):
 
             health(request())
             success('GSM02', {'health_200': True, 'real_security_headers': True})
-            with http.client.HTTPConnection('127.0.0.1', PORT, timeout=10) as connection:
+            with closing(http.client.HTTPConnection('127.0.0.1', PORT, timeout=10)) as connection:
                 first = request(connection=connection)
                 health(first)
                 check(connection.sock is not None and first[3] is False, 'KEEPALIVE_FIRST_SOCKET')
@@ -330,7 +332,13 @@ def run(preflight, admission):
                   'OWNED_MASTER_AND_WORKERS_GONE')
             child = preflight.load(CHILD_OUTPUT / 'fixed-entry-summary.json')
             check(child.get('passed') is True and child.get('mode') == 'gunicorn_child'
-                  and child.get('source_stable') is True, 'CHILD_FINAL_IMPORT_PROOF')
+                  and child.get('source_stable') is True and child.get('phase') == 'complete'
+                  and child.get('execution_exit_code') == 0 and child.get('exit_code') == 0
+                  and child.get('entry_owner_pid') == master_identity['pid']
+                  and child.get('receipt_pid') == master_identity['pid']
+                  and child.get('entry_owner_identity') == master_identity
+                  and child.get('receipt_owner_identity') == master_identity
+                  and child.get('elapsed_process_cpu', -1) >= 0, 'CHILD_FINAL_IMPORT_PROOF')
             success('GSM09', {'normal_sigterm_exit0': True, 'all_owned_os_processes_gone': True,
                               'child_final_summary': child})
         result['successful_case_ids'] = sorted(result['successful_case_ids'])

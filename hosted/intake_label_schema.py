@@ -11,9 +11,12 @@ import re
 from types import MappingProxyType
 
 SCHEMA_VERSION = 9
+# Global ledger allocation is reserved centrally in hosted/database.py and schema.sql.
+# Protocol, function names and physical guards remain version 9.
+MIGRATION_VERSION = 16
 SQL_TOKEN = '__SS_LABEL_SCHEMA__'
 SQL_TOKEN_COUNT = 66
-SQL_SHA256 = '60b96a5777597b24112dc55d993566c03e62ebe222d4cb43b1ac6bce0f698696'
+SQL_SHA256 = '9b3dd4eaac08e3af014ea0a7ea5da4279ab30d3e76488c7b73f2e10765368462'
 SQL_MAX_BYTES = 262144
 CATALOG_ROW_LIMIT = 2048
 
@@ -368,6 +371,69 @@ def _check_tokens(value):
         tokens = tokens[1:-1]
     return tokens
 
+def _check_boolean_signature(value):
+    """Compare ordered AND/OR grouping only; every atom remains an opaque token tuple.
+
+    This is a bounded matcher for the fixed CHECK specifications, not a SQL
+    parser. NOT, function/ARRAY contents, casts and arithmetic are never rewritten.
+    PostgreSQL may flatten same-operator BoolExpr groups during parsing/deparsing.
+    """
+    tokens = _sql_tokens(value)
+    if not tokens or tokens[0] != 'check' or len(tokens) > 4096:
+        _fail()
+    tokens = tokens[1:]
+    closes, stack = {}, []
+    for index, token in enumerate(tokens):
+        if token in ('(', '['):
+            stack.append((token, index))
+            if len(stack) > 64:
+                _fail()
+        elif token in (')', ']'):
+            if not stack or stack[-1][0] != ( '(' if token == ')' else '[' ):
+                _fail()
+            _, opening = stack.pop()
+            closes[opening] = index
+    if stack:
+        _fail()
+    nodes = 0
+
+    def expression(start, end, level):
+        nonlocal nodes
+        nodes += 1
+        if nodes > 1024 or level > 64:
+            _fail()
+        while start < end and tokens[start] == '(' and closes[start] == end - 1:
+            start += 1
+            end -= 1
+        if start == end:
+            _fail()
+        # OR has lower precedence than AND. Skip complete parenthesis/ARRAY
+        # ranges so operators inside atoms never become expression separators.
+        for operator in ('or', 'and'):
+            separators, cursor = [], start
+            while cursor < end:
+                token = tokens[cursor]
+                if token in ('(', '['):
+                    cursor = closes[cursor] + 1
+                    continue
+                if token == operator:
+                    separators.append(cursor)
+                cursor += 1
+            if separators:
+                children, first = [], start
+                for last in (*separators, end):
+                    child = expression(first, last, level + 1)
+                    if child[0] == operator:
+                        children.extend(child[1])
+                    else:
+                        children.append(child)
+                    first = last + 1
+                return (operator, tuple(children))
+        return ('atom', tokens[start:end])
+
+    return expression(0, len(tokens), 0)
+
+
 _CONTEXT_FIELDS = ('schema_oid', 'schema_name', 'timezone', 'server_version_num',
                    'date_style', 'interval_style', 'replication_role',
                    'server_encoding', 'client_encoding')
@@ -588,7 +654,7 @@ def _check_constraints(spec, rows, schema, objects, major):
         if constraint.kind == 'c':
             if row['check_definition'] is None:
                 _fail()
-            if _check_tokens(row['check_definition']) != _check_tokens('CHECK (' + constraint.expression + ')'):
+            if _check_boolean_signature(row['check_definition']) != _check_boolean_signature('CHECK (' + constraint.expression + ')'):
                 _fail()
         elif tuple(row['columns']) != constraint.columns:
             _fail()
@@ -688,12 +754,12 @@ def _inspect(db, *, expected_schema=None):
     columns = _rows(db, _COLUMNS_SQL, (oid,list(TABLES)))
     constraints = _rows(db, _CONSTRAINTS_SQL_18 if major == 18 else _CONSTRAINTS_SQL, (oid,list(TABLES)))
     _base_ready(objects, columns, constraints, major)
-    versions_query = '/* ss_labels:versions */ SELECT version FROM ' + _quoted_schema(schema) + '.ss_schema_versions WHERE version IN (8,9) ORDER BY version LIMIT 3'
+    versions_query = '/* ss_labels:versions */ SELECT version FROM ' + _quoted_schema(schema) + '.ss_schema_versions WHERE version IN (8,' + str(MIGRATION_VERSION) + ') ORDER BY version LIMIT 3'
     versions = _rows(db, versions_query)
     if any(set(row) != {'version'} or type(row['version']) is not int for row in versions):
         _fail()
     values = tuple(row['version'] for row in versions)
-    if values not in ((8,), (8,9)):
+    if values not in ((8,), (8,MIGRATION_VERSION)):
         _fail('BASE_REQUIRED')
     functions = _rows(db, _FUNCTIONS_SQL, (oid,))
     family_names = set(objects) - set(_BASE_NAMES)
@@ -702,7 +768,7 @@ def _inspect(db, *, expected_schema=None):
             _fail('PARTIAL')
         return SchemaState(9,'absent',0)
     expected_objects = set(TABLES) | {index.name for spec in SCHEMA_SPEC for index in spec.indexes}
-    if family_names != expected_objects or values != (8,9):
+    if family_names != expected_objects or values != (8,MIGRATION_VERSION):
         _fail('PARTIAL')
     for spec in SCHEMA_SPEC:
         obj = objects[spec.name]

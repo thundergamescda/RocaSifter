@@ -4,8 +4,8 @@
   "publication_admitted": false,
   "expected_python": "3.12.16",
   "platform": "linux/amd64",
-  "project_public_basis_commit": "03569ae5f9ef42469c5b8613b84c115c9b157fdc",
-  "project_public_basis_tree": "4ec9e873e58118b1b368c5928659cc73868eaef9",
+  "project_public_basis_commit": "b156684d7f37f1207d426a9c225928550e906b7b",
+  "project_public_basis_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
   "public_project_sources": [
     {
       "path": "browser_smoke.py",
@@ -89,8 +89,8 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 4173,
-      "sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073"
+      "bytes": 5533,
+      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -114,13 +114,13 @@
     },
     {
       "path": "hosted/intake_label_schema.py",
-      "bytes": 76001,
-      "sha256": "ee713633a14e2ba134960d0af5a30704c01200e1f8c87aca52e1a4327d4ef457"
+      "bytes": 78597,
+      "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3"
     },
     {
       "path": "hosted/intake_label_schema.sql",
-      "bytes": 50235,
-      "sha256": "60b96a5777597b24112dc55d993566c03e62ebe222d4cb43b1ac6bce0f698696"
+      "bytes": 50271,
+      "sha256": "9b3dd4eaac08e3af014ea0a7ea5da4279ab30d3e76488c7b73f2e10765368462"
     },
     {
       "path": "hosted/intake.py",
@@ -214,8 +214,8 @@
     },
     {
       "path": "hosted/schema.sql",
-      "bytes": 102666,
-      "sha256": "502d3122a773b6b128c6e78ec69a79043e6351a0fe4abb0970e6e4c90010e19a"
+      "bytes": 102908,
+      "sha256": "ac726fd6d6b30d962e3dd141e2060957d4b6bfec63d47b366d683858f933fece"
     },
     {
       "path": "hosted/security.py",
@@ -444,8 +444,8 @@
     },
     {
       "path": "scanner_adapters.py",
-      "bytes": 28531,
-      "sha256": "4e43bb5438d447bc86b9e2463a4678ed2c747882beba0232dd4430ba74cef93b"
+      "bytes": 28632,
+      "sha256": "170cd802c5814be3addf2f45515cc86c0dda7b8596ac14c3d1cea469ebb8cf55"
     },
     {
       "path": "square_variations.py",
@@ -949,8 +949,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 9755,
-      "sha256": "897eb94b333ed6471fe9d6ff3a3733436bbda16a5e284884555d9e983e4245c7"
+      "bytes": 17593,
+      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
     },
     {
       "path": "test_intake_manifest.py",
@@ -1481,8 +1481,8 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 4173,
-      "sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073"
+      "bytes": 5533,
+      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
     },
     {
       "path": "hosted/intake.py",
@@ -1516,13 +1516,13 @@
     },
     {
       "path": "hosted/intake_label_schema.py",
-      "bytes": 76001,
-      "sha256": "ee713633a14e2ba134960d0af5a30704c01200e1f8c87aca52e1a4327d4ef457"
+      "bytes": 78597,
+      "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3"
     },
     {
       "path": "hosted/intake_label_schema.sql",
-      "bytes": 50235,
-      "sha256": "60b96a5777597b24112dc55d993566c03e62ebe222d4cb43b1ac6bce0f698696"
+      "bytes": 50271,
+      "sha256": "9b3dd4eaac08e3af014ea0a7ea5da4279ab30d3e76488c7b73f2e10765368462"
     },
     {
       "path": "hosted/integration.py",
@@ -1536,8 +1536,8 @@
     },
     {
       "path": "hosted/label_postgres_store.py",
-      "bytes": 26289,
-      "sha256": "7190e7fff68855a274b12d41b459616aed1875d6220ea92e6a6be33f33ce2d8e"
+      "bytes": 26295,
+      "sha256": "d72350e6d5af352407e9cd592b75b221b834844ee695c02c9c30afc511d931f4"
     },
     {
       "path": "hosted/ledger.py",
@@ -1611,8 +1611,8 @@
     },
     {
       "path": "hosted/schema.sql",
-      "bytes": 102666,
-      "sha256": "502d3122a773b6b128c6e78ec69a79043e6351a0fe4abb0970e6e4c90010e19a"
+      "bytes": 102908,
+      "sha256": "ac726fd6d6b30d962e3dd141e2060957d4b6bfec63d47b366d683858f933fece"
     },
     {
       "path": "hosted/security.py",
@@ -1856,8 +1856,8 @@
     },
     {
       "path": "scanner_adapters.py",
-      "bytes": 28531,
-      "sha256": "4e43bb5438d447bc86b9e2463a4678ed2c747882beba0232dd4430ba74cef93b"
+      "bytes": 28632,
+      "sha256": "170cd802c5814be3addf2f45515cc86c0dda7b8596ac14c3d1cea469ebb8cf55"
     },
     {
       "path": "square_variations.py",
@@ -2103,6 +2103,11 @@
       "path": "test_hosted_intake.py",
       "bytes": 5736,
       "sha256": "4524bd30ee2d79f71ff83a06fa97ddfc340e921f14528ead92c700896dcdefe8"
+    },
+    {
+      "path": "test_hosted_intake_label_schema.py",
+      "bytes": 38784,
+      "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
     },
     {
       "path": "test_hosted_intake_postgres.py",
@@ -2361,8 +2366,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 9755,
-      "sha256": "897eb94b333ed6471fe9d6ff3a3733436bbda16a5e284884555d9e983e4245c7"
+      "bytes": 17593,
+      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
     },
     {
       "path": "test_intake_manifest.py",
@@ -2376,13 +2381,13 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 26481,
-      "sha256": "b7ca95942b0e85ee0452850b42f6c71a2e65cce7982c59d5be73e35b3548213b"
+      "bytes": 40838,
+      "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39544,
-      "sha256": "4011406c5c8e99daebb2b76f442bccd249ed1924777d0957a5f39084565b0b17"
+      "bytes": 40216,
+      "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732"
     },
     {
       "path": "test_notice_packaging.py",
@@ -2631,8 +2636,8 @@
     },
     {
       "path": "tools/hosted_ci_evidence.py",
-      "bytes": 31173,
-      "sha256": "4b76bad8f4e8d8def620bc667a98f964b8a45da6482b0ecbc6316c9f464486e5"
+      "bytes": 36201,
+      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "tools/install_hosted_dependencies.py",
@@ -2828,18 +2833,18 @@
   "control_sources": [
     {
       "path": "fixed_hosted_ci_entry.py",
-      "bytes": 8088,
-      "sha256": "7254859126148d66da88aa8d653ed274cd20576616540437b6fcee687d85bfe3"
+      "bytes": 10630,
+      "sha256": "69effdf8b573cabb0fbf190832493edb0bb704d49e26649f7ecd8e89cd370207"
     },
     {
       "path": "fixed_hosted_ci_context.py",
-      "bytes": 7087,
-      "sha256": "6c3945aea640a4f845f127f7f2155ee8b2f790e533d47bbd73388068222b5f4a"
+      "bytes": 12966,
+      "sha256": "061f7001da5344bbc2f63808f53f2d2380d9070f0ce559c1364dfecddb57a491"
     },
     {
       "path": "tools/fixed_hosted_ci_preflight.py",
       "bytes": 14634,
-      "sha256": "cae09ee6abd7463ec4b2731a8b1ba6eae502775a804a2184225934edd9dedf5f"
+      "sha256": "07069a8c3876225fd68e9680d8dae2975829c440e7342736938d45f37138dc03"
     },
     {
       "path": "tools/fixed_hosted_native_data.py",
@@ -2858,8 +2863,8 @@
     },
     {
       "path": "tools/fixed_hosted_gunicorn_smoke.py",
-      "bytes": 21511,
-      "sha256": "7c44aa56876e7cbd7bab9e60609836127356a173f04e9a26ecd51ce20e51203e"
+      "bytes": 22131,
+      "sha256": "219d65c6f13f07cd55d20bbdbb2f86632c551bcfbc562e5db9e5cfe75dc8cbff"
     },
     {
       "path": "Dockerfile",
@@ -2868,18 +2873,18 @@
     },
     {
       "path": "runtime-overlay/hosted_ci_evidence.py",
-      "bytes": 31173,
-      "sha256": "4b76bad8f4e8d8def620bc667a98f964b8a45da6482b0ecbc6316c9f464486e5"
+      "bytes": 36201,
+      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "regression-contract.json",
-      "bytes": 228377,
-      "sha256": "92ddca04df6b1f3fca2bc27a4bc601c8bf399aef59509851e37116b9a969708f"
+      "bytes": 274009,
+      "sha256": "98ce54fb5635376ce3a4335965c864cd58ce981377ea12787911944c38b229b4"
     },
     {
       "path": "public-source-pins.json",
-      "bytes": 107300,
-      "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
+      "bytes": 128871,
+      "sha256": "98ced1a0ca6f467e9b663cda8aa7b99da850b9c2533c77942419a046892be0fc"
     },
     {
       "path": "fixed_hosted_requirements.txt",
@@ -3058,6 +3063,7 @@
     "test_hosted_credit_authority_postgres.py",
     "test_hosted_credit_lots.py",
     "test_hosted_intake.py",
+    "test_hosted_intake_label_schema.py",
     "test_hosted_intake_postgres.py",
     "test_hosted_inventory_label_workflow_postgres.py",
     "test_hosted_labels.py",
@@ -3224,8 +3230,8 @@
   ],
   "runtime_overlay": {
     "target": "tools/hosted_ci_evidence.py",
-    "only": "Exact original three evidence changes: isolated PG child argv, PostgreSQL180007 probe and expected600 total for unchanged549 plus51 reviewed foundation cases. TLS/schema checks and all original bodies unchanged.",
-    "literal_changes": 3
+    "only": "Six exact historical-to-runtime substitutions retained: isolated PG child, PostgreSQL180007 probe,605PG total,132-unit text,33 exact catalog IDs and the same ninth UNIT_GROUP. All old604/126/6/9 bodies and TLS/catalog/cleanup checks retained.",
+    "literal_changes": 6
   },
   "wheels": [
     {
@@ -10804,8 +10810,8 @@
     "binary",
     "pool"
   ],
-  "expected_pg_cases": 600,
-  "expected_unit_cases": 99,
+  "expected_pg_cases": 605,
+  "expected_unit_cases": 132,
   "separate_provenance_guard_ids": 6,
   "postgres_image": {
     "historical18_6": "SECURITY_HOLD",
@@ -10813,12 +10819,14 @@
     "native_os_crypto_provenance_admission": "UNPROVEN_NO_EXECUTION"
   },
   "required_review": [
+    "Reviewed source Rootc02 plus reviewed scanner79 fixturecb70 is bound to actual Root grant ROOT_COHERENT_BACKEND605132_CONDITIONAL_CI_GRANT_20261130_r1.json SHA256 02b122336f49f78839d05fb2799643494739ccfc92d14549110322ea3cbf1d5c.",
+    "Independent activation review, complete merged source/canonical sole-parent verification and one new exact-head run remain mandatory; prior8e6 actual acceptance is historical.",
     "Independent full maintained20 graph/658 nonselfassets/21native/84notice-metadata/18activeedges source/data/advisory review.",
     "Individual GNU dynamic symbol/provider closure and OpenSSL3.5.9/4.0.3 Low-advisory component/build/API facts remain release HOLD.",
     "Same immutablePython5e2/config789, exactPG18.7rootfs/OS/crypto/gosu/notice/advisory/native source+data admission required.",
-    "Fresh unchanged549PG/99unit plus nine realGunicorn27 default/gthread cases and exact child preflight/import/runtime/source/cleanup proofs.",
+    "Fresh unchanged605PG/132unit plus six unique integrity guards in three existing roles and nine realGunicorn27 default/gthread cases, with exact child preflight/import/runtime/source/TLS/cleanup proofs.",
     "Production requirements still contain oldGunicorn23 range. Review exact locked overlay and Render/install provenance before release; CI alone does not publish/deploy it.",
-    "Only Root may publish/admit/dispatch; SOURCE_ONLY_UNADMITTED deliberately grants no runtime."
+    "Only Root may publish the separately authorized preview and create its isolated ref after final review. The exact conditional CI grant admits only one initial fresh605/132/6/9 managed job; no production, deployment or feature admission."
   ],
   "maintained_gunicorn": {
     "version": "27.0.1",
@@ -10837,7 +10845,12 @@
       "GSM08",
       "GSM09"
     ],
-    "separate_from_549PG_99unit": true
+    "separate_from_605PG_132unit": true,
+    "historical_separation_basis": {
+      "original_PG": 549,
+      "original_units": 99,
+      "historical_only": true
+    }
   },
   "foundation_sources": [
     {
@@ -10847,8 +10860,8 @@
     },
     {
       "path": "hosted/label_postgres_store.py",
-      "bytes": 26289,
-      "sha256": "7190e7fff68855a274b12d41b459616aed1875d6220ea92e6a6be33f33ce2d8e"
+      "bytes": 26295,
+      "sha256": "d72350e6d5af352407e9cd592b75b221b834844ee695c02c9c30afc511d931f4"
     },
     {
       "path": "intake_label_policy_evidence.py",
@@ -10857,23 +10870,77 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 26481,
-      "sha256": "b7ca95942b0e85ee0452850b42f6c71a2e65cce7982c59d5be73e35b3548213b"
+      "bytes": 40838,
+      "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39544,
-      "sha256": "4011406c5c8e99daebb2b76f442bccd249ed1924777d0957a5f39084565b0b17"
+      "bytes": 40216,
+      "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732"
+    },
+    {
+      "path": "test_hosted_intake_label_schema.py",
+      "bytes": 38784,
+      "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
     }
   ],
-  "conditional_ci_authority": {
+  "reviewed_ledger16_source_corrections": {
+    "source_review": "ROOT_INDEPENDENT_LEDGER16_CORRECTION_SOURCE_REVIEW_20261127_r1.json",
+    "sha256": "4437c6e3f94ec5e8826997a3c2403785e0d111e3fba2e4e3192e114d3495e047",
+    "source_pins": [
+      {
+        "path": "hosted/database.py",
+        "before_bytes": 4173,
+        "before_sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073",
+        "bytes": 5533,
+        "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
+      },
+      {
+        "path": "hosted/schema.sql",
+        "before_bytes": 102666,
+        "before_sha256": "502d3122a773b6b128c6e78ec69a79043e6351a0fe4abb0970e6e4c90010e19a",
+        "bytes": 102908,
+        "sha256": "a2ef78b5d05264b3d8339b784bc9790976f8655bee85e78390a3a7132555ef6e"
+      },
+      {
+        "path": "hosted/intake_label_schema.py",
+        "before_bytes": 76001,
+        "before_sha256": "ee713633a14e2ba134960d0af5a30704c01200e1f8c87aca52e1a4327d4ef457",
+        "bytes": 76237,
+        "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e"
+      },
+      {
+        "path": "hosted/intake_label_schema.sql",
+        "before_bytes": 50235,
+        "before_sha256": "60b96a5777597b24112dc55d993566c03e62ebe222d4cb43b1ac6bce0f698696",
+        "bytes": 50271,
+        "sha256": "9b3dd4eaac08e3af014ea0a7ea5da4279ab30d3e76488c7b73f2e10765368462"
+      },
+      {
+        "path": "test_label_policy_store_postgres.py",
+        "before_bytes": 26481,
+        "before_sha256": "b7ca95942b0e85ee0452850b42f6c71a2e65cce7982c59d5be73e35b3548213b",
+        "bytes": 33582,
+        "sha256": "22ab2b126b961aab3584684ffe12d2ebbcc8201323bb5f4f532ea9e1db4eabe0"
+      },
+      {
+        "path": "test_hosted_intake_label_schema.py",
+        "before_bytes": 32651,
+        "before_sha256": "a8a1e4ba78af2e1bae3d0d3da2d2c24759dc8def4e74e387ecb325d6dc442bc5",
+        "bytes": 32655,
+        "sha256": "9922876301adac4cf66c48b9cdc3078e5700c746272efaf104e223ec580b58e3"
+      }
+    ],
+    "historical_public_source_pins_file_retained_as_historical_metadata": true
+  },
+  "predecessor_conditional_ci_authority": {
     "issuer": "/root",
     "grant_file": "ROOT_MAINTAINED600_CONDITIONAL_CI_EXECUTION_GRANT_20261125_r1.json",
     "grant_sha256": "7ecadb74ca03c20e5e23c229763c3d5995833fb4e2873e880dc0b14e873f449e",
     "grant_status": "CONDITIONAL_SCOPE_ADMITTED_SUBJECT_TO_COMPLETE_MERGED_PAYLOAD_CANONICAL_REVIEW",
-    "scope": "One new dedicated isolated600PG/99unit/6provenance/9Gunicorn CI job only after Root canonical merged-payload review; not shipping or production approval.",
-    "expected_parent": "a4934e36dfcdad5eb00e2aba197a59a12f7cf07d",
-    "expected_parent_tree": "04637ea925840386c0d93088e039ca9c69c0c407",
+    "scope": "Conditional dedicated604PG/126unit/6integrity/9Gunicorn CI only after Root canonical merged-payload review. Original grant plus explicit count/parent/delivery addendum; not shipping or production.",
+    "expected_parent": "b80545f4790bbb063ce92a83acf2ef07e3878c36",
+    "expected_parent_tree": "cf34c991b7316e31b45d5709c4a9d5ff8a6b73f1",
     "reviews": {
       "conditional_scope": "INDEPENDENT_MAINTAINED_COMMERCE_CONDITIONAL_CI_ASSESSMENT_20261125_r1.json",
       "conditional_scope_sha256": "f1e09f293c690ae19092d55ccce92518de052bd1c0bded1b6d1c1e73133b9c51",
@@ -10931,6 +10998,500 @@
       "No browser/Node platform execution; its separate conditional source/API/host grant remains required."
     ],
     "native_shipping_production_legal_or_feature_admission": false,
-    "retained_unproven_native_metadata": "Historical UNPROVEN metadata and false publication/shipping flags are retained. This explicit grant supplies conditional isolated test-platform trust, not completed native/provider/OS/production closure."
-  }
+    "retained_unproven_native_metadata": "Historical UNPROVEN metadata and false publication/shipping flags are retained. This explicit grant supplies conditional isolated test-platform trust, not completed native/provider/OS/production closure.",
+    "addendum_file": "ROOT_MAINTAINED604_126_CONDITIONAL_CI_GRANT_ADDENDUM_20261127_r1.json",
+    "addendum_sha256": "2f2bcb0f31ad1f65f4b62850ac1dba8042ee45e5af25b0d7a810d2b38476d28a",
+    "source6_review_sha256": "4437c6e3f94ec5e8826997a3c2403785e0d111e3fba2e4e3192e114d3495e047",
+    "original_grant_parent": "a4934e36dfcdad5eb00e2aba197a59a12f7cf07d"
+  },
+  "predecessor_catalog_604126_ci_authority": {
+    "issuer": "/root",
+    "grant_file": "ROOT_MAINTAINED604126_CATALOG_DIAGNOSTIC_CONDITIONAL_CI_GRANT_20261127_r1.json",
+    "grant_sha256": "51ea3b7b523a6424d3660a6d805deb61b4a88a26da42809b22f10dfb8e12a8bc",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac",
+    "expected_parent_tree": "0f26be67c2f16124ead6215b55424d7554691f8f",
+    "source_reviews": {
+      "catalog_r2_package_sha256": "8d2fad3a750e7ad0b5934e7e21198f8409c6284b685229f675ad8ec17db2469a",
+      "independent_catalog_closure_sha256": "12dae7895262fedcf541377545c01835924ae7ac517d03cf7ee2f6d4fdad5f42",
+      "core_sql_comment_relocation_package_sha256": "778db46d06db0a980e65884bd02f71d151194af05acbb656bcf8a165b55dac60",
+      "independent_sql_comment_review_sha256": "9eafd57d70e6f15b746a8f5e226712a427e985c69fc6aecd1433417e4f7188e8"
+    },
+    "scope": "One initial new full dedicated managed GitHub Ubuntu24.04 CI job with nonce-owned standard Docker and fictional DB/TLS fixtures;35minute workflow/build600/test1800 maximum. Root must review complete merged bytes, full parent/canonical leaf map and single-parent commit before a fresh isolated preview branch triggers it. Original failed run is preserved; this does not authorize rerunning it.",
+    "retained_limits": "Predecessor credentials/network/resource/privacy/source-provider/TLS/cleanup/capture/delivery boundaries remain mandatory. No new paid service; no main/deploy/production/merchant/Square/installed-PC mutation, local Windows app/native/parser/compiler/browser/Docker execution, alternate runtime/security-policy workaround or commercial OS/ABI/license/security clearance.",
+    "diagnostic_authority": "A diagnostic may reveal the native post-install mismatch. It never authorizes install or replaces any assertion. Unchanged failed validation must still fail the test.",
+    "acceptance": "UNRUN",
+    "native_shipping_production_legal_or_feature_admission": false
+  },
+  "reviewed_boolean_grouping_source_corrections": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+    "expected_parent_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_BOOLEAN_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3906,
+      "sha256": "f00124268c6a1882790605b75bdabefccea86aca12f92c7cd08470d79a8851cc",
+      "git_blob_sha1": "1e55e5b2329cd83069535cc72be792be160970ea"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 7070,
+      "sha256": "aa5875e643792ec8ca259ba3902402e4e197d50c1b29fde2cc15fc1193019547",
+      "git_blob_sha1": "43caa8007aadc0abc9d0d96345e1ab67461eec2e"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_LABEL_BOOLEAN_GROUPING_R2_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 6126,
+      "sha256": "28ff2cee4a5839b205b9597e9f17b9f7930547b0edce6976bd355ec1bb87cf15",
+      "git_blob_sha1": "172e72b8df46377fdf41d28fd3e9bcc66357d0d6"
+    },
+    "source_corrections": [
+      {
+        "path": "hosted/intake_label_schema.py",
+        "before": {
+          "path": "hosted/intake_label_schema.py",
+          "bytes": 76237,
+          "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e",
+          "git_blob_sha1": "8bf67a4b37ac9132c40ac7b48996bd8f56e1481f"
+        },
+        "after": {
+          "path": "hosted/intake_label_schema.py",
+          "bytes": 78597,
+          "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3",
+          "git_blob_sha1": "2d2e61913e24ad0607aa9bcc027c788117dc8458"
+        },
+        "literal_operations": 2,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_hosted_intake_label_schema.py",
+        "before": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 32959,
+          "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a",
+          "git_blob_sha1": "cc92cb7edb9136f5bbef50f3bd1a70cbdad9b689"
+        },
+        "after": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 38784,
+          "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5",
+          "git_blob_sha1": "a49055aff69234de789252b4a442f4e9d993b3ea"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_label_policy_store_postgres.py",
+        "before": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 38952,
+          "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1",
+          "git_blob_sha1": "64aff0c2a05e79767c12c93063e124a2bfe03e3f"
+        },
+        "after": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 40838,
+          "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57",
+          "git_blob_sha1": "2d5958c4c14cf2d46eb38d2482cc5a1faf7919a3"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      }
+    ],
+    "added_PG_ids": [
+      "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom"
+    ],
+    "added_unit_ids": [
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_arrays_and_quoted_boolean_words_remain_opaque_atom_tokens",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_associativity_preserves_order_multiplicity_and_mixed_precedence",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_change_or_negation_and_reordered_hash_atoms_deny_catalog",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_signature_malformed_operands_delimiters_and_resource_limits_deny",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_check_atoms_preserve_literal_cast_operator_function_argument_and_arithmetic",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_known_hash_check_94_92_boolean_grouping_attests_without_raw_token_equality"
+    ],
+    "old604_and126_ids_and_bodies_retained": true,
+    "new_runtime_acceptance": "UNRUN",
+    "limits": "All prior user/credential/network/TLS/resource/import/source-provider/capture/delivery/ownedcleanup constraints remain. No main/deploy/merchant/Square/installedPC/originalproject change, localWindows app/native/parser/compiler/browser/Docker/securitypolicy workaround or newpaidservice."
+  },
+  "predecessor_boolean_605132_ci_authority": {
+    "issuer": "/root",
+    "grant_file": "ROOT_MAINTAINED605132_BOOLEAN_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "grant_sha256": "f00124268c6a1882790605b75bdabefccea86aca12f92c7cd08470d79a8851cc",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+    "expected_parent_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
+    "source_package_sha256": "aa5875e643792ec8ca259ba3902402e4e197d50c1b29fde2cc15fc1193019547",
+    "independent_source_review_sha256": "28ff2cee4a5839b205b9597e9f17b9f7930547b0edce6976bd355ec1bb87cf15",
+    "scope": "One initial new full dedicated managed GitHubUbuntu24.04 job with nonce-owned standardDocker and fictional DB/TLS fixtures.35minute workflow/build600/test1800 limits. Exact merged source/count/grant/canonical all-leaf map and single-parent review before a fresh isolated preview branch. Preserve prior failed runs; no rerun authority.",
+    "retained_limits": "All prior user/credential/network/TLS/resource/import/source-provider/capture/delivery/ownedcleanup constraints remain. No main/deploy/merchant/Square/installedPC/originalproject change, localWindows app/native/parser/compiler/browser/Docker/securitypolicy workaround or newpaidservice.",
+    "acceptance": "UNRUN",
+    "native_shipping_production_legal_or_feature_admission": false
+  },
+  "reviewed_artifact_case_operand_source_correction": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
+    "expected_parent_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_CASE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3070,
+      "sha256": "0983d9ac9b144d3443ce3f33213580ef9d8c5a141eebf56fd81f2c224a16e995",
+      "git_blob_sha1": "00a9a08c8cebefb7755eb342121c05913dffd2da"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 4296,
+      "sha256": "75078ce200b250c2ab2a79e3d2a3f1d2fa8c6ed7b93b5f8b2739eb130bd1ad1d",
+      "git_blob_sha1": "1db2967c67d4c19ace33a9dab1b0f9a1a137d497"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_ARTIFACT_CASE_OPERANDS_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 3579,
+      "sha256": "0fbd7ee7e6989680b7fce8a629692160e3c77ab5f56115caf75f470ababd2c4a",
+      "git_blob_sha1": "66196cec0f0de87e9b5765decb533540e49da1d8"
+    },
+    "source_delta": {
+      "whole_forward_inverse_exact": true,
+      "literal_operations": 3,
+      "path": "hosted/label_postgres_store.py",
+      "after": {
+        "path": "hosted/label_postgres_store.py",
+        "bytes": 26295,
+        "sha256": "d72350e6d5af352407e9cd592b75b221b834844ee695c02c9c30afc511d931f4",
+        "git_blob_sha1": "71a418d0bca535fd28ffe10a622ff050449c4d75"
+      },
+      "inserted_bytes": 6,
+      "before": {
+        "path": "hosted/label_postgres_store.py",
+        "bytes": 26289,
+        "sha256": "7190e7fff68855a274b12d41b459616aed1875d6220ea92e6a6be33f33ce2d8e",
+        "git_blob_sha1": "1c44f065c7f75f3915fd4938308e5087c0bd608f"
+      }
+    },
+    "all605_132_6_9_ids_and_bodies_unchanged": true,
+    "actual_new_execution": "UNRUN"
+  },
+  "predecessor_case_605132_ci_authority": {
+    "grant_sha256": "0983d9ac9b144d3443ce3f33213580ef9d8c5a141eebf56fd81f2c224a16e995",
+    "expected_parent_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
+    "independent_source_review_sha256": "0fbd7ee7e6989680b7fce8a629692160e3c77ab5f56115caf75f470ababd2c4a",
+    "native_shipping_production_legal_or_feature_admission": false,
+    "issuer": "/root",
+    "expected_parent": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
+    "grant_file": "ROOT_MAINTAINED605132_CASE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "acceptance": "UNRUN",
+    "source_package_sha256": "75078ce200b250c2ab2a79e3d2a3f1d2fa8c6ed7b93b5f8b2739eb130bd1ad1d",
+    "scope": "One initial new full dedicated managed GitHubUbuntu24.04 functional job with nonce-owned standardDocker and fictional DB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root verifies complete merged data/control/code and all canonical leaves/modes/sizes/Gitblobs and exactsingleparent before fresh isolated preview branch. No old run rerun.",
+    "retained_limits": "All previous credential/source-provider/import/TLS/network/resource/capture/delivery/ownedcleanup constraints remain. Main/deploy/originalproject/installedPC/liveSquare/merchantdata unchanged; no newpaidservice or localWindows native/app/Python/parser/compiler/browser/Docker/securitypolicy workaround."
+  },
+  "reviewed_artifact_selector_fixture_source_correction": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "dcbcabef7b04b776ddcc5eb53cc101570bffe057",
+    "expected_parent_tree": "0a9128a53f0dfab11b59d2f2dd4f53d2bc0d6736",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_SELECTOR_FIXTURE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3519,
+      "sha256": "8ee3b20ee6d0149a6daf11319ec31b5a89009958d2a089d0d3ad64c7e6e68f65",
+      "git_blob_sha1": "60903c7c8d4ba2b2d296e8710d5cd4fc0d780d08"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 4621,
+      "sha256": "cfd8719c979d9897f713a3cca536b09a7e8176787f42c18704e9f0d12f34380c",
+      "git_blob_sha1": "a040492ad62a9949d4edf5642a295ab78a83ee88"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_ARTIFACT_SELECTOR_FIXTURE_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 2528,
+      "sha256": "a4d9f17a981ba4626ad21217dd552bf48a6087267b50545d41b6bc109298379d",
+      "git_blob_sha1": "0fe40f8a808f6ab72ad9ba0cad53557f961783f7"
+    },
+    "source_delta": {
+      "after": {
+        "path": "test_label_postgres_store_postgres.py",
+        "bytes": 40216,
+        "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732",
+        "git_blob_sha1": "0b6a661b43346f04628e77eb563d59c4eda4182b"
+      },
+      "literal_operations": 3,
+      "whole_forward_inverse_exact": true,
+      "path": "test_label_postgres_store_postgres.py",
+      "before": {
+        "path": "test_label_postgres_store_postgres.py",
+        "bytes": 39879,
+        "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef",
+        "git_blob_sha1": "60d07671f991aadc1274479f177927a0f8664a6e"
+      },
+      "net_byte_delta": 337
+    },
+    "all605_132_6_9_ids_and_bodies_unchanged": true,
+    "actual_new_execution": "UNRUN"
+  },
+  "predecessor_selector_fixture_605132_ci_authority": {
+    "native_shipping_production_legal_or_feature_admission": false,
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "grant_file": "ROOT_MAINTAINED605132_SELECTOR_FIXTURE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "issuer": "/root",
+    "retained_limits": "All previous credential/source-provider/import/TLS/network/resource/capture/delivery/ownedcleanup constraints remain. Main/deploy/originalproject/installed PCs/live Square/merchant data unchanged; no new paid service or local Windows app/Python/native/parser/compiler/browser/Docker/security-policy workaround.",
+    "scope": "One initial new full dedicated managed GitHub Ubuntu24.04 functional job with nonce-owned standard Docker and fictional DB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root verifies complete merged data/control/code and all canonical leaves/modes/sizes/Gitblobs and exact sole parent before fresh isolated preview branch. No old run rerun.",
+    "source_package_sha256": "cfd8719c979d9897f713a3cca536b09a7e8176787f42c18704e9f0d12f34380c",
+    "grant_sha256": "8ee3b20ee6d0149a6daf11319ec31b5a89009958d2a089d0d3ad64c7e6e68f65",
+    "expected_parent": "dcbcabef7b04b776ddcc5eb53cc101570bffe057",
+    "expected_parent_tree": "0a9128a53f0dfab11b59d2f2dd4f53d2bc0d6736",
+    "acceptance": "UNRUN",
+    "independent_source_review_sha256": "a4d9f17a981ba4626ad21217dd552bf48a6087267b50545d41b6bc109298379d"
+  },
+  "reviewed_gunicorn_http_closing_source_correction": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "bcc8670253fd56135327b77a9f317ee0539dc858",
+    "expected_parent_tree": "2a2a803215aeaf9d961aed48aeeb43bbfbfd516e",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_GUNICORN_CLOSING_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 4031,
+      "sha256": "eaa99b7275727f444ea984698bd7aae48161348a92ba626f13f7bc738d90b168",
+      "git_blob_sha1": "93b0ebf7895747428b3cd3c6843101bd555c6ff0"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 4395,
+      "sha256": "de2061e8d14f3a2ff36d21c19c5be02b17f33b13d2d4c1ebfca43c40db82d922",
+      "git_blob_sha1": "d2e26155388159aa86b504737f7d4b34c638f4be"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_GUNICORN_HTTP_CLOSING_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 2166,
+      "sha256": "2c3402138f979df85978f4b9ea235b07f38a533d18ba96b1072a3fdf3ee5c1db",
+      "git_blob_sha1": "b472b7e5f1241fb8dc8f5bc1165ccb14f7b9d659"
+    },
+    "source_delta": {
+      "whole_forward_inverse_exact": true,
+      "after": {
+        "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+        "bytes": 21551,
+        "sha256": "0e03ec6a7d9d7ca74ec2ab49691caea0989ead2ee024d3c8ae8ad96ca701da1f",
+        "git_blob_sha1": "f695a45e4d4a3ec631fb40cec857b94dbf594af9"
+      },
+      "literal_operations": 2,
+      "before": {
+        "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+        "bytes": 21511,
+        "sha256": "7c44aa56876e7cbd7bab9e60609836127356a173f04e9a26ecd51ce20e51203e",
+        "git_blob_sha1": "66083ef0d29928adf677156e345036586edb04f2"
+      },
+      "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+      "net_byte_delta": 40
+    },
+    "all605_132_test_bodies_and6_9_IDs_retained": true,
+    "all9_smoke_requests_assertions_timeouts_except_context_API_exact": true,
+    "actual_new_execution": "UNRUN"
+  },
+  "predecessor_gunicorn_closing_605132_ci_authority": {
+    "source_package_sha256": "de2061e8d14f3a2ff36d21c19c5be02b17f33b13d2d4c1ebfca43c40db82d922",
+    "expected_parent": "bcc8670253fd56135327b77a9f317ee0539dc858",
+    "native_shipping_production_legal_or_feature_admission": false,
+    "expected_parent_tree": "2a2a803215aeaf9d961aed48aeeb43bbfbfd516e",
+    "scope": "One initial new full managed GitHubUbuntu24.04 functional job with nonce-owned standardDocker and fictional DB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root reviews complete merged code/data/controls and all618 canonical leaves/modes/sizes/Gitblobs/exact sole parent before fresh isolated preview branch. No old run rerun.",
+    "grant_sha256": "eaa99b7275727f444ea984698bd7aae48161348a92ba626f13f7bc738d90b168",
+    "issuer": "/root",
+    "retained_limits": "All previous source/provider/import/TLS/network/token-read-only/resource/capture/delivery/ownedcleanup constraints remain. No main/deploy/originalproject/installedPC/liveSquare/merchant mutation, new paid service, localWindows app/Python/native/parser/compiler/browser/Docker/security-policy workaround, or UI/Windows/hardware/live/tax/legal/Marketplace/ABI/license/security/shipping/customer-ready claim.",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "independent_source_review_sha256": "2c3402138f979df85978f4b9ea235b07f38a533d18ba96b1072a3fdf3ee5c1db",
+    "acceptance": "UNRUN",
+    "grant_file": "ROOT_MAINTAINED605132_GUNICORN_CLOSING_CONDITIONAL_CI_GRANT_20261130_r1.json"
+  },
+  "reviewed_gunicorn_master_receipt_source_correction": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "2db8db62aaaa96f70240d2079213b46d86ec6f68",
+    "expected_parent_tree": "7e0b32e9fab308d47d2e4337c1bc0a0d39b909a1",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_GUNICORN_OWNER_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 4721,
+      "sha256": "5d8f8f648c3bc5d5892e1ba03012a141dcf372faefe0eb0056123e7938b86d6f",
+      "git_blob_sha1": "41a13867f7bf2dd9556278a019e68c486d8602d9"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 6716,
+      "sha256": "a6789093737f215eb8ada050e95c9ac060c002653ca524265842f6f2fd15156b",
+      "git_blob_sha1": "b766d5f4f93babf8ce6a47f17e69d49ddb018406"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_GUNICORN_MASTER_RECEIPT_OWNER_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 3881,
+      "sha256": "7ac4c6b60ab8fa7c51643464ea8ac7ff869db4610c4cfe8ebab2c96860b9d7c9",
+      "git_blob_sha1": "34b5c7b152f2dae0744dbd5ab05de034097efc79"
+    },
+    "source_deltas": [
+      {
+        "after": {
+          "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+          "bytes": 10630,
+          "sha256": "69effdf8b573cabb0fbf190832493edb0bb704d49e26649f7ecd8e89cd370207",
+          "git_blob_sha1": "8e465e30ec22caccbb222c9ccb4fd97a709a3cb4"
+        },
+        "before": {
+          "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+          "bytes": 8149,
+          "sha256": "ff96adf09cbf35c733a9e7be035ce358f5dc6ad793665ffd0bd8ee96e80e96e4",
+          "git_blob_sha1": "1edcbfdb75b7001f74361b495c75a1fad43fe8e6"
+        },
+        "literal_operations": 13,
+        "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+        "whole_forward_inverse_exact": true
+      },
+      {
+        "after": {
+          "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+          "bytes": 22131,
+          "sha256": "219d65c6f13f07cd55d20bbdbb2f86632c551bcfbc562e5db9e5cfe75dc8cbff",
+          "git_blob_sha1": "28f509d59248e8bb3a0a6fac18aba2271cba8a68"
+        },
+        "before": {
+          "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+          "bytes": 21551,
+          "sha256": "0e03ec6a7d9d7ca74ec2ab49691caea0989ead2ee024d3c8ae8ad96ca701da1f",
+          "git_blob_sha1": "f695a45e4d4a3ec631fb40cec857b94dbf594af9"
+        },
+        "literal_operations": 3,
+        "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+        "whole_forward_inverse_exact": true
+      }
+    ],
+    "all605_132_test_bodies_and6_9_IDs_retained": true,
+    "allGSM01_to08_request_assertion_prefix_exact": true,
+    "GSM09_original_checks_retained_and_owner_proof_stronger": true,
+    "actual_new_execution": "UNRUN"
+  },
+  "predecessor_owner_605132_ci_authority": {
+    "independent_source_review_sha256": "7ac4c6b60ab8fa7c51643464ea8ac7ff869db4610c4cfe8ebab2c96860b9d7c9",
+    "issuer": "/root",
+    "expected_parent": "2db8db62aaaa96f70240d2079213b46d86ec6f68",
+    "acceptance": "UNRUN",
+    "native_shipping_production_legal_or_feature_admission": false,
+    "grant_sha256": "5d8f8f648c3bc5d5892e1ba03012a141dcf372faefe0eb0056123e7938b86d6f",
+    "source_package_sha256": "a6789093737f215eb8ada050e95c9ac060c002653ca524265842f6f2fd15156b",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "scope": "One initial new full managed GitHubUbuntu24.04 functional job with nonce-owned standardDocker and fictionalDB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root reviews complete merged source/data/controls and all618canonical leaf modes/sizes/Gitblobs/exact sole parent before fresh isolated preview branch. No old run rerun.",
+    "expected_parent_tree": "7e0b32e9fab308d47d2e4337c1bc0a0d39b909a1",
+    "grant_file": "ROOT_MAINTAINED605132_GUNICORN_OWNER_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "retained_limits": "All previous source/provider/import/TLS/network/token-read-only/resource/capture/delivery/ownedcleanup constraints remain. No main/deploy/originalproject/installedPC/liveSquare/merchant mutation, newpaidservice, localWindows app/Python/native/parser/compiler/browser/Docker/security-policy workaround, newdata-sale implementation or UI/Windows/hardware/live/tax/legal/Marketplace/ABI/license/security/shipping/customer-ready claim."
+  },
+  "conditional_ci_authority": {
+    "issuer": "/root",
+    "status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "grant_status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "grant_file": "ROOT_COHERENT_BACKEND605132_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "grant_sha256": "02b122336f49f78839d05fb2799643494739ccfc92d14549110322ea3cbf1d5c",
+    "source_package_sha256": "669a84d21fb82155bda795b2b7c3ef1b887cfb8839b590557a835ab9004dbf9d",
+    "independent_source_review_file": "INDEPENDENT_COHERENT_BACKEND_CONTROL_REPIN_R2_SOURCE_REVIEW_20261130_r1.json",
+    "independent_source_review_sha256": "24e0d8f494dacd9379686055b76ba4b9fbccf03f1a8fd3c6e773d4e600a84b89",
+    "root_source_proof_file": "ROOT_COHERENT_BACKEND_R2_SOURCE_CARRY_PROOF_20261130_r1.json",
+    "root_source_proof_sha256": "b86062b79ec2ecb3082f95e90ca0dec9732f38d3fccf064a39e212500dd47f68",
+    "activation_proposal_sha256": "bd593c00dcb642abf7e44cbf9741c2ba71aaff0866e3685163c48a4829977237",
+    "expected_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
+    "expected_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
+    "source_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
+    "supplemental_fixture_sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
+    "execution_scope": {
+      "fresh_jobs": 1,
+      "rerun_old_job": false,
+      "managed_platform": "GitHub-hosted ubuntu-24.04 x86_64 initial push attempt1",
+      "branch_pattern": "stock-sleeve-maintained-commerce-*",
+      "PG": 605,
+      "units": 132,
+      "unit_groups": 9,
+      "PG_module_pins": 40,
+      "unique_integrity": 6,
+      "integrity_role_invocations": 18,
+      "GSM": 9,
+      "raw_sources": 285,
+      "public_sources": 279,
+      "context_rows": 304,
+      "COPY": 305,
+      "dependencies": "existing20 maintained-commerce only; no merge with desktop18",
+      "timeouts": {
+        "workflow_minutes": 35,
+        "build_seconds": 600,
+        "test_seconds": 1800
+      }
+    },
+    "retained_limits": [
+      "Exact same hostfc0/entry/context comparator/preflight/master-receipt writer/driver/runners/native20/dependency assets and read-only/current process/TLS/custody/provider/resource guards; no executable change.",
+      "Protected605/132/40module/6unique guard/9GSM selectors and assertions exact R2. Correct active549/99 narrative to605/132 and retain explicitly historical facts.",
+      "Minimal metadata activation with complete forward/inverse and cascading hash repins only, independent activation review plus Root final combined all-leaf canonical tree and sole-parent verification before the fresh ref.",
+      "Fresh original logs must independently reconcile complete cases, role invocations, source/import/native/TLS/master-worker/resource/capture/delivery/cleanup. Prior8e6 acceptance is historical and cannot prove this cohort.",
+      "No GI02, original/workcopy local target execution, Windows/native/signing/install/security-policy workaround, deployment, Square/customer/merchant data mutation, hardware, legal/tax/provider entitlement or commercial release authority. No new vendor inventory or dependency expansion.",
+      "Only Root may publish the separately user-authorized allowlisted public preview and create isolated ref after final review. This grant does not itself grant publication."
+    ],
+    "execution_granted": true,
+    "publication_granted": false,
+    "acceptance": "UNRUN",
+    "native_shipping_production_legal_or_feature_admission": false
+  },
+  "project_public_basis_mean": "Parent binding only; exact current bytes are selected mixed8e6/scanner2436 plus reviewed scanner79 fixturecb70, not all canonicalb156 preimages.",
+  "coherent_source_selection": {
+    "root_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
+    "baseline_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
+    "baseline_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
+    "backend_source_commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
+    "backend_source_tree": "e8688922a30412aed01de63fee8a401b01ed9f50",
+    "scanner_source_commit": "24363768f2ee4e70517a6494b613d15a31d09b70",
+    "scanner_source_tree": "8dfc6309350e8d50ce2e7cf1d50f28d4e71dc576",
+    "selected_current_raw_count": 285,
+    "only_application_delta": "scanner_adapters.py",
+    "mixed_origin_selection_not_all_from_parent": true,
+    "Root_owns_final_combined_product_tree": true,
+    "new_cohort_runtime": "UNRUN",
+    "supplemental_reviewed_test_fixture": {
+      "path": "test_intake_integration.py",
+      "source_artifact": "scanner-intake79-source-candidate-20261130-r1/fixture/candidate.py",
+      "source_pin": {
+        "path": "test_intake_integration.py",
+        "bytes": 17593,
+        "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
+        "git_blob_sha1": "50295c5926a7c0487831b1996cafe0e145ce9c1b"
+      },
+      "source_peer": {
+        "path": "review/fixture-independent-review-r1.json",
+        "bytes": 10961,
+        "sha256": "23096459928e9c1d67e93721ae1c1f41960b59de05df5467838b8b83b10f36de",
+        "git_blob_sha1": "20e7d83733477f52770e22131d12f339c0fb8dff"
+      },
+      "integration_inverse": {
+        "path": "INTEGRATION_FORWARD_INVERSE.json",
+        "bytes": 12501,
+        "sha256": "8b3b4c7e2de50820b0c758574d6ef20d661389c210cae8aae9a0f118ab74eda7",
+        "git_blob_sha1": "62fd51f10932350ea681286846fedd01df46a68a"
+      },
+      "handoff": {
+        "path": "HANDOFF.json",
+        "bytes": 8008,
+        "sha256": "1315cc525d0776a22508d0e64ec3ede2f513dc96b75953b0615013ce10429147",
+        "git_blob_sha1": "a868b00cd69c2627fc7139ee17a9a3af170847f3"
+      },
+      "not_from_a_published_commit": true,
+      "scope": "Existing15 private-derived intake methods, owned fixture/legacy/review behavior; independently reviewed source. Not selected by backend605PG or132unit groups. RuntimeUNRUN."
+    }
+  },
+  "predecessor_coherent_R2_source_only_authority": {
+    "publication_granted": false,
+    "expected_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
+    "prior_verified_backend_source": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
+    "execution_granted": false,
+    "new_runtime": "UNRUN",
+    "expected_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
+    "status": "PENDING_NEW_COHORT_ROOT_GRANT",
+    "source_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
+    "supplemental_fixture_sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
+  },
+  "historical_pre_activation_required_review": [
+    "Rootc02 base plus supplemental scanner79 fixturecb70/peer230964 requires new coherent grant; original R1 e7aba and prior actual8e6 acceptance remain historical.",
+    "New coherent-source grant/merged/canonical review required; all previous actual acceptance is historical and not rebound to the scanner change.",
+    "Independent full maintained20 graph/658 nonselfassets/21native/84notice-metadata/18activeedges source/data/advisory review.",
+    "Individual GNU dynamic symbol/provider closure and OpenSSL3.5.9/4.0.3 Low-advisory component/build/API facts remain release HOLD.",
+    "Same immutablePython5e2/config789, exactPG18.7rootfs/OS/crypto/gosu/notice/advisory/native source+data admission required.",
+    "Fresh unchanged549PG/99unit plus nine realGunicorn27 default/gthread cases and exact child preflight/import/runtime/source/cleanup proofs.",
+    "Production requirements still contain oldGunicorn23 range. Review exact locked overlay and Render/install provenance before release; CI alone does not publish/deploy it.",
+    "Only Root may publish/admit/dispatch; SOURCE_ONLY_UNADMITTED deliberately grants no runtime."
+  ]
 }

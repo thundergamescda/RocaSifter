@@ -36,9 +36,9 @@ function configureStoreSetup(){
   }
  });
 }
-let saveTimer,toastTimer,pollTimer;let adminClosing=Promise.resolve();let polling=false,adminFocusPickup=false;let manualRequestId=null;let priceResearchOrigin='manual',priceResearchRequest=0;let pricingResults={},priceResearchResult=null,priceResearchKey=null,priceResearchTimer;let researchPage=1,researchPane='cards',autoConsidering=new Set();let creditAccount=null,creditTrade=null,creditCustomerRequest=null,creditEntryRequest=null,creditSearchTimer;
+let saveTimer,toastTimer,pollTimer;let toastRevision=0;let adminClosing=Promise.resolve();let polling=false,adminFocusPickup=false;let manualRequestId=null;let priceResearchOrigin='manual',priceResearchRequest=0;let pricingResults={},priceResearchResult=null,priceResearchKey=null,priceResearchTimer;let researchPage=1,researchPane='cards',autoConsidering=new Set();let creditAccount=null,creditTrade=null,creditCustomerRequest=null,creditEntryRequest=null,creditSearchTimer;
 async function api(path,body,signal,extraHeaders={}){const r=await fetch(path,{signal,method:body===undefined?'GET':'POST',headers:body===undefined?extraHeaders:{'Content-Type':'application/json',...extraHeaders},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});let data;try{data=await r.json()}catch{throw Error('The station is not responding. Open Stock & Sleeve from your desktop icon to return.')}if(!r.ok){if(data.adminRequired){state.admin=false}throw Error((data.errors||['The request could not complete.']).join('\n'))}return data}
-function toast(message,error=false){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').className='toast'+(error?' error':'');$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?8000:4500)}
+function toast(message,error=false){++toastRevision;clearTimeout(toastTimer);$('toast').textContent=message;$('toast').className='toast'+(error?' error':'');$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?8000:4500)}
 function notice(message,error=false){$('notice').textContent=message;$('notice').className='notice'+(error?' error':'');$('notice').hidden=!message}
 async function confirmAction(title,text,label='Confirm'){const d=$('confirmDialog');$('confirmTitle').textContent=title;$('confirmText').textContent=text;$('confirmOkay').textContent=label;d.showModal();return new Promise(resolve=>{let settled=false;const finish=value=>{if(settled)return;settled=true;d.close();resolve(value)};$('confirmOkay').onclick=()=>finish(true);$('confirmCancel').onclick=()=>finish(false);d.oncancel=e=>{e.preventDefault();finish(false)}})}
 function included(){return(state.receipt?.cards||[]).filter(c=>c.include)}
@@ -471,11 +471,12 @@ function renderActions(){
 }
 function renderFiles(){const files=window.hostedReceiveLocked?.(state.receipt)?{}:state.receipt?.files||{},labels={pdf:'Open label PDF',zpl:'Download Zebra ZPL',listing:'Download listing review CSV',ticket:'Open storage ticket',buy:state.receipt?.purchase?.scope==='hosted'?(state.receipt.purchase.type==='cash'?'Open cash agreement PDF':'Open credit receipt PDF'):'Open accepted buy receipt'};const items=Object.entries(files).filter(([key])=>labels[key]);$('outputFiles').hidden=!items.length;$('outputFiles').replaceChildren();for(const [key,file] of items){const link=document.createElement('a');link.href='/files/'+encodeURIComponent(file);link.target='_blank';link.rel='noopener';link.textContent=labels[key];bindManagedLabelLink(link,file,state.receipt.id);$('outputFiles').append(link)}}
 
+let managedLabelDownloadNotice=null;
 function labelStaffSession(){return typeof cloudSession==='object'?cloudSession.sessionId||'':''}
 function bindManagedLabelLink(link,file,receiptId){
  link.onclick=null;if(typeof file!=='string'||!file.startsWith('ss-receipt-label-')){link.target='_blank';return}
  link.href='#';link.removeAttribute('target');
- link.onclick=event=>{event.preventDefault();downloadManagedLabel(file,receiptId).catch(error=>toast(error.message,true))};
+ link.onclick=event=>{event.preventDefault();downloadManagedLabel(file,receiptId).catch(error=>{toast(error.message,true);managedLabelDownloadNotice={file,receiptId,revision:toastRevision}})};
 }
 async function downloadManagedLabel(file,receiptId){
  const match=/^ss-receipt-label-([a-f0-9-]{36})\.(pdf|zpl)$/.exec(file);if(!match)throw Error('Reopen the saved label pair before downloading.');
@@ -487,6 +488,7 @@ async function downloadManagedLabel(file,receiptId){
  const blob=await response.blob();if(!current())throw Error('The workspace changed. Reopen its original saved pair.');
  if(!blob.size||blob.size>32*1024*1024)throw Error('This label file is incomplete or too large.');
  const url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=file;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ if(managedLabelDownloadNotice?.file===file&&managedLabelDownloadNotice.receiptId===receiptId&&managedLabelDownloadNotice.revision===toastRevision){clearTimeout(toastTimer);$('toast').hidden=true;managedLabelDownloadNotice=null}
 }
 let ordinaryLabelRequest=null;
 function renderOrdinaryLabelOptions(){
@@ -514,7 +516,7 @@ async function createLabels(recovery){
  if(!recovery&&$('labelSeparateReprint').checked){const key=JSON.stringify([state.receipt.id,data]);if(ordinaryLabelRequest?.key!==key)ordinaryLabelRequest={key,jobId:crypto.randomUUID()};data.jobId=ordinaryLabelRequest.jobId}
  const owner=receiptOwner(),session=labelStaffSession();
  const current=()=>receiptOwnerCurrent(owner)&&labelStaffSession()===session;
- try{const receipt=await action('labels',data,owner);if(!current())throw Error('The workspace changed. Reopen the original saved label job.');ordinaryLabelRequest=null;$('labelSeparateReprint').checked=false;state.stage='done';renderReceipt();window.scrollTo(0,0);toast('Label pair saved. Open it to print.');return receipt}
+ try{const receipt=await action('labels',data,owner);if(!current())throw Error('The workspace changed. Reopen the original saved label job.');ordinaryLabelRequest=null;$('labelSeparateReprint').checked=false;state.stage='done';renderReceipt();$('doneView').scrollIntoView({block:'start'});$('printLabels').focus({preventScroll:true});toast('Label pair saved. Open it to print.');return receipt}
  catch(error){throw Error((error?.message||'The label request could not be confirmed.')+'\nCheck your sign-in and original batch, then retry the same pair or use saved-job recovery.')}
 }
 async function primaryAction(){

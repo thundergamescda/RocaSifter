@@ -1310,3 +1310,7 @@ CREATE TABLE IF NOT EXISTS ss_staff_password_recoveries (
 );
 CREATE INDEX IF NOT EXISTS ss_staff_password_recovery_target ON ss_staff_password_recoveries(tenant_id,staff_id);
 INSERT INTO ss_schema_versions(version) VALUES (15) ON CONFLICT DO NOTHING;
+-- Global ledger allocation: core migrations 1..15; version 16 is reserved for
+-- the explicit intake-label protocol 9 installer, never a core startup migration.
+-- hosted/database.py validates the owned core marker sequence before any DDL.
+
