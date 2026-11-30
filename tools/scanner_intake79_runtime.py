@@ -116,8 +116,12 @@ def load_helper():
     require(not any(p.is_symlink() for p in (path, *path.parents)), 'SCANNER79_HELPER_LINK')
     before = path.stat()
     raw = path.read_bytes()
+    after = path.stat()
+    stable_fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_uid', 'st_gid',
+                     'st_size', 'st_mtime_ns', 'st_ctime_ns')
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_mode & 0o222 == 0
-        and len(raw) == 79894 and hashlib.sha256(raw).hexdigest() == HELPER_SHA and path.stat() == before, 'SCANNER79_HELPER_PIN')
+        and len(raw) == 79894 and hashlib.sha256(raw).hexdigest() == HELPER_SHA
+        and all(getattr(after, field) == getattr(before, field) for field in stable_fields), 'SCANNER79_HELPER_PIN')
     module = ModuleType('_scanner79_runtime_helpers')
     module.__file__ = str(path)
     module.__package__ = ''

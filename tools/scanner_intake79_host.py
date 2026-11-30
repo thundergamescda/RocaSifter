@@ -30,8 +30,12 @@ def helper():
         raise RuntimeError('SCANNER79_HELPER_PATH')
     before = path.stat()
     raw = path.read_bytes()
+    after = path.stat()
+    stable_fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_uid', 'st_gid',
+                     'st_size', 'st_mtime_ns', 'st_ctime_ns')
     if not (stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and len(raw) == 53361
-            and hashlib.sha256(raw).hexdigest() == HELPER_SHA and path.stat() == before):
+            and hashlib.sha256(raw).hexdigest() == HELPER_SHA
+            and all(getattr(after, field) == getattr(before, field) for field in stable_fields)):
         raise RuntimeError('SCANNER79_HELPER_PIN')
     module = ModuleType('_scanner79_host_helpers')
     module.__file__ = str(path)
