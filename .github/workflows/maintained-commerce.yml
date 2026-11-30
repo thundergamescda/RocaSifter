@@ -30,7 +30,7 @@ jobs:
           SS_CI_SOURCE_SHA: ${{ github.sha }}
         run: |
           set -Eeuo pipefail
-          expected_parent='060756edc34ff7229bd2c0b049c95ae65f4e72bd'
+          expected_parent='9687ea731a531cfedeb73cb5a17560c3f1ae9b20'
           [[ "$(git rev-parse HEAD)" == "$SS_CI_SOURCE_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$SS_CI_SOURCE_SHA $expected_parent" ]]
       - name: Run all maintained commerce and foundation cases

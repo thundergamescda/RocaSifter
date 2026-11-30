@@ -88,7 +88,7 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(1397967938,pg_catalog.hashtext(TG_TABLE_SCHEMA));
   IF NEW.kind NOT IN ('pdf','zpl') OR NEW.bytes NOT BETWEEN 1 AND 33554432
      OR NEW.sha256 !~ '^[0-9a-f]{64}$' OR pg_catalog.octet_length(NEW.content) <> NEW.bytes
-     OR NEW.content_type IS DISTINCT FROM CASE WHEN NEW.kind='pdf' THEN 'application/pdf' ELSE 'application/octet-stream' END
+     OR NEW.content_type IS DISTINCT FROM (CASE WHEN NEW.kind='pdf' THEN 'application/pdf' ELSE 'application/octet-stream' END)
      THEN RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='LABEL_ARTIFACT_INVALID'; END IF;
   SELECT generation_id,state,pair_sealed_at,pdf_sha256,pdf_bytes,zpl_sha256,zpl_bytes,retention_until,tombstoned_at
     INTO p FROM __SCHEMA__.ss_intake_label_publications
@@ -98,8 +98,8 @@ BEGIN
      OR NEW.retention_until IS DISTINCT FROM p.retention_until
      OR NOT pg_catalog.isfinite(NEW.created_at)
      OR NEW.created_at > pg_catalog.clock_timestamp() OR NEW.created_at >= NEW.retention_until
-     OR NEW.sha256 IS DISTINCT FROM CASE WHEN NEW.kind='pdf' THEN p.pdf_sha256 ELSE p.zpl_sha256 END
-     OR NEW.bytes IS DISTINCT FROM CASE WHEN NEW.kind='pdf' THEN p.pdf_bytes ELSE p.zpl_bytes END
+     OR NEW.sha256 IS DISTINCT FROM (CASE WHEN NEW.kind='pdf' THEN p.pdf_sha256 ELSE p.zpl_sha256 END)
+     OR NEW.bytes IS DISTINCT FROM (CASE WHEN NEW.kind='pdf' THEN p.pdf_bytes ELSE p.zpl_bytes END)
      THEN RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='LABEL_ARTIFACT_BASIS_CHANGED'; END IF;
   SELECT * INTO existing FROM __SCHEMA__.ss_label_artifact_blobs
     WHERE tenant_id=NEW.tenant_id AND publication_id=NEW.publication_id

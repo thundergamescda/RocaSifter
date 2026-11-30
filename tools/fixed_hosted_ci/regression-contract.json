@@ -2,8 +2,8 @@
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
   "status": "SOURCE_DATA_PREPARATION_ONLY_NEW_EXECUTION_UNRUN",
-  "current_public_commit": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
-  "current_public_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
+  "current_public_commit": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
+  "current_public_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
   "public_copied_selection_count": 279,
   "public_source_pins": {
     "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\fixed-driver-commerce-candidate-20261123-r1\\PUBLIC_SOURCE_PINS.json",
@@ -2289,5 +2289,48 @@
     "old604_and126_ids_and_bodies_retained": true,
     "new_runtime_acceptance": "UNRUN",
     "limits": "All prior user/credential/network/TLS/resource/import/source-provider/capture/delivery/ownedcleanup constraints remain. No main/deploy/merchant/Square/installedPC/originalproject change, localWindows app/native/parser/compiler/browser/Docker/securitypolicy workaround or newpaidservice."
+  },
+  "reviewed_artifact_case_operand_source_delta": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
+    "expected_parent_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_CASE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3070,
+      "sha256": "0983d9ac9b144d3443ce3f33213580ef9d8c5a141eebf56fd81f2c224a16e995",
+      "git_blob_sha1": "00a9a08c8cebefb7755eb342121c05913dffd2da"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 4296,
+      "sha256": "75078ce200b250c2ab2a79e3d2a3f1d2fa8c6ed7b93b5f8b2739eb130bd1ad1d",
+      "git_blob_sha1": "1db2967c67d4c19ace33a9dab1b0f9a1a137d497"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_ARTIFACT_CASE_OPERANDS_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 3579,
+      "sha256": "0fbd7ee7e6989680b7fce8a629692160e3c77ab5f56115caf75f470ababd2c4a",
+      "git_blob_sha1": "66196cec0f0de87e9b5765decb533540e49da1d8"
+    },
+    "source_delta": {
+      "whole_forward_inverse_exact": true,
+      "literal_operations": 3,
+      "path": "hosted/label_postgres_store.py",
+      "after": {
+        "path": "hosted/label_postgres_store.py",
+        "bytes": 26295,
+        "sha256": "d72350e6d5af352407e9cd592b75b221b834844ee695c02c9c30afc511d931f4",
+        "git_blob_sha1": "71a418d0bca535fd28ffe10a622ff050449c4d75"
+      },
+      "inserted_bytes": 6,
+      "before": {
+        "path": "hosted/label_postgres_store.py",
+        "bytes": 26289,
+        "sha256": "7190e7fff68855a274b12d41b459616aed1875d6220ea92e6a6be33f33ce2d8e",
+        "git_blob_sha1": "1c44f065c7f75f3915fd4938308e5087c0bd608f"
+      }
+    },
+    "all605_132_6_9_ids_and_bodies_unchanged": true,
+    "actual_new_execution": "UNRUN"
   }
 }
