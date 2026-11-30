@@ -4,8 +4,8 @@
   "publication_admitted": false,
   "expected_python": "3.12.16",
   "platform": "linux/amd64",
-  "project_public_basis_commit": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
-  "project_public_basis_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
+  "project_public_basis_commit": "dcbcabef7b04b776ddcc5eb53cc101570bffe057",
+  "project_public_basis_tree": "0a9128a53f0dfab11b59d2f2dd4f53d2bc0d6736",
   "public_project_sources": [
     {
       "path": "browser_smoke.py",
@@ -2386,8 +2386,8 @@
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39879,
-      "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef"
+      "bytes": 40216,
+      "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732"
     },
     {
       "path": "test_notice_packaging.py",
@@ -2878,8 +2878,8 @@
     },
     {
       "path": "regression-contract.json",
-      "bytes": 253449,
-      "sha256": "46fce6369f827f5aa42d449f3b26a993fd9304378d19182aec6fb445bd344ee3"
+      "bytes": 255402,
+      "sha256": "7354acba5141776e987f5adb9fba0fa36ccd8a6208ce4cbb301922d2a18fa215"
     },
     {
       "path": "public-source-pins.json",
@@ -10868,8 +10868,8 @@
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39879,
-      "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef"
+      "bytes": 40216,
+      "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732"
     },
     {
       "path": "test_hosted_intake_label_schema.py",
@@ -11120,20 +11120,6 @@
     "acceptance": "UNRUN",
     "native_shipping_production_legal_or_feature_admission": false
   },
-  "conditional_ci_authority": {
-    "grant_sha256": "0983d9ac9b144d3443ce3f33213580ef9d8c5a141eebf56fd81f2c224a16e995",
-    "expected_parent_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
-    "independent_source_review_sha256": "0fbd7ee7e6989680b7fce8a629692160e3c77ab5f56115caf75f470ababd2c4a",
-    "native_shipping_production_legal_or_feature_admission": false,
-    "issuer": "/root",
-    "expected_parent": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
-    "grant_file": "ROOT_MAINTAINED605132_CASE_CONDITIONAL_CI_GRANT_20261130_r1.json",
-    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
-    "acceptance": "UNRUN",
-    "source_package_sha256": "75078ce200b250c2ab2a79e3d2a3f1d2fa8c6ed7b93b5f8b2739eb130bd1ad1d",
-    "scope": "One initial new full dedicated managed GitHubUbuntu24.04 functional job with nonce-owned standardDocker and fictional DB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root verifies complete merged data/control/code and all canonical leaves/modes/sizes/Gitblobs and exactsingleparent before fresh isolated preview branch. No old run rerun.",
-    "retained_limits": "All previous credential/source-provider/import/TLS/network/resource/capture/delivery/ownedcleanup constraints remain. Main/deploy/originalproject/installedPC/liveSquare/merchantdata unchanged; no newpaidservice or localWindows native/app/Python/parser/compiler/browser/Docker/securitypolicy workaround."
-  },
   "reviewed_artifact_case_operand_source_correction": {
     "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
     "expected_parent": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
@@ -11173,6 +11159,77 @@
         "sha256": "7190e7fff68855a274b12d41b459616aed1875d6220ea92e6a6be33f33ce2d8e",
         "git_blob_sha1": "1c44f065c7f75f3915fd4938308e5087c0bd608f"
       }
+    },
+    "all605_132_6_9_ids_and_bodies_unchanged": true,
+    "actual_new_execution": "UNRUN"
+  },
+  "predecessor_case_605132_ci_authority": {
+    "grant_sha256": "0983d9ac9b144d3443ce3f33213580ef9d8c5a141eebf56fd81f2c224a16e995",
+    "expected_parent_tree": "3e8d7f6b893038661fa3cb665f1b2f3f3f3781a7",
+    "independent_source_review_sha256": "0fbd7ee7e6989680b7fce8a629692160e3c77ab5f56115caf75f470ababd2c4a",
+    "native_shipping_production_legal_or_feature_admission": false,
+    "issuer": "/root",
+    "expected_parent": "9687ea731a531cfedeb73cb5a17560c3f1ae9b20",
+    "grant_file": "ROOT_MAINTAINED605132_CASE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "acceptance": "UNRUN",
+    "source_package_sha256": "75078ce200b250c2ab2a79e3d2a3f1d2fa8c6ed7b93b5f8b2739eb130bd1ad1d",
+    "scope": "One initial new full dedicated managed GitHubUbuntu24.04 functional job with nonce-owned standardDocker and fictional DB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root verifies complete merged data/control/code and all canonical leaves/modes/sizes/Gitblobs and exactsingleparent before fresh isolated preview branch. No old run rerun.",
+    "retained_limits": "All previous credential/source-provider/import/TLS/network/resource/capture/delivery/ownedcleanup constraints remain. Main/deploy/originalproject/installedPC/liveSquare/merchantdata unchanged; no newpaidservice or localWindows native/app/Python/parser/compiler/browser/Docker/securitypolicy workaround."
+  },
+  "conditional_ci_authority": {
+    "native_shipping_production_legal_or_feature_admission": false,
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "grant_file": "ROOT_MAINTAINED605132_SELECTOR_FIXTURE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "issuer": "/root",
+    "retained_limits": "All previous credential/source-provider/import/TLS/network/resource/capture/delivery/ownedcleanup constraints remain. Main/deploy/originalproject/installed PCs/live Square/merchant data unchanged; no new paid service or local Windows app/Python/native/parser/compiler/browser/Docker/security-policy workaround.",
+    "scope": "One initial new full dedicated managed GitHub Ubuntu24.04 functional job with nonce-owned standard Docker and fictional DB/TLS fixtures,35minute workflow/build600/test1800 maximum. Root verifies complete merged data/control/code and all canonical leaves/modes/sizes/Gitblobs and exact sole parent before fresh isolated preview branch. No old run rerun.",
+    "source_package_sha256": "cfd8719c979d9897f713a3cca536b09a7e8176787f42c18704e9f0d12f34380c",
+    "grant_sha256": "8ee3b20ee6d0149a6daf11319ec31b5a89009958d2a089d0d3ad64c7e6e68f65",
+    "expected_parent": "dcbcabef7b04b776ddcc5eb53cc101570bffe057",
+    "expected_parent_tree": "0a9128a53f0dfab11b59d2f2dd4f53d2bc0d6736",
+    "acceptance": "UNRUN",
+    "independent_source_review_sha256": "a4d9f17a981ba4626ad21217dd552bf48a6087267b50545d41b6bc109298379d"
+  },
+  "reviewed_artifact_selector_fixture_source_correction": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "dcbcabef7b04b776ddcc5eb53cc101570bffe057",
+    "expected_parent_tree": "0a9128a53f0dfab11b59d2f2dd4f53d2bc0d6736",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_SELECTOR_FIXTURE_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3519,
+      "sha256": "8ee3b20ee6d0149a6daf11319ec31b5a89009958d2a089d0d3ad64c7e6e68f65",
+      "git_blob_sha1": "60903c7c8d4ba2b2d296e8710d5cd4fc0d780d08"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 4621,
+      "sha256": "cfd8719c979d9897f713a3cca536b09a7e8176787f42c18704e9f0d12f34380c",
+      "git_blob_sha1": "a040492ad62a9949d4edf5642a295ab78a83ee88"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_ARTIFACT_SELECTOR_FIXTURE_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 2528,
+      "sha256": "a4d9f17a981ba4626ad21217dd552bf48a6087267b50545d41b6bc109298379d",
+      "git_blob_sha1": "0fe40f8a808f6ab72ad9ba0cad53557f961783f7"
+    },
+    "source_delta": {
+      "after": {
+        "path": "test_label_postgres_store_postgres.py",
+        "bytes": 40216,
+        "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732",
+        "git_blob_sha1": "0b6a661b43346f04628e77eb563d59c4eda4182b"
+      },
+      "literal_operations": 3,
+      "whole_forward_inverse_exact": true,
+      "path": "test_label_postgres_store_postgres.py",
+      "before": {
+        "path": "test_label_postgres_store_postgres.py",
+        "bytes": 39879,
+        "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef",
+        "git_blob_sha1": "60d07671f991aadc1274479f177927a0f8664a6e"
+      },
+      "net_byte_delta": 337
     },
     "all605_132_6_9_ids_and_bodies_unchanged": true,
     "actual_new_execution": "UNRUN"

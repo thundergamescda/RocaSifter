@@ -162,14 +162,18 @@ class PostgreSQLArtifactRepositoryAcceptance(settlement_fixture._PostgreSQLSettl
     def store(self, *, write=False, database=None, publication=None):
         publication = publication or self.publication
         with self.database.transaction() as db:
-            row = db.execute('SELECT job_id::text AS job,generation_id::text AS generation FROM ss_intake_label_publications '
-                             'WHERE tenant_id=%s AND id=%s',(self.tenant,publication)).fetchone()
+            row = db.execute('SELECT p.job_id::text AS job,p.generation_id::text AS generation,'
+                             'p.part_index,j.job_basis_hash FROM ss_intake_label_publications p '
+                             'JOIN ss_intake_label_jobs j ON j.tenant_id=p.tenant_id AND j.id=p.job_id '
+                             'WHERE p.tenant_id=%s AND p.id=%s',(self.tenant,publication)).fetchone()
             omitted = registry.LookupSlot('omitted',None)
             chosen = {name: omitted for name in registry.SLOT_FIELDS}
             for name,key in {
                 'input_by_hash':(str(self.tenant),self.context.input_hash),
                 'input_by_terminal':(str(self.tenant),self.context.terminal_basis_hash),
                 'input_by_id':(str(self.tenant),self.input_id),'job_by_id':(str(self.tenant),row['job']),
+                'job_by_basis':(str(self.tenant),row['job_basis_hash']),
+                'publication_by_part':(str(self.tenant),row['job'],row['part_index']),
                 'publication_by_id':(str(self.tenant),publication),
                 'publication_by_generation':(str(self.tenant),row['generation'])}.items():
                 chosen[name] = registry.LookupSlot('selected',key)

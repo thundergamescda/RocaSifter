@@ -984,8 +984,8 @@
     },
     {
       "path": "test_label_postgres_store_postgres.py",
-      "bytes": 39879,
-      "sha256": "74b751df142d28624af58ae54945c6e00183f9df834fc2a8477a931da52eaaef"
+      "bytes": 40216,
+      "sha256": "258ad6590b45a04e2a082d5a2416de4b24d3d5861ed4f057fbfed929fbb4c732"
     },
     {
       "path": "test_notice_packaging.py",
@@ -1189,8 +1189,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 490495,
-      "sha256": "abf2e9e8cea48069cd88cbf5f4c18597af5468a73364282b6f56ad5d8c42efcd"
+      "bytes": 493956,
+      "sha256": "e8805ac18ce133528328444eb422a632718c4fc2c9e301ce60fd4161966e4451"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
@@ -1244,8 +1244,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 253449,
-      "sha256": "46fce6369f827f5aa42d449f3b26a993fd9304378d19182aec6fb445bd344ee3"
+      "bytes": 255402,
+      "sha256": "7354acba5141776e987f5adb9fba0fa36ccd8a6208ce4cbb301922d2a18fa215"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
