@@ -699,7 +699,13 @@ def main():
         pins.append(actual)
         rows_by_name[row['path']] = row
     check(Path(__file__).resolve() == repo / 'tools/desktop_label_platform_host.py', 'ACTUAL_HOST_SOURCE_LOCATION')
-    runroot = temporary / ('stock-sleeve-platform-' + metadata['nonce'])
+    runroot = temporary / ('s-' + metadata['nonce'])
+    # Chromium157/158: empty-prefix temp basename, six random chars, then SingletonSocket.
+    # Linux sun_path includes its NUL; cover both official branding branches.
+    singleton_socket_bytes = max(
+        len(os.fsencode(runroot / 'tmp' / basename / 'SingletonSocket'))
+        for basename in ('com.google.Chrome.XXXXXX', 'org.chromium.Chromium.XXXXXX'))
+    check(singleton_socket_bytes < 108, 'PLATFORM_CHROMIUM_SOCKET_PATH_BOUND')
     delivery = temporary / ('stock-sleeve-platform-evidence-' + metadata['nonce'])
     check(not runroot.exists() and not runroot.is_symlink() and not delivery.exists() and not delivery.is_symlink(), 'NONCE_PATHS_MUST_BE_FRESH')
     private_directory(runroot)

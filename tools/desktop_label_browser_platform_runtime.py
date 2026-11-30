@@ -607,6 +607,7 @@ SAFE_RUNTIME_FAILURE_CODES = frozenset((
     'PLATFORM_BROWSER_CLOSE_FAILED',
     'PLATFORM_BROWSER_NODE_FIFO_INODE_MUST_MATCH',
     'PLATFORM_BROWSER_PROCESS_INFO_BOUND',
+    'PLATFORM_CHROMIUM_SOCKET_PATH_BOUND',
     'PLATFORM_COMPLETE_SOURCE_NAMESPACE_NO_CACHE_OR_EXTRA_CODE',
     'PLATFORM_DEFAULT_APPARMOR_ENABLED',
     'PLATFORM_DEFAULT_APPARMOR_MUST_STAY_ENABLED',
@@ -876,8 +877,13 @@ def main():
     runner_temp = Path(environment['SS_PLATFORM_RUNNER_TEMP'])
     require(runner_temp.is_absolute() and runner_temp.resolve(strict=True) == runner_temp
             and RUNROOT.parent == runner_temp
-            and RUNROOT.name == 'stock-sleeve-platform-' + environment['SS_DESKTOP_OWNER_NONCE'],
+            and RUNROOT.name == 's-' + environment['SS_DESKTOP_OWNER_NONCE'],
             'FRESH_NONCE_OWNED_RUNNER_TEMP_ROOT')
+    # Match the host's source-derived Linux singleton socket budget before foreign imports.
+    singleton_socket_bytes = max(
+        len(os.fsencode(RUNROOT / 'tmp' / basename / 'SingletonSocket'))
+        for basename in ('com.google.Chrome.XXXXXX', 'org.chromium.Chromium.XXXXXX'))
+    require(singleton_socket_bytes < 108, 'PLATFORM_CHROMIUM_SOCKET_PATH_BOUND')
     for path in (RUNROOT, ROOT, PACKAGES, EVIDENCE, RUNROOT / 'runtime', RUNROOT / 'tmp'):
         info = path.lstat()
         require(stat.S_ISDIR(info.st_mode) and not path.is_symlink() and info.st_uid == os.geteuid()
