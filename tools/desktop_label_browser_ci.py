@@ -239,6 +239,8 @@ class BrowserCase:
             # download was observed. HTTP aborts are never admitted here.
             row['owned_blob_abort'] = row['owned_blob'] and failure == 'net::ERR_ABORTED'
             row['failure_sha256'] = hashlib.sha256(failure.encode()).hexdigest()
+            row['failure_class'] = ('Aborted' if failure == 'net::ERR_ABORTED'
+                                    else 'NoDetail' if failure == '' else 'Other')
 
     def _page(self, page):
         self.pages.append(page)

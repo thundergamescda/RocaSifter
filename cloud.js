@@ -156,14 +156,14 @@ $('cloudLoginForm').onsubmit=async event=>{
  event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=++cloudRevision;
  const credentials={storeSlug:$('cloudStore').value,email:$('cloudEmail').value,password:$('cloudPassword').value};$('cloudPassword').value='';
  cloudHealthy=false;cloudSession={signedIn:false};cloudResetView();cloudRenderSession();$('cloudMessage').textContent='';$('cloudLoginMessage').textContent='Signing in…';
- try{const session=await cloudApi('login',credentials);if(revision!==cloudRevision)return;cloudSession=session;$('cloudLoginMessage').textContent='';cloudHealthy=session.signedIn;cloudRenderSession();if(session.signedIn)await cloudRefresh();else if(session.mfaRequired)$('cloudMfaCode').focus()}
+ try{const session=await cloudApi('login',credentials);if(revision!==cloudRevision)return;cloudSession=session;$('cloudLoginMessage').textContent='';cloudHealthy=session.signedIn;cloudRenderSession(!session.signedIn);if(session.signedIn)await cloudRefresh();else if(session.mfaRequired)$('cloudMfaCode').focus()}
  catch(error){if(revision===cloudRevision)$('cloudLoginMessage').textContent=error.message}finally{credentials.password='';cloudFormEnd(form,operation)}
 };
 $('cloudMfaMethod').onchange=cloudMfaMethod;
 $('cloudMfaForm').onsubmit=async event=>{
  event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=cloudRevision,challengeId=cloudMfa?.challengeId;
  let code=$('cloudMfaCode').value;$('cloudMfaCode').value='';$('cloudMfaMessage').textContent='Verifying…';
- try{if(!challengeId)throw Error('Sign in again to request verification.');const session=await cloudApi('mfa-verify',{challengeId,code});if(revision!==cloudRevision)return;cloudSession=session;cloudHealthy=session.signedIn;cloudRenderSession();await cloudRefresh()}
+ try{if(!challengeId)throw Error('Sign in again to request verification.');const session=await cloudApi('mfa-verify',{challengeId,code});if(revision!==cloudRevision)return;cloudSession=session;cloudHealthy=session.signedIn;cloudRenderSession(false);await cloudRefresh()}
  catch(error){if(revision!==cloudRevision)return;if(error.mfaRestartRequired){cloudSession={signedIn:false};cloudHealthy=false;cloudRenderSession();$('cloudLoginMessage').textContent=error.message}else $('cloudMfaMessage').textContent=error.message}
  finally{code='';cloudFormEnd(form,operation)}
 };
