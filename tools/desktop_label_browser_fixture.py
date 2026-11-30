@@ -309,7 +309,7 @@ class AuthSetupBroker(ReadOnlyBroker):
 
 class DesktopFixture:
     def __init__(self, case_id):
-        require(case_id in ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07', 'ASUI01', 'ASUI02'), 'FIXED_DESKTOP_CASE_REQUIRED')
+        require(case_id in ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07', 'ASUI01', 'ASUI02') + MANUAL_IDS, 'FIXED_DESKTOP_CASE_REQUIRED')
         self.case_id = case_id
         self.hold = None
         self.server = None
@@ -738,3 +738,619 @@ class DesktopFixture:
 
     def __exit__(self, *_):
         self.close()
+
+
+# GI02 extension: real service/profile/SQLite; completed reply delivery only.
+MANUAL_IDS = ('MRUI01', 'MRUI02', 'MRUI03', 'MRUI04', 'MRUI05', 'MRUI06', 'MRUI07')
+MANUAL_COLUMNS = ('request_id', 'body_hash', 'anchor_hash', 'body', 'state', 'receipt_id',
+                  'row_id', 'payload_hash', 'receipt_revision', 'receipt_hash',
+                  'acknowledged', 'pricing_state', 'created', 'updated')
+
+
+class ManualReplyGate:
+    def __init__(self, owner, kind, key, receipt, fault):
+        require(kind in ('register', 'save', 'reconcile', 'ack', 'history', 'record',
+                         'autosave', 'status', 'price'), 'FIXED_MANUAL_GATE_KIND')
+        require(fault == 'hold' or fault == 'malformed_json' and
+                (kind == 'save' or kind == 'status' and owner.case_id == 'MRUI07' and key in owner.manual_terms),
+                'FIXED_COMPLETED_MANUAL_JSON_FAULT')
+        self.owner, self.kind, self.key, self.receipt, self.fault = owner, kind, key, receipt, fault
+        self.used = False
+        self.case_released = False
+        self.cleanup_released = False
+        self._ready, self._release = threading.Event(), threading.Event()
+        self._observations = []
+
+    @property
+    def ready(self):
+        return self._ready.is_set()
+
+    @property
+    def observation(self):
+        return copy.deepcopy(self._observations[0]) if self._observations else None
+
+    @property
+    def observations(self):
+        with self.owner.manual_lock:
+            return copy.deepcopy(self._observations)
+
+    def matches(self, row):
+        return (not self._release.is_set() and row['kind'] == self.kind
+                and (self.key is None or row['request_id'] == self.key)
+                and (self.receipt is None or row.get('_receipt_id') == self.receipt)
+                and (not self.used or self.kind == 'history' and len(self._observations) < 4))
+
+    def enter(self, row):
+        with self.owner.manual_lock:
+            if not self.matches(row):
+                return False
+            require(len(self._observations) < (4 if self.kind == 'history' else 1),
+                    'BOUNDED_MANUAL_GATE_OBSERVATIONS')
+            row.update(held=True, barrier_kind=self.kind)
+            self.used = True
+            self._observations.append({key: copy.deepcopy(row[key]) for key in
+                ('kind', 'case_id', 'sequence', 'request_id', 'body_hash',
+                 'session_context_sha256', 'status', 'state', 'counts')})
+            self._ready.set()
+        require(self._release.wait(MAX_HOLD_SECONDS), 'MANUAL_COMPLETED_REPLY_HOLD_TIMEOUT')
+        return True
+
+    def release(self, *, cleanup=False):
+        self.cleanup_released = self.cleanup_released or cleanup
+        self.case_released = self.case_released or not cleanup
+        self._release.set()
+
+
+class ManualDesktopFixture(DesktopFixture):
+    """Adds only fictional manual-entry work to the admitted real desktop."""
+    def __init__(self, case_id):
+        require(case_id in MANUAL_IDS, 'FIXED_MANUAL_CASE')
+        super().__init__(case_id)
+        self.manual_terms, self.manual_slots, self.manual_receipts = {}, {}, {}
+        self.manual_rows, self.manual_gates, self.manual_errors = [], [], []
+        self.manual_cloud_errors = []
+        self.manual_active = {}
+        self.manual_final = None
+        self.manual_ready = False
+        self.manual_primary_paths = None
+        self.manual_lock = threading.RLock()
+        self.native_keys = 0
+        self.manual_raw_replay = {}
+        self.pricing_fault = {'armed': False, 'used': 0, 'request_id': None}
+        self.primary_service = None
+        self.wrong_service = None
+
+    def manual_expected_store(self):
+        saved = self.service.cloud._saved()
+        return saved['store'] if saved else ''
+
+    def manual_id(self, slot):
+        require(slot in ('A', 'B'), 'FIXED_MANUAL_RECEIPT_SLOT')
+        return self.manual_receipts[slot]
+
+    def manual_key(self, slot='ui1'):
+        require(type(slot) is str and re.fullmatch(r'[A-Za-z0-9_-]{1,32}', slot),
+                'FIXED_MANUAL_REQUEST_SLOT')
+        return self.manual_slots.get(slot)
+
+    def pending_keys(self):
+        return [row['requestId'] for row in self.service.manual_item_pending()['operations']]
+
+    def seed_manual(self, slot, *, target=None, item=None, game='Magic', mode='labels', revision=None):
+        import uuid
+        require(slot not in self.manual_slots and len(self.manual_terms) < 16
+                and re.fullmatch(r'[A-Za-z0-9_-]{1,24}', slot), 'ONE_BOUNDED_MANUAL_SEED_SLOT')
+        require(target is None or target in ('A', 'B'), 'OWNED_MANUAL_SEED_TARGET')
+        key = str(uuid.uuid5(uuid.NAMESPACE_URL, 'stock-sleeve:' + self.case_id + ':' + slot))
+        receipt = self.manual_receipt(target) if target else None
+        details = {'card_name': self.case_id + ' ' + slot + ' manual',
+                   'card_set': 'Fictional set', 'card_num': '007', 'condition': 'NM',
+                   'printing': 'Normal', 'language': 'English', 'qty': '1', 'final_price': '2.50'}
+        details.update(item or {})
+        data = {'requestId': key, 'receiptId': receipt['id'] if receipt else None,
+                'revision': revision if revision is not None else receipt['revision'] if receipt else None,
+                'game': game, 'mode': mode, 'item': details}
+        from station_manual_recovery import prepare_request
+        prepared, raw, hashed = prepare_request(data, self.service.preferences()['pricingGame'])
+        before = self.manual_counts()
+        outcome = self.service.register_manual_item(prepared)
+        require(outcome['registered'] is True and outcome['state'] == 'pending'
+                and outcome['bodyHash'] == hashed, 'ACTUAL_SEED_REGISTER_ONLY')
+        after = self.manual_counts()
+        require(all(after[name] == before[name] for name in ('receipts', 'summaries', 'manual_events'))
+                and after['requests'] == before['requests'] + 1, 'SEED_REGISTRATION_NEVER_SAVES')
+        self.manual_terms[key] = {'input': prepared, 'raw': raw, 'body_hash': hashed}
+        self.manual_slots[slot] = key
+        return key
+
+    def manual_state(self, key):
+        require(key in self.manual_terms, 'OWNED_MANUAL_STATUS_KEY')
+        return copy.deepcopy(self.service.manual_item_status(key))
+
+    def manual_receipt(self, key):
+        if key in ('A', 'B'):
+            return self.service.store.receipt(self.manual_id(key))
+        state = self.manual_state(key)
+        require(state['state'] == 'saved', 'ACTUAL_MANUAL_SAVED_RECEIPT')
+        return self.service.store.receipt(state['saved']['receipt_id'])
+
+    def manual_card(self, key):
+        state = self.manual_state(key)
+        require(state['state'] == 'saved', 'ACTUAL_MANUAL_SAVED_CARD')
+        receipt = self.service.store.receipt(state['saved']['receipt_id'])
+        matches = [card for card in receipt['cards'] if card['row_id'] == state['saved']['row_id']]
+        require(len(matches) == 1, 'ONE_ACTUAL_DETERMINISTIC_MANUAL_ROW')
+        return copy.deepcopy(matches[0])
+
+    def require_raw_replay(self, key):
+        state = self.manual_state(key)
+        raw = state.get('requestBodyJson')
+        require(state['state'] in ('pending', 'retired') and state['acknowledged'] is False
+                and type(raw) is str and len(raw.encode('ascii')) <= 16384
+                and hashlib.sha256(raw.encode()).hexdigest() == state['bodyHash'],
+                'REAL_STATUS_RAW_REPLAY_ORACLE')
+        self.manual_raw_replay[key] = state['bodyHash']
+
+    def manual_counts(self):
+        with self.service.store.db() as db:
+            return {'receipts': db.execute('SELECT count(*) FROM receipts').fetchone()[0],
+                    'summaries': db.execute('SELECT count(*) FROM receipt_summaries').fetchone()[0],
+                    'manual_events': db.execute("SELECT count(*) FROM events WHERE kind='manual_item'").fetchone()[0],
+                    'requests': db.execute('SELECT count(*) FROM manual_item_requests').fetchone()[0]}
+
+    def manual_requests(self):
+        with self.manual_lock:
+            return [{key: copy.deepcopy(value) for key, value in row.items()
+                     if not key.startswith('_')} for row in self.manual_rows]
+
+    def manual_snapshot(self):
+        if self.manual_final is not None:
+            return copy.deepcopy(self.manual_final)
+        if not self.manual_ready:
+            return {'initialized': False, 'manual_requests': self.manual_requests(), 'active_manual_requests': len(self.manual_active)}
+        with self.service.store.db() as db:
+            rows = db.execute('SELECT request_id,state,body_hash,body,receipt_id,row_id,acknowledged,pricing_state '
+                              'FROM manual_item_requests ORDER BY created,request_id LIMIT 33').fetchall()
+        require(len(rows) <= 32, 'BOUNDED_MANUAL_JOURNAL_SNAPSHOT')
+        requests = []
+        for row in rows:
+            require(row['request_id'] in self.manual_terms, 'NO_UNOWNED_MANUAL_JOURNAL_ROW')
+            if row['body'] is not None:
+                require(hashlib.sha256(row['body'].encode()).hexdigest() == row['body_hash'],
+                        'ACTUAL_RETAINED_MANUAL_BODY_HASH')
+            requests.append({'id': row['request_id'], 'state': row['state'],
+                             'bodyHash': row['body_hash'], 'acknowledged': bool(row['acknowledged']),
+                             'retained_input': row['body'] is not None,
+                             'receipt_id_sha256': fingerprint(row['receipt_id']) if row['receipt_id'] else None,
+                             'pricing_state': row['pricing_state']})
+        with self.manual_lock:
+            gates = [{'kind': gate.kind, 'used': gate.used, 'ready': gate.ready,
+                      'case_released': gate.case_released, 'cleanup_released': gate.cleanup_released,
+                      'fault': gate.fault, 'observations': copy.deepcopy(gate.observations)}
+                     for gate in self.manual_gates]
+            active = len(self.manual_active)
+        return {'initialized': True, 'counts': self.manual_counts(), 'requests': requests, 'manual_requests': self.manual_requests(),
+                'barriers': gates, 'active_manual_requests': active,
+                'expected_errors': copy.deepcopy(self.manual_errors),
+                'expected_cloud_errors': copy.deepcopy(self.manual_cloud_errors),
+                'pricing_fault': copy.deepcopy(self.pricing_fault),
+                'raw_replay_expected': copy.deepcopy(self.manual_raw_replay),
+                'financial_unchanged': self.financial_hash() == self.manual_financial_before,
+                'zero_label_workers': self.render_calls == 0}
+
+    def arm_manual(self, kind, *, key=None, receipt=None, fault='hold'):
+        require(len(self.manual_gates) < 12 and (key is None or key in self.manual_terms),
+                'BOUNDED_OWNED_MANUAL_GATE')
+        ident = self.manual_id(receipt) if receipt in ('A', 'B') else receipt
+        require(ident is None or ident in self.manual_receipts.values(), 'OWNED_MANUAL_GATE_RECEIPT')
+        gate = ManualReplyGate(self, kind, key, ident, fault)
+        self.manual_gates.append(gate)
+        return gate
+
+    def expect_manual_error(self, key, kind='validation'):
+        require(self.case_id in ('MRUI03', 'MRUI04') and key in self.manual_terms
+                and kind in ('validation', 'stale', 'deleted', 'retired')
+                and len(self.manual_errors) < 8, 'EXACT_MANUAL_EXPECTED_ERROR')
+        self.manual_errors.append({'request_id': key, 'kind': kind,
+                                   'status': 409 if kind == 'retired' else 400, 'used': 0})
+
+    def expect_cloud_error(self, kind):
+        require(self.case_id == 'MRUI06' and kind in ('first_binding', 'wrong_store')
+                and len(self.manual_cloud_errors) < 4, 'EXACT_MANUAL_CLOUD_ERROR')
+        self.manual_cloud_errors.append({'kind': kind, 'status': 409, 'used': 0,
+            'code': 'MANUAL_RECOVERY_BEFORE_STORE_BINDING' if kind == 'first_binding' else 'PROFILE_STORE_MISMATCH'})
+
+    def fail_pricing_once(self):
+        require(self.case_id == 'MRUI05' and not self.pricing_fault['armed'],
+                'ONE_SCOPED_LATE_PRICING_FAULT')
+        actual = self.service.pricing.enqueue_receipt
+        owner = self
+        def late_failure(receipt, *args, **kwargs):
+            with owner.service.store.db() as db:
+                rows = db.execute("SELECT request_id FROM manual_item_requests WHERE state='saved' AND receipt_id=?",
+                                  (receipt['id'],)).fetchall()
+            if owner.pricing_fault['used'] == 0 and len(rows) == 1:
+                owner.pricing_fault.update(used=1, request_id=rows[0]['request_id'])
+                raise RuntimeError('Fictional postcommit pricing enqueue failure')
+            return actual(receipt, *args, **kwargs)
+        item = patch.object(self.service.pricing, 'enqueue_receipt', new=late_failure)
+        item.start()
+        self._patches.append(item)
+        self.pricing_fault['armed'] = True
+
+    def stale_receipt(self, slot):
+        receipt = self.manual_receipt(slot)
+        self.service.save_receipt(receipt['id'], {'revision': receipt['revision'], 'notes': 'Fictional independent edit'})
+
+    def delete_manual_receipt(self, slot):
+        receipt = self.manual_receipt(slot)
+        self.service.delete_receipt(receipt['id'], receipt['revision'])
+
+    def restart_manual_service(self):
+        from station_service import StationService
+        require(not self.manual_active and all(not gate.used or gate.case_released for gate in self.manual_gates),
+                'QUIESCENT_REAL_MANUAL_RESTART')
+        self.service = StationService(self.core)
+        self.service.cloud.transport = self.broker
+        self.server.station = self.service
+        self.primary_service = self.service
+        require(self.service.preferences()['pricingEnabled'] is False, 'RESTART_KEEPS_REAL_PRICING_POLICY')
+
+    def _manual_profile(self, label):
+        from station_service import StationService
+        require(label in ('unbound', 'wrong'), 'FIXED_OWNED_MANUAL_PROFILE')
+        root = self.seed.root / ('manual-' + label)
+        require(not root.exists(), 'FRESH_OWNED_MANUAL_PROFILE')
+        root.mkdir(mode=0o700)
+        for key, name in (('SETTINGS_FILE', 'settings.json'), ('OUTPUT_DIR', 'outputs')):
+            item = patch.object(self.core, key, str(root / name))
+            item.start()
+            self._patches.append(item)
+        service = StationService(self.core)
+        service.cloud.transport = self.broker
+        service.store.put('preferences', service.preferences() | {'pricingEnabled': False})
+        service.auth.set_password(DEVICE_PASSWORD)
+        return service
+
+    def switch_wrong_profile(self, key):
+        require(self.case_id == 'MRUI06' and key in self.manual_terms and self.wrong_service is None,
+                'ONE_OWNED_WRONG_PROFILE_NEGATIVE')
+        require(all(row['_completed'] and row['kind'] == 'ack' for row in self.manual_active.values()),
+                'NO_UNFINISHED_PROFILE_SWITCH_WORK')
+        original = self.service
+        wrong = self._manual_profile('wrong')
+        wrong.cloud.login({'storeSlug': 'another-store', 'email': 'manager@example.invalid',
+                           'password': STAFF_PASSWORD})
+        with original.store.db() as source, wrong.store.db() as destination:
+            row = source.execute('SELECT ' + ','.join(MANUAL_COLUMNS) +
+                                 ' FROM manual_item_requests WHERE request_id=?', (key,)).fetchone()
+            require(row is not None, 'ACTUAL_ORIGINAL_JOURNAL_ROW_FOR_NEGATIVE_COPY')
+            destination.execute('INSERT INTO manual_item_requests (' + ','.join(MANUAL_COLUMNS) +
+                                ') VALUES (' + ','.join('?' for _ in MANUAL_COLUMNS) + ')',
+                                tuple(row[name] for name in MANUAL_COLUMNS))
+        require(wrong.manual_item_status(key) == {'requestId': key, 'state': 'held', 'identityMatches': False},
+                'REAL_WRONG_PROFILE_EXPOSES_NO_RETAINED_INPUT')
+        self.primary_service, self.wrong_service = original, wrong
+        self.service = wrong
+        self.server.station = wrong
+
+    def return_manual_profile(self):
+        require(self.case_id == 'MRUI06' and self.wrong_service is not None and not self.manual_active,
+                'QUIESCENT_RETURN_TO_REAL_PROFILE')
+        for key, value in self.manual_primary_paths.items():
+            item = patch.object(self.core, key, value)
+            item.start()
+            self._patches.append(item)
+        self.service = self.primary_service
+        self.server.station = self.service
+
+    def durable(self):
+        require(self.render_calls == 0 and self.remote.stock_calls == self.stock_baseline,
+                'MANUAL_CASE_HAS_ZERO_LABEL_WORKERS_AND_STOCK_CALLS')
+        with self.service.store.db() as db:
+            labels = db.execute("SELECT count(*) FROM events WHERE kind='ordinary_labels_published'").fetchone()[0]
+        require(labels == 0 and self.financial_hash() == self.manual_financial_before,
+                'MANUAL_CASE_HAS_NO_LABEL_OR_FINANCIAL_CHANGE')
+        return {'jobs': 0, 'published_events': 0, 'renders': 0,
+                'cards_sha256': fingerprint(self.manual_counts()), 'stock_calls_unchanged': True}
+
+    def evidence(self):
+        result = super().evidence()
+        result['manual_recovery'] = self.manual_snapshot()
+        return result
+
+    def close(self):
+        if self.cleanup_complete:
+            return
+        for gate in self.manual_gates:
+            if not gate._release.is_set():
+                gate.release(cleanup=True)
+        end = time.monotonic() + 10
+        while self.manual_active and time.monotonic() < end:
+            time.sleep(.01)
+        if self.manual_ready:
+            self.manual_final = self.manual_snapshot()
+        result = super().close()
+        require(not self.manual_active, 'MANUAL_DELIVERY_THREADS_QUIESCENT')
+        return result
+
+    def manual_kind(self, method, path):
+        if method == 'GET':
+            if path == '/api/manual-items/pending':
+                return 'pending', path, None
+            match = re.fullmatch(r'/api/manual-items/requests/([a-f0-9-]{36})', path)
+            if match and match[1] in self.manual_terms:
+                return 'status', '/api/manual-items/requests/{request}', match[1]
+            if path == '/api/receipts':
+                return 'history', path, None
+            match = re.fullmatch(r'/api/receipts/([A-Za-z0-9_-]{1,96})/pricing', path)
+            if match and match[1] in self.manual_receipts.values():
+                return 'pricing', '/api/receipts/{receipt}/pricing', None
+            if path.startswith('/api/receipts/'):
+                ident = path.removeprefix('/api/receipts/')
+                if ident in self.manual_receipts.values():
+                    return 'record', '/api/receipts/{receipt}', ident
+        if method == 'POST':
+            kinds = {'/api/manual-items/register': 'register', '/api/manual-items': 'save',
+                     '/api/manual-items/reconcile': 'reconcile', '/api/manual-items/acknowledge': 'ack',
+                     '/api/cloud/login': 'cloudlogin', '/api/pricing/research': 'price'}
+            if path in kinds:
+                return kinds[path], path, None
+            if path.startswith('/api/receipts/'):
+                ident = path.removeprefix('/api/receipts/')
+                if ident in self.manual_receipts.values():
+                    return 'autosave', '/api/receipts/{receipt}', ident
+        return None
+
+    def route(self, url):
+        value = urlsplit(url)
+        found = self.manual_kind('GET', value.path) or self.manual_kind('POST', value.path)
+        return found[1] if found is not None else super().route(url)
+
+    def manual_begin(self, method, path, data=None):
+        found = self.manual_kind(method, path)
+        require(found is not None, 'EXACT_OWNED_MANUAL_ROUTE')
+        kind, route, ident = found
+        service = self.service
+        row = {'sequence': len(self.manual_rows), 'case_id': self.case_id, 'kind': kind,
+               'method': method, 'route': route, 'request_id': ident if kind == 'status' else None,
+               'body_hash': None, 'session_context_sha256': self.session_hash(),
+               'thread_id': threading.get_ident(), 'status': None, 'held': False, 'delivered': False,
+               'barrier_kind': None, 'reply_sha256': None, 'has_input': False, 'has_raw': False,
+               'has_display': False, 'shape_error': False, 'expected_error': None,
+               '_service': service, '_receipt_id': ident if kind in ('record', 'autosave') else None,
+               '_completed': False}
+        if kind in ('register', 'save', 'reconcile'):
+            from station_manual_recovery import prepare_request
+            from station_store import StationError
+            try:
+                prepared, raw, hashed = prepare_request(data, service.preferences()['pricingGame'])
+                key = prepared['requestId']
+                require(type(data.get('requestId')) is str and data['requestId'] == key,
+                        'CANONICAL_NATIVE_MANUAL_REQUEST_ID')
+                if key not in self.manual_terms:
+                    require(kind == 'register' and len(self.manual_terms) < 16,
+                            'EXECUTE_OR_RECONCILE_KEY_MUST_ALREADY_BELONG_TO_CASE')
+                    self.native_keys += 1
+                    self.manual_slots['ui' + str(self.native_keys)] = key
+                    self.manual_terms[key] = {'input': prepared, 'raw': raw, 'body_hash': hashed}
+                require(self.manual_terms[key]['body_hash'] == hashed, 'EXACT_ORIGINAL_MANUAL_CASE_BODY')
+                row.update(request_id=key, body_hash=hashed)
+            except StationError:
+                row['shape_error'] = True
+        elif kind == 'ack':
+            key = data.get('requestId') if type(data) is dict else None
+            row['shape_error'] = not (type(data) is dict and set(data) == {'requestId'} and key in self.manual_terms)
+            if not row['shape_error']:
+                row.update(request_id=key, body_hash=self.manual_terms[key]['body_hash'])
+        elif kind == 'status':
+            row['body_hash'] = self.manual_terms[ident]['body_hash']
+        elif kind == 'autosave':
+            row['body_hash'] = fingerprint(data)
+        elif kind == 'price':
+            # No successful fictional price or provider response is manufactured.
+            require(self.case_id == 'MRUI07', 'PRICE_PAUSED_RESPONSE_CASE_ONLY')
+            row['body_hash'] = fingerprint(data)
+        row['request_body_hash'] = row['body_hash']
+        # cloudlogin deliberately retains no credential field, body or hash.
+        with self.manual_lock:
+            require(len(self.manual_rows) < MAX_LEDGER_ROWS and threading.get_ident() not in self.manual_active,
+                    'BOUNDED_SINGLE_THREAD_MANUAL_REQUEST_SCOPE')
+            row['sequence'] = len(self.manual_rows)
+            self.manual_rows.append(row)
+            self.manual_active[threading.get_ident()] = row
+        return row
+
+    def manual_finish(self, row, delivered):
+        with self.manual_lock:
+            require(self.manual_active.pop(threading.get_ident(), None) is row, 'OWNED_MANUAL_SCOPE_FINISH')
+            row['delivered'] = delivered is True
+            row['delivered_at'] = time.monotonic()
+
+    def _scope_state(self, row):
+        key = row['request_id']
+        if key is None:
+            return None
+        with row['_service'].store.db() as db:
+            value = db.execute('SELECT * FROM manual_item_requests WHERE request_id=?', (key,)).fetchone()
+        return dict(value) if value is not None else None
+
+    def completed_manual_reply(self, row, content, status):
+        require(type(content) is bytes and len(content) <= 20_000_000, 'BOUNDED_REAL_MANUAL_REPLY')
+        body = json.loads(content.decode('utf-8'))
+        require(type(body) is dict, 'ACTUAL_REAL_JSON_OBJECT_REPLY')
+        state = self._scope_state(row)
+        row.update(status=status, reply_sha256=hashlib.sha256(content).hexdigest(),
+                   has_input='input' in body, has_raw='requestBodyJson' in body,
+                   has_display='inputDisplay' in body,
+                   state=state['state'] if state else None, response_state=body.get('state'), counts=self.manual_counts())
+        if row['kind'] == 'register' and status == 200:
+            require(state is not None and state['body_hash'] == row['body_hash']
+                    and body['registered'] is True and body['bodyHash'] == state['body_hash'],
+                    'GENUINE_REGISTER_ACK_IS_ALREADY_DURABLE')
+        if row['kind'] == 'save' and status == 200:
+            receipt = body.get('receipt')
+            require(state is not None and state['state'] == 'saved' and type(receipt) is dict
+                    and receipt['id'] == state['receipt_id']
+                    and fingerprint(receipt) == fingerprint(row['_service'].store.receipt(receipt['id'])),
+                    'GENUINE_COMPLETED_SAVE_IS_REAL_SQLITE_RECEIPT')
+            self.manual_receipts.setdefault('saved-' + row['request_id'], receipt['id'])
+        if row['kind'] == 'reconcile' and status == 200:
+            require(state is not None and state['state'] in ('saved', 'retired')
+                    and body['state'] == state['state'], 'GENUINE_RECONCILE_IS_SAVED_OR_TOMBSTONED')
+        if row['kind'] == 'ack' and status == 200:
+            require(state is not None and state['acknowledged'] == 1 and state['body'] is None
+                    and body['acknowledged'] is True, 'GENUINE_ACK_CLEARS_REAL_RETAINED_INPUT')
+        if row['kind'] == 'autosave' and status == 200:
+            receipt = body.get('receipt')
+            require(type(receipt) is dict and receipt['id'] == row['_receipt_id']
+                    and fingerprint(receipt) == fingerprint(row['_service'].store.receipt(receipt['id'])),
+                    'GENUINE_AUTOSAVE_COMPLETES_BEFORE_DELIVERY_HOLD')
+        if row['kind'] == 'status' and status == 200:
+            eligible = body.get('state') in ('pending', 'retired') and body.get('acknowledged') is False
+            require(row['has_input'] == row['has_raw'] == row['has_display'] == eligible,
+                    'REAL_R4_STATUS_RETAINED_FIELD_PRIVACY')
+            if eligible:
+                raw = body['requestBodyJson']
+                require(type(raw) is str and len(raw.encode('ascii')) <= 16384
+                        and hashlib.sha256(raw.encode()).hexdigest() == body['bodyHash'] == row['body_hash'],
+                        'REAL_STATUS_RAW_CANONICAL_BODY_HASH')
+                row['raw_sha256'] = hashlib.sha256(raw.encode()).hexdigest()
+                row['display_sha256'] = fingerprint(body['inputDisplay'])
+        if status != 200:
+            allowed = False
+            if row['kind'] == 'save':
+                for expected in self.manual_errors:
+                    if expected['used'] == 0 and expected['request_id'] == row['request_id'] and expected['status'] == status:
+                        require(state is not None and state['state'] == ('retired' if expected['kind'] == 'retired' else 'pending'),
+                                'EXPECTED_MANUAL_ERROR_HAS_REAL_DURABLE_STATE')
+                        if expected['kind'] == 'retired':
+                            require(body.get('code') == 'MANUAL_REQUEST_RETIRED', 'EXACT_REAL_RETIRED_ERROR_CODE')
+                        expected.update(used=1, sequence=row['sequence'])
+                        row['expected_error'] = expected['kind']
+                        allowed = True
+                        break
+            elif row['kind'] == 'cloudlogin':
+                for expected in self.manual_cloud_errors:
+                    if expected['used'] == 0 and expected['status'] == status and expected['code'] == body.get('code'):
+                        expected.update(used=1, sequence=row['sequence'])
+                        row['expected_error'] = expected['kind']
+                        allowed = True
+                        break
+            elif row['kind'] == 'price':
+                require(status == 400 and self.service.preferences()['pricingEnabled'] is False,
+                        'GENUINE_PAUSED_PRICE_RESPONSE_ONLY')
+                row['expected_error'] = 'pricing_paused'
+                allowed = True
+            require(allowed, 'NO_UNDECLARED_MANUAL_HTTP_ERROR')
+        row['_completed'] = True
+        for gate in self.manual_gates:
+            if gate.kind == 'history' and row['kind'] == 'history' and gate.key is not None:
+                with row['_service'].store.db() as db:
+                    known = db.execute('SELECT state,acknowledged,body_hash FROM manual_item_requests WHERE request_id=?',
+                                       (gate.key,)).fetchone()
+                if known is not None and known['state'] == 'saved' and known['acknowledged'] == 0:
+                    row.update(request_id=gate.key, body_hash=known['body_hash'], state='saved')
+            if gate.kind in ('record', 'autosave') and row['kind'] == gate.kind and gate.key is not None:
+                row.update(request_id=gate.key, body_hash=self.manual_terms[gate.key]['body_hash'])
+            if gate.matches(row):
+                if gate.enter(row):
+                    if gate.fault == 'malformed_json':
+                        require(status == 200 and (row['kind'] == 'save' and row['state'] == 'saved'
+                            or row['kind'] == 'status' and self.case_id == 'MRUI07'
+                            and row['request_id'] == gate.key and row['state'] in ('pending', 'retired')),
+                                'ONLY_SCOPED_GENUINE_COMPLETED_JSON_CAN_BE_MALFORMED')
+                        row['original_reply_sha256'] = row['reply_sha256']
+                        content = b'{"receipt":' if row['kind'] == 'save' else b'{"state":'
+                        row['reply_sha256'] = hashlib.sha256(content).hexdigest()
+                        row['application_ack_fault'] = ('aftercommit_malformed_json' if row['kind'] == 'save'
+                                                        else 'completed_status_malformed_json')
+                    break
+        return content
+
+    def __enter__(self):
+        try:
+            super().__enter__()
+            if self.case_id == 'MRUI06':
+                self.service = self._manual_profile('unbound')
+                self.server.station = self.service
+            self.primary_service = self.service
+            self.manual_primary_paths = {name: getattr(self.core, name) for name in ('SETTINGS_FILE', 'OUTPUT_DIR')}
+            self.manual_financial_before = self.financial_hash()
+            for slot in ('A', 'B'):
+                receipt = self.service.import_csv('Name,Game,Price,Quantity\n' + self.case_id + ' ' + slot +
+                    ' seed,Magic,2.50,1\n', self.case_id + '-' + slot + '.csv', 'labels', new_delivery=True)['receipt']
+                require(receipt['inventory_status'] == 'not_received' and len(receipt['cards']) == 1,
+                        'REAL_EDITABLE_MANUAL_BASELINE_RECEIPT')
+                self.manual_receipts[slot] = receipt['id']
+            base_handler, owner = self.server.RequestHandlerClass, self
+
+            class ManualHandler(base_handler):
+                def dispatch_post(self, data):
+                    found = owner.manual_kind(self.command, self.path)
+                    if found is not None and self._manual_capture:
+                        self._manual_scope = owner.manual_begin(self.command, self.path, data)
+                    return super().dispatch_post(data)
+
+                def security_headers(self):
+                    super().security_headers()
+                    row = getattr(self, '_manual_scope', None)
+                    if row is not None:
+                        self.send_header('X-SS-Fixture-Manual-Sequence', str(row['sequence']))
+
+                def send_bytes(self, content, status=200, content_type='application/octet-stream',
+                               *, cookie=None, disposition=None):
+                    if getattr(self, '_manual_capture', False):
+                        require(self._manual_delivery is None and type(content) is bytes
+                                and len(content) <= 20_000_000, 'ONE_BOUNDED_REAL_COMPLETED_DELIVERY')
+                        self._manual_delivery = (content, status, content_type, cookie, disposition)
+                        return True
+                    return super().send_bytes(content, status, content_type, cookie=cookie, disposition=disposition)
+
+                def _deliver_after_real_handler(self, method):
+                    found = owner.manual_kind(self.command, self.path)
+                    if found is None:
+                        return method()
+                    self._manual_capture, self._manual_delivery, self._manual_scope = True, None, None
+                    delivered = False
+                    if self.command == 'GET':
+                        self._manual_scope = owner.manual_begin(self.command, self.path)
+                    try:
+                        # This is the unchanged complete production handler, with
+                        # real framing/origin/locks/profile/SQLite/error paths.
+                        method()
+                        self._manual_capture = False
+                        require(self._manual_delivery is not None and self._manual_scope is not None,
+                                'REAL_HANDLER_COMPLETED_RESPONSE_REQUIRED')
+                        content, status, mime, cookie, disposition = self._manual_delivery
+                        lock = self._manual_scope['_service'].lock
+                        require(callable(getattr(lock, '_is_owned', None)) and not lock._is_owned(),
+                                'REAL_SERVICE_LOCK_RELEASED_BEFORE_DELIVERY_GATE')
+                        if self._manual_scope['kind'] == 'cloudlogin':
+                            require(not self._manual_scope['_service'].cloud.lock._is_owned(),
+                                    'REAL_CLOUD_LOCK_RELEASED_BEFORE_DELIVERY_GATE')
+                        self._manual_scope['service_lock_released'] = True
+                        content = owner.completed_manual_reply(self._manual_scope, content, status)
+                        # do_POST's service/cloud lock has fully exited BEFORE
+                        # any gate wait above or this actual original wire send.
+                        delivered = super().send_bytes(content, status, mime, cookie=cookie, disposition=disposition)
+                        return delivered
+                    finally:
+                        self._manual_capture = False
+                        self._manual_delivery = None
+                        if self._manual_scope is not None:
+                            owner.manual_finish(self._manual_scope, delivered)
+
+                def do_GET(self):
+                    return self._deliver_after_real_handler(super().do_GET)
+
+                def do_POST(self):
+                    return self._deliver_after_real_handler(super().do_POST)
+
+            self.server.RequestHandlerClass = ManualHandler
+            self.manual_ready = True
+            return self
+        except BaseException:
+            self.close()
+            raise
+

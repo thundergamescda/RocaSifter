@@ -54,6 +54,8 @@ _MAX_JSON = 262_144
 _CLOUD_FILES = ('cloud.session', 'cloud.pending', 'cloud.intake', 'cloud.receiving')
 _LEGACY_TABLES = ('credit_customers', 'credit_entries', 'credit_requests', 'credit_reservations')
 _TABLE_COLUMNS = {
+    'manual_item_requests': {'request_id','body_hash','anchor_hash','body','state','receipt_id','row_id',
+        'payload_hash','receipt_revision','receipt_hash','pricing_state','acknowledged','created','updated'},
     'settings': {'key', 'value'}, 'receipts': {'id', 'body'},
     'operations': {'receipt_id', 'key', 'request', 'response'},
     'credit_customers': {'id', 'name', 'balance_cents'},
@@ -489,6 +491,31 @@ def _feature_session(facts, tenant):
         raise _error('PROFILE_FEATURE_AUTHORITY_CHANGED')
 
 
+def _require_manual_first_binding_ready(folder):
+    """Read only under the caller's existing profile OS lock.
+
+    Registration/retirement/ack use that same lock. Either first binding wins
+    before registration (which then captures the bound owner), or unresolved
+    local work wins and stays recoverable before any binding/vault write.
+    """
+    database = folder / 'station.sqlite3'
+    if not _present(database):
+        return
+    _regular(database)
+    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('BEGIN')
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_item_requests'").fetchone():
+            columns = {row[1] for row in db.execute('PRAGMA table_info(manual_item_requests)')}
+            if not _TABLE_COLUMNS['manual_item_requests'] <= columns:
+                raise _error()
+            if db.execute('SELECT 1 FROM manual_item_requests WHERE acknowledged=0 LIMIT 1').fetchone():
+                raise ProfilePolicyError(
+                    'Finish or reconcile local Add item requests and acknowledge their outcomes before connecting this store. Your original input and batches were kept.',
+                    'MANUAL_RECOVERY_BEFORE_STORE_BINDING')
+
+
 def _fsync_policy_target(path):
     """Flush the regular final name after replacement, before any schema write."""
     expected = _regular(path)
@@ -506,6 +533,20 @@ class ProfilePolicy:
     _root: Path = field(repr=False)
     _settings: object = field(repr=False)
     _identity: bytes = field(repr=False)
+
+    @contextmanager
+    def manual_recovery_guard(self):
+        """Hold the existing policy lock through one short manual SQLite unit.
+
+        Session expiry/reauthentication is not durable ownership. The actual
+        sealed profile UUID/mode/store binding are; hosted feature upgrades do
+        not change this anchor. No browser-supplied identity is accepted.
+        """
+        with _locked(self._root) as path:
+            record = self._record(path)
+            anchor = hashlib.sha256(_canonical({'profile_id': record['profile_id'],
+                'mode': record['mode'], 'binding': record['binding']})).hexdigest()
+            yield anchor
 
     @contextmanager
     def cloud_session_guard(self):
@@ -683,6 +724,7 @@ class ProfilePolicy:
                 legacy, _ = _facts(self._root, self._settings)
                 if legacy:
                     raise _error('PROFILE_POLICY_CONFLICT')
+                _require_manual_first_binding_ready(self._root)
                 record['binding'] = binding
                 _write(path, record)
             return dict(binding)

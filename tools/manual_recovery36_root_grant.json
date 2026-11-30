@@ -1,0 +1,9 @@
+{
+  "format": "stock-and-sleeve:manual-recovery36-root-grant:v1",
+  "execution_hold": null,
+  "host_execution_admitted": true,
+  "controls_sha256": "6c0ef669a89deb3f89ba3c3368195ce3be21b7fdb9c4ad394477c5c6e03c7b3e",
+  "source_review_sha256": "014e3c28a86a5f59a130628ef432b3ff356c328c09050de1032a25d0422d7c96",
+  "runtime_source_review_sha256": "10e9edabb30cb3ed73b2bbd8ba32d3eaee84f94aec5201f7ad147f634aa48b3f",
+  "foundation_scope": "fresh-github-ubuntu24-manual-recovery36-functional-only"
+}

@@ -31,3 +31,17 @@ svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke
 
 /* Native modal drawer: browser focus containment, existing card-review layout. */
 dialog.drawer{margin:0 0 0 auto;border:0;max-width:100vw;max-height:none;height:100dvh;color:var(--ink)}dialog.drawer::backdrop{background:rgba(15,23,42,.38)}#drawerCloseDialog .modal-actions{flex-wrap:wrap}#drawerCloseDialog .modal-actions .button{flex:1 1 120px}
+
+/* Durable manual-item recovery stays beside the existing workflow and modal. */
+.manual-recovery-strip{margin:0 0 20px;padding:14px 18px;border:1px solid var(--line,#d9deda);border-radius:14px;background:var(--panel,#fff);box-shadow:0 4px 16px #18362b06}
+.manual-recovery-strip[hidden],.manual-recovery-controls button[hidden]{display:none!important}
+.manual-recovery-strip>summary{font-weight:700;cursor:pointer;letter-spacing:-.01em}
+#manualRecoveryCount{font-weight:500;color:var(--muted,#627267)}
+.manual-recovery-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px 0;border-top:1px solid var(--line,#d9deda)}
+.manual-recovery-row>span{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.manual-recovery-row>.button{flex:none}
+.manual-recovery-controls{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px;margin-top:14px;border-top:1px solid var(--line,#d9deda)}
+.manual-recovery-controls>.inline-message{flex-basis:100%;margin:0 0 4px;overflow-wrap:anywhere}
+.manual-recovery-controls>.inline-message:empty{display:none}
+#manualRecoveryOpen{white-space:nowrap}
+@media(max-width:640px){.manual-recovery-row{align-items:flex-start}.manual-recovery-controls>.button{flex:1 1 auto}}

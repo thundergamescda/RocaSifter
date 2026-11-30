@@ -428,3 +428,674 @@ def setup_error_refresh_recovery(ctx):
 
 AUTH_SETUP_CASES = (('ASUI01', mfa_verified_workspace), ('ASUI02', setup_error_refresh_recovery))
 CASES = LABEL_CASES + AUTH_SETUP_CASES
+
+
+# Append-only MRUI01--07 source compartment. All target flows are UNRUN.
+# This block follows the exact frozen nine-case file; no predecessor bytes change.
+# Fixture mutations use real services/SQLite and never stand in for UI success.
+# No evaluate, init script, DOM mutation, forced click, or private app action call.
+
+MANUAL_IDS = ('MRUI01', 'MRUI02', 'MRUI03', 'MRUI04', 'MRUI05', 'MRUI06', 'MRUI07')
+
+
+def manual_quiet(ctx, page=None):
+    import time
+    page = page or ctx.page
+    until, previous, quiet = time.monotonic() + 20, None, None
+    while time.monotonic() < until:
+        facts = ctx.fixture.evidence()
+        count = len(ctx.network)
+        idle = (all(row['terminal'] is not None for row in ctx.network)
+                and not facts['active_threads'] and not facts['pending_threads'])
+        if idle and previous == count:
+            quiet = quiet or time.monotonic()
+            if time.monotonic() - quiet >= .2:
+                return
+        else:
+            quiet = None
+        previous = count
+        page.wait_for_timeout(50)
+    ctx.check(False, 'MANUAL_NATIVE_REQUESTS_NOT_QUIESCENT')
+
+
+def manual_batch(ctx, slot='A', page=None):
+    from playwright.sync_api import expect
+    page = page or ctx.page
+    page.locator('[data-mode=labels]').click()
+    page.locator('#openHistory').click()
+    expect(page.locator('#historyDialog')).to_be_visible()
+    page.locator('#historyList button[data-open="' + ctx.fixture.manual_id(slot) + '"]').click()
+    expect(page.locator('#historyDialog')).not_to_be_visible()
+    expect(page.locator('#receiptReference')).to_contain_text(ctx.fixture.manual_id(slot))
+    expect(page.locator('#reviewView')).to_be_visible()
+
+
+def manual_begin(ctx, *, name='Fictional graded card', page=None):
+    from playwright.sync_api import expect
+    page = page or ctx.page
+    page.locator('#addManualItem').click()
+    expect(page.locator('#manualItemDialog')).to_be_visible()
+    page.locator('#manualName').fill(name)
+    page.locator('#manualPrice').fill('27.50')
+    page.locator('#manualQty').fill('1')
+    page.locator('#manualCondition').fill('PSA 10')
+    details = page.locator('#manualItemForm details:not(.intake-identity)')
+    if details.get_attribute('open') is None:
+        details.locator('summary').click()
+    page.locator('#manualNumber').fill('0007')
+    page.locator('#manualSet').fill('Fictional collection')
+    page.locator('#manualFinish').fill('Normal')
+    page.locator('#manualLanguage').fill('English')
+
+
+def manual_review(ctx, key, page=None, *, order=None):
+    from playwright.sync_api import expect
+    page = page or ctx.page
+    if page.locator('#manualItemDialog').is_visible():
+        page.locator('#closeManualItem').click()
+    with page.expect_response(lambda r: r.url == ctx.fixture.origin + '/api/manual-items/pending'
+                              and r.request.method == 'GET') as pending:
+        page.locator('#manualRecoveryOpen').click()
+    ctx.check(pending.value.status == 200 and pending.value.finished() is None,
+              'REAL_NATIVE_PENDING_REPLY_FINISHED')
+    # This awaits only the exact native pending reply, so another deliberately
+    # held completed response cannot deadlock an unrelated Review action.
+    # Existing map entries in these sequences use the same stable created/key
+    # order; the post-adopt case below names its known insertion order directly.
+    pending_keys = ctx.fixture.pending_keys()
+    keys = pending_keys if order is None else list(order)
+    ctx.check(set(keys) == set(pending_keys), 'EXACT_NATIVE_RECOVERY_INSERTION_ORDER_MEMBERS')
+    ctx.check(key in keys, 'REAL_COMPACT_PENDING_LIST_CONTAINS_REQUEST')
+    rows = page.locator('#manualRecoveryList .manual-recovery-row')
+    expect(rows).to_have_count(len(keys))
+    review = rows.nth(keys.index(key)).get_by_role('button', name='Review', exact=True)
+    expect(review).to_be_enabled()
+    review.click()
+    expect(page.locator('#manualItemDialog')).to_be_visible()
+
+
+def manual_resolve(ctx, page=None):
+    from playwright.sync_api import expect
+    page = page or ctx.page
+    page.locator('#manualRecovery-reconcile').click()
+    expect(page.locator('#confirmDialog')).to_be_visible()
+    expect(page.locator('#confirmOkay')).to_have_text('Check and resolve')
+    page.locator('#confirmOkay').click()
+
+
+def manual_records(ctx, *, kind=None, key=None):
+    return [row for row in ctx.fixture.manual_requests()
+            if (kind is None or row['kind'] == kind)
+            and (key is None or row['request_id'] == key)]
+
+
+def manual_saved(ctx, key, *, acknowledged=True):
+    ctx.wait(ctx.page, lambda: ctx.fixture.manual_state(key).get('state') == 'saved'
+             and (not acknowledged or ctx.fixture.manual_state(key).get('acknowledged') is True),
+             'REAL_MANUAL_SAVE_AND_EXPECTED_ACK_REQUIRED')
+    manual_quiet(ctx)
+    return ctx.fixture.manual_state(key)
+
+
+def manual_no_submit(ctx, before):
+    ctx.page.wait_for_timeout(250)
+    ctx.check(len(manual_records(ctx, kind='register')) == before['register']
+              and len(manual_records(ctx, kind='save')) == before['save']
+              and len(manual_records(ctx, kind='autosave')) == before['autosave'],
+              'INVALID_NATIVE_FIELDS_CAUSE_ZERO_REGISTER_SAVE_OR_AUTOSAVE_REQUESTS')
+
+
+def manual_submit_counts(ctx):
+    return {kind: len(manual_records(ctx, kind=kind)) for kind in ('register', 'save', 'autosave')}
+
+
+def manual_finish(ctx, journey):
+    manual_quiet(ctx)
+    ctx.check(not any(row['terminal'] == 'failed' for row in ctx.network),
+              'ALL_MANUAL_ACTUAL_REQUESTS_TERMINAL_WITH_ZERO_FAILED_EVENTS')
+    ctx.check(all(row['terminal'] == 'finished' and row['status'] is not None for row in ctx.network),
+              'NO_MANUAL_STATUS_NULL_OR_TERMINAL_ALLOWANCE')
+    ctx.check(all(row['delivered'] for row in ctx.fixture.manual_requests()),
+              'ALL_COMPLETED_MANUAL_FIXTURE_REPLIES_DELIVERED')
+    pair = ctx.fixture.durable()
+    ctx.check(pair['jobs'] == pair['renders'] == pair['published_events'] == 0
+              and not ctx.label_requests and not ctx.downloads and not ctx.download_events,
+              'MANUAL_JOURNEY_ADDS_NO_LABEL_WORKER_OR_DOWNLOAD')
+    ctx.manual_recovery = {
+        'journey': journey,
+        'facts': ctx.fixture.manual_snapshot(),
+        'zero_label_workers': True,
+        'zero_downloads': True,
+        'prewire_UUID_comparison_claimed': False,
+        'unsent_identity_has_separate_source_proof': True,
+    }
+
+
+def manual_lost_usable_ack_restart(ctx):
+    from playwright.sync_api import expect
+    f, p, holds = ctx.fixture, ctx.page, []
+    try:
+        ctx.bootstrap(p)
+        manual_batch(ctx)
+        baseline = f.manual_counts()
+        manual_begin(ctx, name='MRUI01 fictional slab 0007')
+        slab = p.locator('#manualItemForm details.intake-identity')
+        if slab.get_attribute('open') is None:
+            slab.locator('summary').click()
+        p.locator('#manualGrader').fill('PSA')
+        p.locator('#manualGrade').fill('10')
+        p.locator('#manualCertNumber').fill('000012345')
+        hold = f.arm_manual('save', fault='malformed_json')
+        holds.append(hold)
+        p.locator('#saveManualItem').click()
+        ctx.wait(p, lambda: hold.ready, 'REAL_SAVE_COMMITTED_BEFORE_UNUSABLE_ACK')
+        key = f.manual_key('ui1')
+        state = f.manual_state(key)
+        ctx.check(state['state'] == 'saved' and not state['acknowledged'],
+                  'LOST_USABLE_ACK_FOLLOWS_GENUINE_ONE_ITEM_COMMIT')
+        register, save = manual_records(ctx, kind='register', key=key), manual_records(ctx, kind='save', key=key)
+        ctx.check(len(register) == len(save) == 1 and register[0]['sequence'] < save[0]['sequence']
+                  and register[0]['delivered'] and register[0]['body_hash'] == save[0]['body_hash'],
+                  'DURABLE_REGISTER_ACK_PRECEDES_EXACT_NATIVE_SAVE')
+        hold.release()
+        expect(p.locator('#manualRecoveryMessage')).not_to_have_text('')
+        manual_quiet(ctx)
+        ctx.capture(p, 'MRUI01_unusable_ack')
+        p.locator('#closeManualItem').click()
+        f.restart_manual_service()
+        # One owned native beforeunload is consumed by the global handler.
+        ctx.reload_manual_restart(p)
+        manual_quiet(ctx)
+        manual_review(ctx, key)
+        expect(p.locator('#manualItemDescription')).to_contain_text('This item is saved.')
+        expect(p.locator('#manualRecovery-open')).to_be_visible()
+        p.locator('#manualRecovery-open').click()
+        manual_saved(ctx, key)
+        expect(p.locator('#receiptReference')).to_contain_text(f.manual_id('A'))
+        ctx.check(f.manual_card(key)['card_name'] == 'MRUI01 fictional slab 0007'
+                  and f.manual_card(key)['card_num'] == '0007'
+                  and f.manual_card(key)['grader'] == 'PSA' and f.manual_card(key)['grade'] == '10'
+                  and f.manual_card(key)['cert_number'] == '000012345'
+                  and f.manual_counts()['manual_events'] == baseline['manual_events'] + 1
+                  and f.manual_counts()['receipts'] == baseline['receipts']
+                  and len(manual_records(ctx, kind='save', key=key)) == 1,
+                  'RESTART_CHECK_OPEN_ACK_PRESERVES_ONE_ORIGINAL_ITEM_AND_AUDIT')
+        ctx.capture(p, 'MRUI01_recovered')
+        manual_finish(ctx, 'genuine-commit-unusable-JSON-ACK-same-SQLite-restart')
+    finally:
+        for hold in holds:
+            hold.release()
+
+
+def manual_held_save_original_target(ctx):
+    from playwright.sync_api import expect
+    f, p, holds = ctx.fixture, ctx.page, []
+    try:
+        ctx.bootstrap(p)
+        manual_batch(ctx)
+        before_b = f.manual_receipt('B')
+        manual_begin(ctx, name='MRUI02 original A only')
+        save = f.arm_manual('save')
+        holds.append(save)
+        p.locator('#saveManualItem').click()
+        ctx.wait(p, lambda: save.ready, 'COMMITTED_SAVE_A_REPLY_HELD')
+        key = f.manual_key('ui1')
+        p.locator('#closeManualItem').click()
+        manual_batch(ctx, 'B')
+        p.locator('#receiptTitle').fill('MRUI02 native B edit')
+        save.release()
+        manual_quiet(ctx)
+        expect(p.locator('#receiptReference')).to_contain_text(f.manual_id('B'))
+        expect(p.locator('#receiptTitle')).to_have_value('MRUI02 native B edit')
+        ctx.check(len(f.manual_receipt('B')['cards']) == len(before_b['cards'])
+                  and f.manual_state(key)['state'] == 'saved'
+                  and not f.manual_state(key)['acknowledged'],
+                  'LATE_A_SAVE_NEITHER_ADOPTS_INTO_NOR_ACKS_OVER_NATIVE_B')
+        ctx.capture(p, 'MRUI02_other_batch')
+        manual_review(ctx, key)
+        record = f.arm_manual('record', receipt=f.manual_id('A'))
+        holds.append(record)
+        p.locator('#manualRecovery-open').click()
+        ctx.wait(p, lambda: record.ready, 'REAL_ORIGINAL_BATCH_OPEN_READ_HELD')
+        expect(p.locator('#receiptTitle')).to_be_disabled()
+        expect(p.locator('#addManualItem')).to_be_disabled()
+        ctx.check(f.manual_state(key)['acknowledged'] is False,
+                  'BUSY_SAVED_OPEN_HAS_NO_PREMATURE_ACK_OR_FORCED_EDIT')
+        record.release()
+        manual_saved(ctx, key)
+        expect(p.locator('#receiptReference')).to_contain_text(f.manual_id('A'))
+        ctx.check(f.manual_card(key)['card_name'] == 'MRUI02 original A only'
+                  and f.manual_receipt('B')['title'] == 'MRUI02 native B edit',
+                  'EXPLICIT_OPEN_RETURNS_TO_EXACT_ORIGINAL_BATCH')
+        ctx.capture(p, 'MRUI02_original_opened')
+        manual_finish(ctx, 'held-save-original-target-and-native-busy-Open-defenses')
+    finally:
+        for hold in holds:
+            hold.release()
+
+
+def manual_register_retire_correct(ctx):
+    from playwright.sync_api import expect
+    f, p, holds, other = ctx.fixture, ctx.page, [], None
+    try:
+        ctx.bootstrap(p)
+        manual_batch(ctx)
+        manual_begin(ctx, name='MRUI03 register fence')
+        register = f.arm_manual('register')
+        holds.append(register)
+        p.locator('#saveManualItem').click()
+        ctx.wait(p, lambda: register.ready, 'REAL_DURABLE_REGISTER_ACK_HELD')
+        key = f.manual_key('ui1')
+        p.locator('#closeManualItem').click()
+        p.locator('#manualRecoveryOpen').click()
+        keys = f.pending_keys()
+        review = p.locator('#manualRecoveryList .manual-recovery-row').nth(keys.index(key)).get_by_role(
+            'button', name='Review', exact=True)
+        expect(review).to_be_disabled()
+        register.release()
+        manual_quiet(ctx)
+        ctx.check(f.manual_state(key)['state'] == 'pending'
+                  and not manual_records(ctx, kind='save', key=key),
+                  'CLOSED_HELD_REGISTER_CONTINUATION_CANNOT_AUTOEXECUTE')
+        manual_review(ctx, key)
+        p.locator('#manualRecovery-retry').click()
+        manual_saved(ctx, key)
+        retired = f.seed_manual('retire', target='A', item={'card_name': 'MRUI03 retained original'})
+        manual_review(ctx, retired)
+        other = ctx.context.new_page()
+        ctx.bootstrap(other)
+        manual_review(ctx, retired, other)
+        manual_resolve(ctx)
+        ctx.wait(p, lambda: f.manual_state(retired)['state'] == 'retired',
+                 'EXPLICIT_REAL_RESOLVE_RETIRES_UNSAVED_REQUEST')
+        expect(p.locator('#manualRecovery-correct')).to_be_visible()
+        f.expect_manual_error(retired, kind='retired')
+        other.locator('#manualRecovery-retry').click()
+        expect(other.locator('#manualRecoveryMessage')).not_to_have_text('')
+        manual_quiet(ctx, other)
+        ctx.check(f.manual_state(retired)['state'] == 'retired' and 'saved' not in f.manual_state(retired),
+                  'SECOND_NATIVE_PAGE_LATE_RETRY_CANNOT_EXECUTE_TOMBSTONE')
+        other.close()
+        other = None
+        ctx.capture(p, 'MRUI03_retired')
+        p.locator('#manualRecovery-correct').click()
+        expect(p.locator('#manualName')).to_have_value('MRUI03 retained original')
+        p.locator('#manualName').fill('MRUI03 explicit corrected successor')
+        successor = f.arm_manual('register')
+        holds.append(successor)
+        p.locator('#saveManualItem').click()
+        ctx.wait(p, lambda: successor.ready, 'CORRECTED_SUCCESSOR_GENUINELY_REGISTERED_BEFORE_ACK')
+        new_key = f.manual_key('ui2')
+        ctx.check(new_key != retired and f.manual_state(new_key)['state'] == 'pending'
+                  and not f.manual_state(retired)['acknowledged'],
+                  'OLD_CORRECTION_RETAINED_UNTIL_SUCCESSOR_DURABLE_ACK')
+        successor.release()
+        manual_saved(ctx, new_key)
+        ctx.check(f.manual_state(retired)['acknowledged']
+                  and f.manual_card(new_key)['card_name'] == 'MRUI03 explicit corrected successor',
+                  'NEW_REGISTER_ACK_THEN_OLD_ACK_THEN_EXACT_SUCCESSOR_SAVE')
+        ctx.capture(p, 'MRUI03_corrected')
+        manual_finish(ctx, 'native-busy-register-close-and-two-page-retired-replay')
+    finally:
+        for hold in holds:
+            hold.release()
+        if other is not None:
+            other.close()
+
+
+def manual_native_preflight_and_retained_errors(ctx):
+    from playwright.sync_api import expect
+    f, p = ctx.fixture, ctx.page
+    ctx.bootstrap(p)
+    manual_batch(ctx)
+    manual_begin(ctx, name='MRUI04 same editable draft')
+    before = manual_submit_counts(ctx)
+    original = {field: p.locator('#' + field).input_value()
+                for field in ('manualName', 'manualPrice', 'manualQty', 'manualCondition',
+                              'manualSet', 'manualNumber', 'manualFinish', 'manualLanguage')}
+    for field in ('manualCondition', 'manualFinish', 'manualLanguage'):
+        p.locator('#' + field).fill('x' * 2050)
+        p.locator('#saveManualItem').click()
+        expect(p.locator('#manualRecoveryMessage')).to_contain_text('2,048')
+        expect(p.locator('#' + field)).to_have_value('x' * 2050)
+        expect(p.locator('#saveManualItem')).to_be_enabled()
+        manual_no_submit(ctx, before)
+        p.locator('#' + field).fill(original[field])
+    p.locator('#manualCondition').fill('界' * 2000)
+    p.locator('#manualFinish').fill('界' * 2000)
+    p.locator('#saveManualItem').click()
+    expect(p.locator('#manualRecoveryMessage')).to_contain_text('too long')
+    manual_no_submit(ctx, before)
+    p.locator('#manualCondition').fill(original['manualCondition'])
+    p.locator('#manualFinish').fill(original['manualFinish'])
+    for field, invalid in (('manualQty', '0'), ('manualPrice', '-1')):
+        p.locator('#' + field).fill(invalid)
+        p.locator('#saveManualItem').click()
+        expect(p.locator('#' + field + ':invalid')).to_have_count(1)
+        manual_no_submit(ctx, before)
+        p.locator('#' + field).fill(original[field])
+    for field, value in original.items():
+        expect(p.locator('#' + field)).to_have_value(value)
+    ctx.capture(p, 'MRUI04_invalid_editable')
+    p.locator('#saveManualItem').click()
+    ctx.wait(p, lambda: f.manual_key('ui1') is not None, 'CORRECTED_NATIVE_DRAFT_CAN_REGISTER')
+    accepted = f.manual_key('ui1')
+    manual_saved(ctx, accepted)
+    ctx.check(len(manual_records(ctx, kind='register')) == before['register'] + 1
+              and len(manual_records(ctx, kind='save')) == before['save'] + 1
+              and f.manual_card(accepted)['card_name'] == original['manualName'],
+              'SHORTENED_SAME_NATIVE_FORM_CAN_SAVE_ONCE_WITH_ONE_OBSERVED_WIRE_KEY')
+    stale = f.seed_manual('stale', target='A', item={'card_name': 'MRUI04 retained stale input'})
+    f.stale_receipt('A')
+    manual_review(ctx, stale)
+    expect(p.locator('#manualName')).to_have_value('MRUI04 retained stale input')
+    f.expect_manual_error(stale, kind='stale')
+    p.locator('#manualRecovery-retry').click()
+    expect(p.locator('#manualRecoveryMessage')).not_to_have_text('')
+    ctx.check(f.manual_state(stale)['state'] == 'pending' and 'saved' not in f.manual_state(stale),
+              'REGISTERED_VALIDATION_ERROR_RETAINS_EXACT_UNSAVED_REQUEST')
+    manual_resolve(ctx)
+    expect(p.locator('#manualRecovery-correct')).to_be_visible()
+    p.locator('#manualRecovery-correct').click()
+    expect(p.locator('#manualName')).to_have_value('MRUI04 retained stale input')
+    expect(p.locator('#saveManualItem')).to_be_enabled()
+    ctx.capture(p, 'MRUI04_correctable')
+    p.locator('#manualRecovery-discard').click()
+    manual_review(ctx, stale)
+    p.locator('#manualRecovery-done').click()
+    manual_quiet(ctx)
+    deleted = f.seed_manual('deleted', target='B', item={'card_name': 'MRUI04 deleted original target'})
+    f.delete_manual_receipt('B')
+    manual_review(ctx, deleted)
+    f.expect_manual_error(deleted, kind='deleted')
+    p.locator('#manualRecovery-retry').click()
+    expect(p.locator('#manualRecoveryMessage')).not_to_have_text('')
+    ctx.check(f.manual_state(deleted)['state'] == 'pending' and 'saved' not in f.manual_state(deleted),
+              'DELETED_TARGET_IS_NOT_IMPLICITLY_RETARGETED_OR_SAVED')
+    manual_resolve(ctx)
+    expect(p.locator('#manualRecovery-done')).to_be_visible()
+    p.locator('#manualRecovery-done').click()
+    manual_finish(ctx, 'native-preflight-zero-wire-and-real-retained-target-errors')
+
+
+def manual_saved_history_fence(ctx):
+    from playwright.sync_api import expect
+    f, p, holds = ctx.fixture, ctx.page, []
+    try:
+        ctx.bootstrap(p)
+        manual_batch(ctx)
+        f.fail_pricing_once()
+        manual_begin(ctx, name='MRUI05 saved despite research enqueue')
+        save = f.arm_manual('save')
+        holds.append(save)
+        p.locator('#saveManualItem').click()
+        ctx.wait(p, lambda: save.ready, 'SAVED_ITEM_EXISTS_BEFORE_HISTORY_PRESENTATION')
+        key = f.manual_key('ui1')
+        ctx.check(f.manual_state(key)['state'] == 'saved'
+                  and f.manual_state(key)['pricingState'] == 'retry_required',
+                  'POSTCOMMIT_PRICING_ENQUEUE_FAILURE_REMAINS_SAVED')
+        bkey = f.seed_manual('B-review', target='B', item={'card_name': 'MRUI05 untouched B recovery'})
+        history = f.arm_manual('history', key=key)
+        holds.append(history)
+        save.release()
+        ctx.wait(p, lambda: history.ready, 'REAL_POST_ADOPTION_HISTORY_REPLY_HELD')
+        p.locator('#closeManualItem').click()
+        p.locator('#manualRecoveryOpen').click()
+        # History is deliberately held, so use native pending rows without
+        # asking the whole context to become quiescent until it is released.
+        ctx.wait(p, lambda: p.locator('#manualRecoveryList .manual-recovery-row').count()
+                 == len(f.pending_keys()), 'NATIVE_B_RECOVERY_ROW_ARRIVED')
+        # ui1 was already locally inserted by native registration before B
+        # was seeded; Map order is explicitly [ui1, B], not a guessed re-sort.
+        ctx.check(set(f.pending_keys()) == {key, bkey}, 'EXACT_TWO_POST_ADOPT_RECOVERY_KEYS')
+        bindex = 1
+        p.locator('#manualRecoveryList .manual-recovery-row').nth(bindex).get_by_role(
+            'button', name='Review', exact=True).click()
+        expect(p.locator('#manualName')).to_have_value('MRUI05 untouched B recovery')
+        history.release()
+        manual_quiet(ctx)
+        expect(p.locator('#manualItemDialog')).to_be_visible()
+        expect(p.locator('#manualName')).to_have_value('MRUI05 untouched B recovery')
+        ctx.check(f.manual_state(key)['state'] == 'saved'
+                  and not f.manual_state(key)['acknowledged']
+                  and f.manual_state(bkey)['state'] == 'pending'
+                  and 'saved' not in f.manual_state(bkey),
+                  'SAVED_A_AND_PENDING_B_REMAIN_DISTINCT_UNACKNOWLEDGED_OUTCOMES')
+        ctx.check(len(manual_records(ctx, kind='save', key=key)) == 1
+                  and not manual_records(ctx, kind='ack', key=bkey)
+                  and 'saved' not in f.manual_state(bkey),
+                  'OLD_POST_ADOPT_REFRESH_NEITHER_CLOSES_ACKS_NOR_SAVES_B')
+        ctx.capture(p, 'MRUI05_saved_other_context')
+        manual_review(ctx, key, order=[key, bkey])
+        expect(p.locator('#manualRecoveryMessage')).to_contain_text('saved')
+        p.locator('#manualRecovery-open').click()
+        manual_saved(ctx, key)
+        ctx.check(f.manual_state(key)['pricingState'] == 'retry_required'
+                  and len(manual_records(ctx, kind='save', key=key)) == 1,
+                  'EXPLICIT_SAVED_OPEN_DOES_NOT_REPEAT_FAILED_RESEARCH_SAVE')
+        ctx.capture(p, 'MRUI05_saved_recovered')
+        manual_finish(ctx, 'positive-Saved-before-held-history-and-pricing-failure')
+    finally:
+        for hold in holds:
+            hold.release()
+
+
+def manual_native_login(ctx, *, store='fictional-store'):
+    from playwright.sync_api import expect
+    p = ctx.page
+    p.locator('#cloudNav').click()
+    expect(p.locator('#cloudLoginForm')).to_be_visible()
+    p.locator('#cloudStore').fill(store)
+    p.locator('#cloudEmail').fill('manager@example.invalid')
+    p.locator('#cloudPassword').fill(STAFF_PASSWORD)
+    p.locator('#cloudLoginForm button[type=submit]').click()
+
+
+def manual_first_binding_and_reauth(ctx):
+    from playwright.sync_api import expect
+    f, p, holds = ctx.fixture, ctx.page, []
+    try:
+        offline = f.seed_manual('offline', target='A', item={'card_name': 'MRUI06 offline original'})
+        ctx.bootstrap(p)
+        f.expect_cloud_error('first_binding')
+        manual_native_login(ctx)
+        expect(p.locator('#cloudLoginMessage button')).to_have_text('Open pending items')
+        expect(p.locator('#cloudWorkspace')).not_to_be_visible()
+        ctx.check(f.session_hash() is None and f.manual_state(offline)['state'] == 'pending',
+                  'FIRST_BINDING_REJECTED_WITH_REAL_UNRESOLVED_OFFLINE_REQUEST')
+        p.locator('#cloudLoginMessage button').click()
+        p.locator('[data-mode=labels]').click()
+        manual_review(ctx, offline)
+        expect(p.locator('#manualName')).to_have_value('MRUI06 offline original')
+        ctx.capture(p, 'MRUI06_unbound_recovery')
+        manual_resolve(ctx)
+        expect(p.locator('#manualRecovery-done')).to_be_visible()
+        p.locator('#manualRecovery-done').click()
+        manual_quiet(ctx)
+        manual_native_login(ctx)
+        expect(p.locator('#cloudWorkspace')).to_be_visible()
+        before_session = f.session_hash()
+        ctx.check(before_session is not None and f.manual_state(offline)['acknowledged'],
+                  'EXPLICIT_LOGIN_ONLY_AFTER_OFFLINE_REQUEST_RESOLVED_AND_ACKED')
+        p.locator('[data-mode=labels]').click()
+        key = f.seed_manual('reauth', target='A', item={'card_name': 'MRUI06 protected status input'})
+        p.locator('#manualRecoveryOpen').click()
+        manual_quiet(ctx)
+        status = f.arm_manual('status', key=key)
+        holds.append(status)
+        keys = f.pending_keys()
+        p.locator('#manualRecoveryList .manual-recovery-row').nth(keys.index(key)).get_by_role(
+            'button', name='Review', exact=True).click()
+        ctx.wait(p, lambda: status.ready, 'SAME_PROFILE_PRIVATE_STATUS_REPLY_HELD')
+        p.locator('#cloudNav').click()
+        expect(p.locator('#cloudSignOut')).to_be_enabled()
+        p.locator('#cloudSignOut').click()
+        expect(p.locator('#cloudLoginForm')).to_be_visible()
+        manual_native_login(ctx)
+        expect(p.locator('#cloudWorkspace')).to_be_visible()
+        ctx.check(f.session_hash() not in (None, before_session), 'NATIVE_REAUTH_HAS_NEW_SESSION')
+        status.release()
+        manual_quiet(ctx)
+        expect(p.locator('#manualItemDialog')).not_to_be_visible()
+        p.locator('[data-mode=labels]').click()
+        manual_review(ctx, key)
+        expect(p.locator('#manualName')).to_have_value('MRUI06 protected status input')
+        ctx.check(f.manual_state(key)['state'] == 'pending' and 'saved' not in f.manual_state(key),
+                  'FRESH_STATUS_AFTER_REAUTH_RECOVERS_WITHOUT_AUTOEXECUTE')
+        ctx.capture(p, 'MRUI06_reauthed_status')
+        manual_resolve(ctx)
+        expect(p.locator('#manualRecovery-done')).to_be_visible()
+        p.locator('#manualRecovery-done').click()
+        manual_quiet(ctx)
+        p.locator('#cloudNav').click()
+        p.locator('#cloudSignOut').click()
+        expect(p.locator('#cloudLoginForm')).to_be_visible()
+        f.expect_cloud_error('wrong_store')
+        manual_native_login(ctx, store='different-fictional-store')
+        expect(p.locator('#cloudLoginMessage')).not_to_have_text('')
+        expect(p.locator('#cloudWorkspace')).not_to_be_visible()
+        ctx.check(f.session_hash() is None, 'WRONG_STORE_LOGIN_CANNOT_REBIND_OR_REVEAL_MANUAL_INPUT')
+        manual_native_login(ctx)
+        expect(p.locator('#cloudWorkspace')).to_be_visible()
+        manual_finish(ctx, 'offline-first-binding-resolution-and-real-session-status-fence')
+    finally:
+        for hold in holds:
+            hold.release()
+
+
+def manual_precise_replay_and_stale_resolve(ctx):
+    from playwright.sync_api import expect
+    f, p, holds = ctx.fixture, ctx.page, []
+    try:
+        precise = f.seed_manual('precise', target='A', item={
+            'card_name': 'MRUI07 precise historical scalars', 'card_num': 9007199254740993,
+            'condition': 'Near Mint', 'printing': 'Normal', 'language': 'English',
+            'qty': '1', 'final_price': 1.0})
+        original = f.manual_state(precise)
+        ctx.bootstrap(p)
+        manual_batch(ctx)
+        manual_review(ctx, precise)
+        expect(p.locator('#manualNumber')).to_have_value('9007199254740993')
+        expect(p.locator('#manualPrice')).to_have_value('1.0')
+        expect(p.locator('#manualCondition')).to_have_value('Near Mint')
+        expect(p.locator('#manualItemForm')).to_have_attribute('inert', '')
+        ctx.check(f.manual_state(precise)['state'] == 'pending'
+                  and not manual_records(ctx, kind='save', key=precise),
+                  'STARTUP_PENDING_DISCOVERY_NEVER_EXECUTES_A_RETAINED_REQUEST')
+        ctx.capture(p, 'MRUI07_precise_display')
+        f.require_raw_replay(precise)
+        p.locator('#manualRecovery-retry').click()
+        manual_saved(ctx, precise)
+        replay = manual_records(ctx, kind='save', key=precise)
+        ctx.check(len(replay) == 1 and replay[0]['body_hash'] == original['bodyHash']
+                  and f.manual_card(precise)['card_num'] == '9007199254740993'
+                  and f.manual_state(precise).get('requestBodyJson') is None
+                  and f.manual_state(precise).get('inputDisplay') is None,
+                  'EXACT_R4_RAW_BODY_REPLAY_THEN_ACK_OMITS_RETAINED_INPUT')
+        akey = f.seed_manual('resolve-A', target='A', item={
+            'card_name': 'MRUI07 resolve A', 'final_price': -0.0, 'card_num': '0007'})
+        bkey = f.seed_manual('resolve-B', target='B', item={
+            'card_name': 'MRUI07 keep B visible', 'final_price': 1e-7, 'card_num': '0008'})
+        a_original, b_original = f.manual_state(akey), f.manual_state(bkey)
+        manual_review(ctx, akey)
+        expect(p.locator('#manualPrice')).to_have_value('-0.0')
+        # A completed real status200 becomes an unusable application JSON ACK.
+        # It is held only after the service lock is released. The existing
+        # Check control has no busy flag, so closing and reviewing B is native.
+        old_status = f.arm_manual('status', key=akey, fault='malformed_json')
+        holds.append(old_status)
+        p.locator('#manualRecovery-check').click()
+        ctx.wait(p, lambda: old_status.ready, 'REAL_STATUS_A_COMPLETED_BEFORE_NATIVE_B_REVIEW')
+        p.locator('#closeManualItem').click()
+        manual_review(ctx, bkey)
+        b_message = p.locator('#manualRecoveryMessage').inner_text()
+        b_description = p.locator('#manualItemDescription').inner_text()
+        b_reference = p.locator('#receiptReference').inner_text()
+        b_toast = p.locator('#toast').inner_text()
+        expect(p.locator('#manualName')).to_have_value('MRUI07 keep B visible')
+        expect(p.locator('#manualPrice')).to_have_value('1e-07')
+        old_status.release()
+        manual_quiet(ctx)
+        expect(p.locator('#manualItemDialog')).to_be_visible()
+        expect(p.locator('#manualName')).to_have_value('MRUI07 keep B visible')
+        expect(p.locator('#manualPrice')).to_have_value('1e-07')
+        expect(p.locator('#manualRecoveryMessage')).to_have_text(b_message)
+        expect(p.locator('#manualItemDescription')).to_have_text(b_description)
+        expect(p.locator('#receiptReference')).to_have_text(b_reference)
+        expect(p.locator('#toast')).to_have_text(b_toast)
+        ctx.check(f.manual_state(akey)['state'] == f.manual_state(bkey)['state'] == 'pending'
+                  and not manual_records(ctx, kind='save', key=akey)
+                  and not manual_records(ctx, kind='save', key=bkey),
+                  'STALE_STATUS_ERROR_NEITHER_REPAINTS_B_NOR_MUTATES_EITHER_REQUEST')
+        manual_review(ctx, akey)
+        expect(p.locator('#manualPrice')).to_have_value('-0.0')
+        resolve = f.arm_manual('reconcile', key=akey)
+        holds.append(resolve)
+        f.require_raw_replay(akey)
+        manual_resolve(ctx)
+        ctx.wait(p, lambda: resolve.ready, 'GENUINE_RETIRED_A_RESOLVE_REPLY_HELD')
+        p.locator('#closeManualItem').click()
+        manual_review(ctx, bkey)
+        expect(p.locator('#manualName')).to_have_value('MRUI07 keep B visible')
+        expect(p.locator('#manualPrice')).to_have_value('1e-07')
+        resolve.release()
+        manual_quiet(ctx)
+        expect(p.locator('#manualItemDialog')).to_be_visible()
+        expect(p.locator('#manualName')).to_have_value('MRUI07 keep B visible')
+        ctx.check(f.manual_state(akey)['state'] == 'retired'
+                  and f.manual_state(bkey)['state'] == 'pending' and 'saved' not in f.manual_state(bkey),
+                  'STALE_RECONCILE_UPDATES_ONLY_A_AND_DOES_NOT_REOPEN_OVER_B')
+        ctx.capture(p, 'MRUI07_stale_resolve')
+        f.require_raw_replay(bkey)
+        manual_resolve(ctx)
+        expect(p.locator('#manualRecovery-done')).to_be_visible()
+        p.locator('#manualRecovery-done').click()
+        manual_review(ctx, akey)
+        p.locator('#manualRecovery-done').click()
+        manual_quiet(ctx)
+        a_replay = manual_records(ctx, kind='reconcile', key=akey)
+        b_replay = manual_records(ctx, kind='reconcile', key=bkey)
+        ctx.check(len(a_replay) == len(b_replay) == 1
+                  and a_replay[0]['body_hash'] == a_original['bodyHash']
+                  and b_replay[0]['body_hash'] == b_original['bodyHash']
+                  and not manual_records(ctx, kind='save', key=akey)
+                  and not manual_records(ctx, kind='save', key=bkey),
+                  'RETAINED_NEGATIVE_ZERO_AND_EXPONENT_USE_EXACT_RAW_RESOLVE_NOT_SAVE_CLAIMS')
+        manual_batch(ctx)
+        manual_begin(ctx, name='MRUI07 exact fixed price after paused research')
+        price = f.arm_manual('price')
+        holds.append(price)
+        p.locator('#compareManualPrices').click()
+        ctx.wait(p, lambda: price.ready, 'GENUINE_PAUSED_RESEARCH_ERROR_HELD')
+        expect(p.locator('#approveSuggestedPrice')).to_be_disabled()
+        p.locator('#closePriceResearch').click()
+        p.locator('#manualPrice').fill('27.50')
+        p.locator('#saveManualItem').click()
+        ctx.wait(p, lambda: f.manual_key('ui1') is not None, 'NATIVE_FIXED_PRICE_REGISTERED')
+        key = f.manual_key('ui1')
+        ctx.wait(p, lambda: f.manual_state(key).get('state') == 'saved'
+                 and f.manual_state(key).get('acknowledged') is True,
+                 'FIXED_PRICE_SAVE_AND_ACK_COMPLETE_WHILE_OLD_RESEARCH_REPLY_HELD')
+        price.release()
+        manual_saved(ctx, key)
+        manual_quiet(ctx)
+        expect(p.locator('#priceResearchDialog')).not_to_be_visible()
+        ctx.check(str(f.manual_card(key)['final_price']) in ('27.5', '27.50')
+                  and len(manual_records(ctx, kind='save', key=key)) == 1,
+                  'STALE_PAUSED_PRICE_ERROR_CANNOT_REPLACE_FIXED_SAVED_PRICE')
+        manual_finish(ctx, 'lossless-numeric-replay-stale-resolve-and-paused-price-error')
+    finally:
+        for hold in holds:
+            hold.release()
+
+
+MANUAL_CASES = (
+    ('MRUI01', manual_lost_usable_ack_restart),
+    ('MRUI02', manual_held_save_original_target),
+    ('MRUI03', manual_register_retire_correct),
+    ('MRUI04', manual_native_preflight_and_retained_errors),
+    ('MRUI05', manual_saved_history_fence),
+    ('MRUI06', manual_first_binding_and_reauth),
+    ('MRUI07', manual_precise_replay_and_stale_resolve),
+)
+CASES = CASES + MANUAL_CASES

@@ -29,11 +29,13 @@ RUNTIME_SECONDS = 1000
 CHUNK = 65536
 LABEL_IDS = tuple('DUI%02d' % n for n in range(1, 8))
 AUTH_SETUP_IDS = ('ASUI01', 'ASUI02')
-IDS = LABEL_IDS + AUTH_SETUP_IDS
+MANUAL_IDS = tuple('MRUI%02d' % n for n in range(1, 8))
+IDS = LABEL_IDS + AUTH_SETUP_IDS + MANUAL_IDS
 CAPTURES = ('DUI01_done', 'DUI02_denied', 'DUI02_recovered', 'DUI03_denied', 'DUI03_recovered',
             'DUI04_admin_context', 'DUI04_rejected', 'DUI04_recovered', 'DUI05_signed_out', 'DUI05_reopened',
             'DUI06_rejected', 'DUI06_recovered', 'DUI07_rejected', 'DUI07_recovered',
-            'ASUI01_challenge', 'ASUI01_workspace', 'ASUI02_error', 'ASUI02_recovered')
+            'ASUI01_challenge', 'ASUI01_workspace', 'ASUI02_error', 'ASUI02_recovered',
+            'MRUI01_unusable_ack', 'MRUI01_recovered', 'MRUI02_other_batch', 'MRUI02_original_opened', 'MRUI03_retired', 'MRUI03_corrected', 'MRUI04_invalid_editable', 'MRUI04_correctable', 'MRUI05_saved_other_context', 'MRUI05_saved_recovered', 'MRUI06_unbound_recovery', 'MRUI06_reauthed_status', 'MRUI07_precise_display', 'MRUI07_stale_resolve')
 RUNTIME_REPORTS = frozenset(('platform-foundation.json', 'platform-native-mappings.json',
     'desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'desktop-network-ledger.json',
     'desktop-console-ledger.json', 'desktop-page-errors.json', 'desktop-download-events.json',
@@ -551,27 +553,35 @@ def validate_evidence(evidence):
                   and row['final_validation_passed'] is True and row['evidence_finalized'] is True for row in summary['cases'])
           and summary['cleanup_complete'] is True and summary['browser_closed'] is True and not summary['suite_errors']
           and summary['final_validation_after_context_fixture_and_browser_close'] is True,
-          'ALL_ORIGINAL_SEVEN_CASE_FINAL_GATES')
-    check(runtime['successful'] is True and [runtime[key] for key in ('flows', 'captures', 'verified_downloads', 'actual_download_events')] == [9, 18, 8, 8]
+          'ALL_SIXTEEN_CASE_FINAL_GATES')
+    check(runtime['successful'] is True and [runtime[key] for key in ('flows', 'captures', 'verified_downloads', 'actual_download_events')] == [16, 32, 8, 8]
           and runtime['mandatory_distributions'] == 18 and runtime['regular_python_files'] == 1202,
-          'EXACT_RUNTIME_9_18_8_8_18_1202')
+          'EXACT_RUNTIME_16_32_8_8_18_1202')
     check(summary['label_ids'] == list(LABEL_IDS) and summary['auth_setup_ids'] == list(AUTH_SETUP_IDS)
-          and summary['cohort_counts'] == {'label_flows': 7, 'auth_setup_flows': 2, 'flows': 9,
-              'captures': 18, 'verified_downloads': 8, 'actual_download_events': 8, 'render_workers': 7}
-          and runtime['label_flows'] == 7 and runtime['auth_setup_flows'] == 2 and runtime['render_workers'] == 7,
+          and summary['manual_ids'] == list(MANUAL_IDS)
+          and summary['cohort_counts'] == {'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'flows': 16,
+              'captures': 32, 'verified_downloads': 8, 'actual_download_events': 8, 'render_workers': 7}
+          and runtime['label_flows'] == 7 and runtime['auth_setup_flows'] == 2 and runtime['manual_flows'] == 7 and runtime['render_workers'] == 7,
           'EXPLICIT_LABEL_AND_AUTH_SETUP_COHORTS')
     extra = [row for row in summary['cases'] if row['id'] in AUTH_SETUP_IDS]
     check(len(extra) == 2 and all(row['auth_setup']['zero_render_workers'] is True
           and row['auth_setup']['facts']['financial_unchanged'] is True
           and row['durable']['renders'] == row['durable']['jobs'] == row['durable']['published_events'] == 0
           for row in extra), 'TWO_AUTH_SETUP_CASES_NO_WORKER_OR_FINANCIAL_WRITE')
+    manual = [row for row in summary['cases'] if row['id'] in MANUAL_IDS]
+    check(len(manual) == 7 and all(row['manual_recovery_final']['initialized'] is True
+          and row['manual_recovery_final']['zero_label_workers'] is True
+          and row['manual_recovery_final']['financial_unchanged'] is True
+          and row['manual_recovery_final']['active_manual_requests'] == 0
+          and row['durable']['renders'] == row['durable']['jobs'] == row['durable']['published_events'] == 0
+          for row in manual), 'SEVEN_MANUAL_CASES_REAL_FINAL_JOURNEYS_ZERO_LABEL_WORKERS')
     workers, _ = read_json(evidence / 'desktop-label-workers.json')
     check(workers['successful'] is True and tuple(workers['expected_cases']) == LABEL_IDS
           and tuple(row['case'] for row in workers['rows']) == LABEL_IDS
           and workers['max_per_case'] == workers['max_live'] == 1 and workers['max_total'] == 7
           and all(row['successful'] is True and row['audit_consumed'] is True and row['exit_code'] == 0
                   and row['pre']['successful'] is True and row['post']['successful'] is True
-                  and row['pre']['source_count'] == row['post']['source_count'] == 108
+                  and row['pre']['source_count'] == row['post']['source_count'] == 109
                   and row['pre']['package_count'] == row['post']['package_count'] == 1202
                   and row['pre']['distributions'] == row['post']['distributions'] == 18
                   and row['pre']['foreign_import_started'] is False
@@ -604,8 +614,8 @@ def validate_evidence(evidence):
     check(actual['renderers'] and all(row['seccomp'] == 2 and row['seccomp_filters'] > actual['browser']['seccomp_filters']
           and all(row['namespaces'][key] != actual['driver']['namespaces'][key] for key in ('user', 'pid', 'net'))
           for row in actual['renderers']), 'ACTUAL_RENDERER_KERNEL_NAMESPACES_AND_SECCOMP_FACTS')
-    return {'successful': True, 'flows': 9, 'captures': 18, 'verified_downloads': 8, 'actual_download_events': 8,
-            'label_flows': 7, 'auth_setup_flows': 2, 'render_workers': 7,
+    return {'successful': True, 'flows': 16, 'captures': 32, 'verified_downloads': 8, 'actual_download_events': 8,
+            'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'render_workers': 7,
             'actual_capture_bytes': total, 'visual_review_still_required': True, 'customer_readiness_claim': False}
 
 
@@ -715,7 +725,7 @@ def main():
         digest(grant[key])
     manifest, manifest_pin = read_json(repo / 'tools/desktop_label_platform_host_source.json', grant['source_manifest_sha256'])
     check(manifest['format'] == 'stock-and-sleeve:platform-host-static-source:v1'
-          and manifest['selected_source_count'] == 108 and len(manifest['files']) == 11, 'FIXED_NONSELF_STATIC_SOURCE_LEDGER')
+          and manifest['selected_source_count'] == 109 and len(manifest['files']) == 11, 'FIXED_NONSELF_STATIC_SOURCE_LEDGER')
     expected_names = {'tools/' + name for name in TEMPLATES} | {'tools/desktop_label_platform_host.py', 'tools/desktop_label_platform_wheels.json'}
     check({row['path'] for row in manifest['files']} == expected_names and len(expected_names) == 11, 'EXACT_STATIC_SOURCE_NAMES')
     pins, rows_by_name = [], {}
@@ -766,7 +776,7 @@ def main():
         source_inputs, _ = read_json(repo / 'tools/desktop_label_browser_inputs.json')
         ledger, _ = read_json(repo / 'tools/desktop_label_browser_installed_files.json')
         wheel_spec, _ = read_json(repo / 'tools/desktop_label_platform_wheels.json')
-        check(len(source_inputs['sources']) == 108 and len(ledger['files']) == 1202 and len(ledger['distributions']) == 18
+        check(len(source_inputs['sources']) == 109 and len(ledger['files']) == 1202 and len(ledger['distributions']) == 18
               and ledger['install_root'] == 'packages' and wheel_spec['count'] == len(wheel_spec['wheels']) == 18
               and wheel_spec['format'] == 'stock-and-sleeve:fixed-platform-wheel-inputs:v1'
               and wheel_spec['regular_members'] == 1202
@@ -774,12 +784,12 @@ def main():
               and sum(row['bytes'] for row in ledger['files']) == wheel_spec['uncompressed_bytes'] == 235349482
               and {(row['name'], row['version']) for row in wheel_spec['wheels']} ==
                   {(row['name'], row['version']) for row in ledger['distributions']},
-              'FIXED_SOURCE108_AND_WHEELS18_MEMBERS1202')
+              'FIXED_SOURCE109_AND_WHEELS18_MEMBERS1202')
         names = set()
         for row in source_inputs['sources']:
             last_step = 'source-copy:' + row['path']
             name = canonical(row['path'])
-            check(name.casefold() not in names, 'UNIQUE_SOURCE108_NAMES')
+            check(name.casefold() not in names, 'UNIQUE_SOURCE109_NAMES')
             names.add(name.casefold())
             source_copies.append(copy_exact(repo / name, source / name, row))
         for name in TEMPLATES:
@@ -826,7 +836,7 @@ def main():
         save(delivery / 'host-stage-inventory.json', {'successful': True, 'source_copies': source_copies,
             'downloaded_archives': downloads, 'installed_wheels': installed_receipts,
             'installed_files': list(installed.values()), 'activation_suite': suite_pin, 'activation_platform': platform_pin,
-            'activation_only_after_root_grant': grant_pin['sha256'], 'source_inputs': 108,
+            'activation_only_after_root_grant': grant_pin['sha256'], 'source_inputs': 109,
             'raw_archives_or_vendor_bytes_exported': False})
         base_env = {'PATH': '/usr/bin:/bin', 'HOME': str(runroot / 'home'), 'USER': 'ss-ci', 'LOGNAME': 'ss-ci',
                     'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TMPDIR': str(runroot / 'tmp')}

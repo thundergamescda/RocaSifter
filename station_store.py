@@ -69,6 +69,24 @@ class Store:
                 receipt_id TEXT, key TEXT, request TEXT, response TEXT,
                 PRIMARY KEY(receipt_id,key));
             CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, updated TEXT, body TEXT);
+            CREATE TABLE IF NOT EXISTS manual_item_requests (
+                request_id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, anchor_hash TEXT NOT NULL,
+                body TEXT, state TEXT NOT NULL CHECK(state IN ('pending','saved','retired')),
+                receipt_id TEXT, row_id TEXT NOT NULL, payload_hash TEXT, receipt_revision INTEGER,
+                receipt_hash TEXT, pricing_state TEXT NOT NULL DEFAULT 'not_requested'
+                    CHECK(pricing_state IN ('not_requested','pending','enqueued','retry_required')),
+                acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1)),
+                created TEXT NOT NULL, updated TEXT NOT NULL,
+                CHECK((state='pending' AND body IS NOT NULL AND length(body)<=16384 AND acknowledged=0)
+                   OR (state='saved' AND body IS NULL)
+                   OR (state='retired' AND ((acknowledged=0 AND body IS NOT NULL AND length(body)<=16384)
+                                        OR (acknowledged=1 AND body IS NULL)))),
+                CHECK((state='saved' AND receipt_id IS NOT NULL AND payload_hash IS NOT NULL
+                       AND receipt_revision IS NOT NULL AND receipt_hash IS NOT NULL)
+                   OR (state IN ('pending','retired') AND receipt_id IS NULL AND payload_hash IS NULL
+                       AND receipt_revision IS NULL AND receipt_hash IS NULL)));
+            CREATE INDEX IF NOT EXISTS manual_item_requests_pending
+                ON manual_item_requests(acknowledged,created,request_id);
             CREATE TABLE IF NOT EXISTS receipt_summaries (
                 receipt_id TEXT PRIMARY KEY, receipt_updated TEXT NOT NULL,
                 format_version INTEGER NOT NULL, body TEXT NOT NULL, digest TEXT NOT NULL);
@@ -118,18 +136,23 @@ class Store:
 
     def save_receipt(self, receipt, event=None):
         with self.db() as db:
-            receipt['updated'] = now()
-            receipt['revision'] = receipt.get('revision', 0) + 1
-            body = json.dumps(receipt)
-            # Derive from the exact serialized snapshot, never a mutable second view.
-            summary = self._make_summary(json.loads(body))
-            db.execute('INSERT OR REPLACE INTO receipts (id,source_hash,updated,body,deleted_at,pickup_pending) VALUES (?,?,?,?,?,?)',
-                (receipt['id'], receipt.get('source_hash', ''), receipt['updated'], body, receipt.get('deleted_at'),
-                 int(bool(receipt.get('pickup_pending')))))
-            self._save_summary(db, receipt['id'], receipt['updated'], summary)
-            if event:
-                db.execute('INSERT INTO events(receipt_id,at,kind,detail) VALUES (?,?,?,?)',
-                    (receipt['id'], now(), event[0], event[1]))
+            self.save_receipt_on_connection(db, receipt, event)
+        return receipt
+
+    def save_receipt_on_connection(self, db, receipt, event=None):
+        """Caller owns this connection/transaction; no nested database access."""
+        receipt['updated'] = now()
+        receipt['revision'] = receipt.get('revision', 0) + 1
+        body = json.dumps(receipt)
+        # Derive from the exact serialized snapshot, never a mutable second view.
+        summary = self._make_summary(json.loads(body))
+        db.execute('INSERT OR REPLACE INTO receipts (id,source_hash,updated,body,deleted_at,pickup_pending) VALUES (?,?,?,?,?,?)',
+            (receipt['id'], receipt.get('source_hash', ''), receipt['updated'], body, receipt.get('deleted_at'),
+             int(bool(receipt.get('pickup_pending')))))
+        self._save_summary(db, receipt['id'], receipt['updated'], summary)
+        if event:
+            db.execute('INSERT INTO events(receipt_id,at,kind,detail) VALUES (?,?,?,?)',
+                (receipt['id'], now(), event[0], event[1]))
         return receipt
 
     def receipt_compare_body(self, receipt):

@@ -127,7 +127,7 @@ def verify_source(native):
     inputs, source_pin = pinned_json(TOOLS / 'desktop_label_browser_inputs.json',
                                     native['source_inputs_sha256'])
     rows = inputs['sources']
-    require(type(rows) is list and len(rows) == 108, 'EXACT_108_BROWSER_INPUTS')
+    require(type(rows) is list and len(rows) == 109, 'EXACT_109_BROWSER_INPUTS')
     names, observed = set(), []
     for row in rows:
         name = row['path']
@@ -137,7 +137,7 @@ def verify_source(native):
         names.add(name.casefold())
         actual = pin_file(ROOT / name, 4 * 1024 * 1024)
         require(type(row['bytes']) is int and actual['bytes'] == row['bytes']
-                and actual['sha256'] == row['sha256'], 'ACTUAL_108_SOURCE_BYTES')
+                and actual['sha256'] == row['sha256'], 'ACTUAL_109_SOURCE_BYTES')
         observed.append(actual)
     runtime_files = native['runtime_source_files']
     require(type(runtime_files) is list and 3 <= len(runtime_files) <= 16, 'EXPLICIT_EXTRA_RUNTIME_SOURCE_SCOPE')
@@ -593,7 +593,7 @@ def managed_label_worker_main():
         pre = {'successful': True, 'phase': 'pre', 'case': contract['case'],
             'source_sha': contract['source_sha'], 'contract_sha256': contract_pin['sha256'],
             'input_sha256': contract['input']['sha256'], 'process': process,
-            'source_count': 108, 'package_count': 1202, 'distributions': 18,
+            'source_count': 109, 'package_count': 1202, 'distributions': 18,
             'source_inputs_sha256': source_pin['sha256'], 'installed_ledger_sha256': installed_pin['sha256'],
             'source_inventory_sha256': worker_inventory_digest(sources),
             'package_inventory_sha256': worker_inventory_digest(installed),
@@ -1178,6 +1178,149 @@ SAFE_RUNTIME_FAILURE_CODES = frozenset((
     'SETUP_RETRY_PRESERVES_AUTHORITY_STOCK_CREDIT_AND_ZERO_WORKERS',
     'SETUP_RETRY_STARTS_IN_CURRENT_STORE_SESSION',
     'UNALLOWLISTED_AUTH_SETUP_BROKER_CALL',
+    # Added fixed manual fixture/controller/case and source109 diagnostic codes.
+    'ACTUAL_109_SOURCE_BYTES',
+    'ACTUAL_MANUAL_SAVED_CARD',
+    'ACTUAL_MANUAL_SAVED_RECEIPT',
+    'ACTUAL_NATIVE_WIRE_IS_EXACT_JOURNAL_REPLAY_JSON',
+    'ACTUAL_ORIGINAL_JOURNAL_ROW_FOR_NEGATIVE_COPY',
+    'ACTUAL_READONLY_PENDING_BOOTSTRAP_COMPLETED',
+    'ACTUAL_REAL_JSON_OBJECT_REPLY',
+    'ACTUAL_RETAINED_MANUAL_BODY_HASH',
+    'ACTUAL_SEED_REGISTER_ONLY',
+    'ALL_COMPLETED_MANUAL_FIXTURE_REPLIES_DELIVERED',
+    'ALL_MANUAL_ACTUAL_REQUESTS_TERMINAL_WITH_ZERO_FAILED_EVENTS',
+    'BOUNDED_MANUAL_GATE_OBSERVATIONS',
+    'BOUNDED_MANUAL_JOURNAL_SNAPSHOT',
+    'BOUNDED_NATIVE_MANUAL_POST',
+    'BOUNDED_OWNED_MANUAL_GATE',
+    'BOUNDED_REAL_MANUAL_REPLY',
+    'BOUNDED_SINGLE_THREAD_MANUAL_REQUEST_SCOPE',
+    'BUSY_SAVED_OPEN_HAS_NO_PREMATURE_ACK_OR_FORCED_EDIT',
+    'CANONICAL_NATIVE_MANUAL_REQUEST_ID',
+    'CLOSED_HELD_REGISTER_CONTINUATION_CANNOT_AUTOEXECUTE',
+    'COMMITTED_SAVE_A_REPLY_HELD',
+    'CORRECTED_NATIVE_DRAFT_CAN_REGISTER',
+    'CORRECTED_SUCCESSOR_GENUINELY_REGISTERED_BEFORE_ACK',
+    'DELETED_TARGET_IS_NOT_IMPLICITLY_RETARGETED_OR_SAVED',
+    'DURABLE_REGISTER_ACK_PRECEDES_EXACT_NATIVE_SAVE',
+    'EVERY_DECLARED_MANUAL_NEGATIVE_WAS_ACTUALLY_USED',
+    'EVERY_MANUAL_BROWSER_REQUEST_HAS_ONE_SERVER_SCOPE',
+    'EXACT16_BROWSER_SELECTION',
+    'EXACT_109_BROWSER_INPUTS',
+    'EXACT_MANUAL_CLOUD_ERROR',
+    'EXACT_MANUAL_EXPECTED_ERROR',
+    'EXACT_NATIVE_ACK_KEY_ONLY',
+    'EXACT_NATIVE_MANUAL_UUID',
+    'EXACT_NATIVE_RECOVERY_INSERTION_ORDER_MEMBERS',
+    'EXACT_ORIGINAL_MANUAL_CASE_BODY',
+    'EXACT_OWNED_MANUAL_ROUTE',
+    'EXACT_R4_RAW_BODY_REPLAY_THEN_ACK_OMITS_RETAINED_INPUT',
+    'EXACT_REAL_RETIRED_ERROR_CODE',
+    'EXACT_TWO_POST_ADOPT_RECOVERY_KEYS',
+    'EXECUTE_OR_RECONCILE_KEY_MUST_ALREADY_BELONG_TO_CASE',
+    'EXPECTED_MANUAL_ERROR_HAS_REAL_DURABLE_STATE',
+    'EXPLICIT_LOGIN_ONLY_AFTER_OFFLINE_REQUEST_RESOLVED_AND_ACKED',
+    'EXPLICIT_OPEN_RETURNS_TO_EXACT_ORIGINAL_BATCH',
+    'EXPLICIT_REAL_RESOLVE_RETIRES_UNSAVED_REQUEST',
+    'EXPLICIT_SAVED_OPEN_DOES_NOT_REPEAT_FAILED_RESEARCH_SAVE',
+    'FIRST_BINDING_REJECTED_WITH_REAL_UNRESOLVED_OFFLINE_REQUEST',
+    'FIXED_COMPLETED_MANUAL_JSON_FAULT',
+    'FIXED_MANUAL_CASE',
+    'FIXED_MANUAL_GATE_KIND',
+    'FIXED_MANUAL_RECEIPT_SLOT',
+    'FIXED_MANUAL_REQUEST_SLOT',
+    'FIXED_OWNED_MANUAL_PROFILE',
+    'FIXED_PRICE_SAVE_AND_ACK_COMPLETE_WHILE_OLD_RESEARCH_REPLY_HELD',
+    'FRESH_OWNED_MANUAL_PROFILE',
+    'FRESH_STATUS_AFTER_REAUTH_RECOVERS_WITHOUT_AUTOEXECUTE',
+    'GENUINE_ACK_CLEARS_REAL_RETAINED_INPUT',
+    'GENUINE_AUTOSAVE_COMPLETES_BEFORE_DELIVERY_HOLD',
+    'GENUINE_COMPLETED_BARRIERS_EXPLICITLY_RELEASED',
+    'GENUINE_COMPLETED_SAVE_IS_REAL_SQLITE_RECEIPT',
+    'GENUINE_PAUSED_PRICE_RESPONSE_ONLY',
+    'GENUINE_PAUSED_RESEARCH_ERROR_HELD',
+    'GENUINE_RECONCILE_IS_SAVED_OR_TOMBSTONED',
+    'GENUINE_REGISTER_ACK_IS_ALREADY_DURABLE',
+    'GENUINE_RETIRED_A_RESOLVE_REPLY_HELD',
+    'INVALID_NATIVE_FIELDS_CAUSE_ZERO_REGISTER_SAVE_OR_AUTOSAVE_REQUESTS',
+    'LATE_A_SAVE_NEITHER_ADOPTS_INTO_NOR_ACKS_OVER_NATIVE_B',
+    'LOST_USABLE_ACK_FOLLOWS_GENUINE_ONE_ITEM_COMMIT',
+    'MANUAL_CASE_HAS_NO_LABEL_OR_FINANCIAL_CHANGE',
+    'MANUAL_CASE_HAS_ZERO_LABEL_WORKERS_AND_STOCK_CALLS',
+    'MANUAL_CASE_METHOD_UUID_BODY_SESSION_REPLY_BIJECTION',
+    'MANUAL_COMPLETED_REPLY_HOLD_TIMEOUT',
+    'MANUAL_CONSOLE_ERRORS_MATCH_EXACT_REAL_NEGATIVES',
+    'MANUAL_DELIVERY_THREADS_QUIESCENT',
+    'MANUAL_JOURNEY_ADDS_NO_LABEL_WORKER_OR_DOWNLOAD',
+    'MANUAL_NATIVE_REQUESTS_NOT_QUIESCENT',
+    'MANUAL_RECOVERY_BEFORE_STORE_BINDING',
+    'MANUAL_REQUEST_RETIRED',
+    'NATIVE_B_RECOVERY_ROW_ARRIVED',
+    'NATIVE_FIXED_PRICE_REGISTERED',
+    'NATIVE_REAUTH_HAS_NEW_SESSION',
+    'NEW_MANUAL_CASES_HAVE_NO_LABEL_OR_DOWNLOAD_WORK',
+    'NEW_MANUAL_CASES_ZERO_LABEL_WORKERS',
+    'NEW_REGISTER_ACK_THEN_OLD_ACK_THEN_EXACT_SUCCESSOR_SAVE',
+    'NO_FAILED_OR_STATUSLESS_MANUAL_EXCEPTION',
+    'NO_MANUAL_STATUS_NULL_OR_TERMINAL_ALLOWANCE',
+    'NO_OTHER_MANUAL_POST_BODY_READER',
+    'NO_UNDECLARED_MANUAL_HTTP_ERROR',
+    'NO_UNFINISHED_PROFILE_SWITCH_WORK',
+    'NO_UNOWNED_MANUAL_JOURNAL_ROW',
+    'OLD_CORRECTION_RETAINED_UNTIL_SUCCESSOR_DURABLE_ACK',
+    'OLD_POST_ADOPT_REFRESH_NEITHER_CLOSES_ACKS_NOR_SAVES_B',
+    'ONE_ACTUAL_DETERMINISTIC_MANUAL_ROW',
+    'ONE_BOUNDED_MANUAL_SEED_SLOT',
+    'ONE_BOUNDED_REAL_COMPLETED_DELIVERY',
+    'ONE_OWNED_WRONG_PROFILE_NEGATIVE',
+    'ONE_SCOPED_LATE_PRICING_FAULT',
+    'ONLY_EXACT_DECLARED_COMPLETED_MANUAL_HTTP_ERRORS',
+    'ONLY_SCOPED_GENUINE_COMPLETED_JSON_CAN_BE_MALFORMED',
+    'OWNED_MANUAL_GATE_RECEIPT',
+    'OWNED_MANUAL_SCOPE_FINISH',
+    'OWNED_MANUAL_SEED_TARGET',
+    'OWNED_MANUAL_STATUS_KEY',
+    'POSTCOMMIT_PRICING_ENQUEUE_FAILURE_REMAINS_SAVED',
+    'PRICE_PAUSED_RESPONSE_CASE_ONLY',
+    'PROFILE_STORE_MISMATCH',
+    'QUIESCENT_REAL_MANUAL_RESTART',
+    'QUIESCENT_RETURN_TO_REAL_PROFILE',
+    'REAL_CLOUD_LOCK_RELEASED_BEFORE_DELIVERY_GATE',
+    'REAL_COMPACT_PENDING_LIST_CONTAINS_REQUEST',
+    'REAL_DURABLE_REGISTER_ACK_HELD',
+    'REAL_EDITABLE_MANUAL_BASELINE_RECEIPT',
+    'REAL_HANDLER_COMPLETED_RESPONSE_REQUIRED',
+    'REAL_MANUAL_JOURNEY_ZERO_WORKERS_AND_FINANCIAL_CHANGE',
+    'REAL_MANUAL_SAVE_AND_EXPECTED_ACK_REQUIRED',
+    'REAL_NATIVE_MANUAL_CASE_COMPLETION_FACTS',
+    'REAL_NATIVE_PENDING_REPLY_FINISHED',
+    'REAL_ORIGINAL_BATCH_OPEN_READ_HELD',
+    'REAL_POST_ADOPTION_HISTORY_REPLY_HELD',
+    'REAL_R4_STATUS_RETAINED_FIELD_PRIVACY',
+    'REAL_SAVE_COMMITTED_BEFORE_UNUSABLE_ACK',
+    'REAL_SERVICE_LOCK_RELEASED_BEFORE_DELIVERY_GATE',
+    'REAL_STATUS_A_COMPLETED_BEFORE_NATIVE_B_REVIEW',
+    'REAL_STATUS_ONLY_RETAINED_INPUT_PRIVACY',
+    'REAL_STATUS_RAW_CANONICAL_BODY_HASH',
+    'REAL_STATUS_RAW_REPLAY_ORACLE',
+    'REAL_WRONG_PROFILE_EXPOSES_NO_RETAINED_INPUT',
+    'REGISTERED_VALIDATION_ERROR_RETAINS_EXACT_UNSAVED_REQUEST',
+    'RESTART_CHECK_OPEN_ACK_PRESERVES_ONE_ORIGINAL_ITEM_AND_AUDIT',
+    'RESTART_KEEPS_REAL_PRICING_POLICY',
+    'RETAINED_NEGATIVE_ZERO_AND_EXPONENT_USE_EXACT_RAW_RESOLVE_NOT_SAVE_CLAIMS',
+    'SAME_PROFILE_PRIVATE_STATUS_REPLY_HELD',
+    'SAVED_A_AND_PENDING_B_REMAIN_DISTINCT_UNACKNOWLEDGED_OUTCOMES',
+    'SAVED_ITEM_EXISTS_BEFORE_HISTORY_PRESENTATION',
+    'SECOND_NATIVE_PAGE_LATE_RETRY_CANNOT_EXECUTE_TOMBSTONE',
+    'SEED_REGISTRATION_NEVER_SAVES',
+    'SEPARATE_PLATFORM_SIXTEEN_FLOW_SOURCE_EXECUTION_HOLD',
+    'SHORTENED_SAME_NATIVE_FORM_CAN_SAVE_ONCE_WITH_ONE_OBSERVED_WIRE_KEY',
+    'STALE_PAUSED_PRICE_ERROR_CANNOT_REPLACE_FIXED_SAVED_PRICE',
+    'STALE_RECONCILE_UPDATES_ONLY_A_AND_DOES_NOT_REOPEN_OVER_B',
+    'STALE_STATUS_ERROR_NEITHER_REPAINTS_B_NOR_MUTATES_EITHER_REQUEST',
+    'STARTUP_PENDING_DISCOVERY_NEVER_EXECUTES_A_RETAINED_REQUEST',
+    'WRONG_STORE_LOGIN_CANNOT_REBIND_OR_REVEAL_MANUAL_INPUT',
 ))
 
 
@@ -1359,10 +1502,10 @@ def main():
     exact_source_namespace(platform)
     suite, suite_pin = pinned_json(TOOLS / 'desktop_label_browser_admission.json')
     require(suite['execution_hold'] is None and suite['required_linux_launcher'] is True
-            and suite['version'] == 1 and suite['source_count'] == 108
+            and suite['version'] == 1 and suite['source_count'] == 109
             and suite['source_inputs_sha256'] == source_pin['sha256']
-            and suite['expected_ids'] == ['DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07', 'ASUI01', 'ASUI02'],
-            'SEPARATE_PLATFORM_NINE_FLOW_SOURCE_EXECUTION_HOLD')
+            and suite['expected_ids'] == ['DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07', 'ASUI01', 'ASUI02', 'MRUI01', 'MRUI02', 'MRUI03', 'MRUI04', 'MRUI05', 'MRUI06', 'MRUI07'],
+            'SEPARATE_PLATFORM_SIXTEEN_FLOW_SOURCE_EXECUTION_HOLD')
     installed_pin, installed = verify_python_payload(platform)
     for path, expected in ((NODE, NODE_PIN), (CLI, CLI_PIN)):
         actual = pin_file(path, 192 * 1024 * 1024)
@@ -1439,7 +1582,7 @@ def main():
         save('platform-native-mappings.json', providers)
         run_browser_suite(chromium, {'browser': browser, 'driver': initial,
                                     'platform_admission_sha256': platform_pin['sha256']})
-        guard.observe('after_all9_cases_and_browser_close')
+        guard.observe('after_all16_cases_and_browser_close')
         successful = True
     finally:
         try:
@@ -1472,8 +1615,8 @@ def main():
     require(dict(os.environ) == environment and successful and driver_cleanup and not cleanup_errors,
             'FINAL_PLATFORM_ENV_SUITE_OR_CLEANUP_FAILED')
     save('desktop-runtime-summary.json', {'successful': True, 'source_sha': environment['SS_CI_SOURCE_SHA'],
-        'flows': 9, 'captures': 18, 'verified_downloads': 8, 'actual_download_events': 8,
-        'label_flows': 7, 'auth_setup_flows': 2, 'render_workers': 7,
+        'flows': 16, 'captures': 32, 'verified_downloads': 8, 'actual_download_events': 8,
+        'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'render_workers': 7,
         'playwright': '1.65.2', 'greenlet': '3.5.6', 'mandatory_distributions': 18,
         'regular_python_files': 1202, 'node_version_source_pin': '26.13.1',
         'browser': browser, 'browser_version': observed_version,

@@ -10,7 +10,7 @@ let state={mode:'labels',stage:'review',labelLayout:'side',printerDpi:203,receip
 let storeSetupGuide=null;
 function hostedProfile(){return state.settings.profile?.profileMode==='hosted'}
 function legacyProfile(){return state.settings.profile?.profileMode==='legacy_compatibility'}
-window.clearStoreSetupGuide=message=>{cancelSavedReview();storeSetupGuide?.clear(message||'Store sign-in changed. Refresh setup to continue.')};
+window.clearStoreSetupGuide=message=>{cancelSavedReview();manualContextChanged();storeSetupGuide?.clear(message||'Store sign-in changed. Refresh setup to continue.')};
 window.refreshStoreSetupGuide=()=>hostedProfile()?storeSetupGuide?.refresh():Promise.resolve(false);
 function configureStoreSetup(){
  $('storeSetupSection').hidden=!hostedProfile();
@@ -66,7 +66,7 @@ function receiptSavePayload(receipt){
 }
 function holdReceiptDraft(owner,draft,message){return {owner,draft:structuredClone(draft),message,observed:JSON.stringify(receiptSavePayload(state.receipt)),laterDraft:null,generation:0}}
 function retainHeldChanges(issue=receiptSaveIssue){if(!issueHere(issue))return false;const later=receiptSavePayload(state.receipt),signature=JSON.stringify(later);if(signature===issue.observed)return false;issue.laterDraft=later;issue.observed=signature;++issue.generation;return true}
-function receiptMutationAllowed(){if(!state.receipt||window.stationStopping)return false;if(savedReviewOperation?.busyHeld){toast('Wait for saved review status before editing.');return false}if(!issueHere())return true;retainHeldChanges();state.dirty=false;renderReceipt();toast('Pending edits are held. Keep them or reload the saved batch before editing.',true);return false}
+function receiptMutationAllowed(){if(!state.receipt||window.stationStopping)return false;if(manualTargetLocked()){toast('Check the pending item request before changing its original batch.',true);return false}if(savedReviewOperation?.busyHeld){toast('Wait for saved review status before editing.');return false}if(!issueHere())return true;retainHeldChanges();state.dirty=false;renderReceipt();toast('Pending edits are held. Keep them or reload the saved batch before editing.',true);return false}
 async function boundedReviewApi(operation,path,body){
  const controller=new AbortController();operation.controllers??=new Set();operation.controllers.add(controller);let timer,abort;
  const stopped=new Promise((_,reject)=>{abort=()=>reject(Error('The saved review request was interrupted or timed out. Check saved status before continuing.'));controller.signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>controller.abort(),15000)});
@@ -361,7 +361,7 @@ async function importFile(file){
 }
 function receiptFinanceStatus(r){return r.shared_trade?.state==='confirmed'&&r.purchase?.scope==='hosted'?(r.purchase.type==='cash'?'CASH AGREEMENT RECORDED':r.purchase.type==='credit'?'SHARED CREDIT ISSUED':'HOSTED AGREEMENT'):''}
 function receiptStatus(r){return r.inventory_status==='received'?'IN SQUARE':(r.hosted_receive&&!['confirmed','cancelled_before_write','retired_before_creation'].includes(r.hosted_receive.state))?'HOSTED RECEIVING PENDING':r.inventory_status==='needs_attention'?'NEEDS ATTENTION':r.inventory_status==='committing'?'ADDING TO SQUARE':receiptFinanceStatus(r)?receiptFinanceStatus(r):(r.shared_trade&&!['confirmed','cancelled'].includes(r.shared_trade.state))?'SHARED TRADE PENDING':r.prepared?'FILES READY':r.files?.pdf?'LABELS READY':r.purchase?'BUY RECORDED':r.all_reviewed||(r.cards?.some(c=>c.include)&&r.cards.filter(c=>c.include).every(c=>c.reviewed&&!c.price_missing))?'CHECKED':'IN PROGRESS'}
-function renderReceipt(){
+function renderReceipt(){manualPaint();
  renderOrdinaryLabelOptions();
  window.reconcileTradeRecoveryContext?.();
  renderIntakeSummary();
@@ -682,32 +682,395 @@ async function approveSuggestedPrice(){
   const current=operation.current();if(priceApprovalOperation===operation){priceApprovalOperation=null;if(current)$('approveSuggestedPrice').disabled=false}
  }
 }
-async function openManualItem(){
- if(state.busy||frozen()||!await closeCard())return;
- try{
-  await saveReceipt();$('manualItemForm').reset();manualRequestId=crypto.randomUUID();
-  $('manualItemMessage').textContent='';$('manualGame').value=state.receipt?.pricing_game||state.settings.pricingGame||'pokemon';$('manualGame').disabled=!!state.receipt?.pricing_game;
-  $('manualItemDescription').textContent=state.receipt?'Add to this batch: '+state.receipt.title:'Create a batch without a scan or CSV. Enter a graded card or any item.';
-  if(state.receipt?.requires_purchase||state.mode==='trade')$('manualItemDescription').textContent+=' Trade offers use your normal cash and store-credit percentages.';
-  intakeManualOpen();$('manualItemDialog').showModal();$('manualName').focus();
- }catch(e){toast(e.message,true)}
+// Manual entry has one immutable sent body; SQLite owns durable outcomes.
+const manualOperations=new Map();
+let manualCurrent=null,manualSelection=0,manualPendingRequest=0,manualPendingMore=false,manualPendingError='';
+const manualItemKeys=new Set(['card_name','card_num','card_set','condition','printing','language','rarity','bin','storage_location','grader','grade','grade_qualifier','cert_number','serial_number','year','sport','league','manufacturer','team','player','qty','final_price','price','game','game_label']);
+const manualId=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
+const manualHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+function manualFail(message='The item request could not be confirmed. Check its saved outcome before continuing.'){throw Error(message)}
+function manualText(value,max){return typeof value==='string'&&value.length<=max*2&&Array.from(value).length<=max}
+function manualInput(value,id){
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!=='game,item,mode,receiptId,requestId,revision'||value.requestId!==id||!manualId(id)||
+  !manualText(value.mode,30)||!manualText(value.game,100)||
+  value.receiptId!==null&&(!manualText(value.receiptId,100)||!value.receiptId)||
+  value.revision!==null&&(!Number.isSafeInteger(value.revision)||value.revision<0)||!value.item||typeof value.item!=='object'||Array.isArray(value.item))manualFail('Keep the original item fields, game, workflow and batch.');
+ for(const [key,item]of Object.entries(value.item))if(!manualItemKeys.has(key)||!manualText(item,2048))manualFail('Each item field must stay within 2,048 characters. Shorten the details before adding the item.');
+ if(new TextEncoder().encode(JSON.stringify(value)).length>16384)manualFail('The retained item details are too large to restore safely.');
+ return structuredClone(value);
 }
-async function saveManualItem(e){
- e.preventDefault();if(state.busy)return;
- $('manualItemForm').inert=true;$('closeManualItem').disabled=true;
- await busyWork(async()=>{
-  try{
-   await saveReceipt();const r=state.receipt;
-   const item={card_name:$('manualName').value,final_price:$('manualPrice').value,qty:$('manualQty').value,
-    condition:$('manualCondition').value,card_set:$('manualSet').value,card_num:$('manualNumber').value,
-    printing:$('manualFinish').value,language:$('manualLanguage').value,...intakeExtraFields('manual')};
-   const result=await api('/api/manual-items',{requestId:manualRequestId,receiptId:r?.id,revision:r?.revision,mode:state.mode,game:intakeSelectedGame('manualGame'),item});
-   $('manualItemDialog').close();adoptReceipt(result.receipt);state.stage='review';
-   $('cardSearch').value='';$('reviewFilter').value='all';state.page=Math.max(1,Math.ceil(result.receipt.cards.length/state.pageSize));renderReceipt();
-   await refreshReceipts();window.scrollTo(0,0);toast('Item added. Check it, then continue to labels or Square.');
-  }catch(err){$('manualItemMessage').textContent=err.name==='TypeError'?'Connection interrupted. Click Add item again to retry safely.':err.message}
- });
- $('manualItemForm').inert=false;$('closeManualItem').disabled=false;
+function manualDraftBody(input,id){
+ manualInput(input,id);
+ const body=JSON.stringify(input),asciiSize=body.replace(/[^\x20-\x7e]/g,char=>'\\u'+char.charCodeAt(0).toString(16).padStart(4,'0')).length;
+ if(asciiSize>16384)manualFail('Some item details are too long. Shorten them before adding the item.');
+ return body;
+}
+function manualDisplay(value,id){
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!=='game,item,mode,receiptId,requestId,revision'||
+  value.requestId!==id||!manualText(value.mode,30)||!manualText(value.game,100)||
+  value.receiptId!==null&&(!manualText(value.receiptId,100)||!value.receiptId)||
+  value.revision!==null&&(typeof value.revision!=='string'||!/^(0|[1-9][0-9]{0,18})$/.test(value.revision)||BigInt(value.revision)>9223372036854775807n)||
+  !value.item||typeof value.item!=='object'||Array.isArray(value.item))manualFail('This saved request needs a compatible recovery response. Its original details stay kept.');
+ const item={};
+ for(const [key,text]of Object.entries(value.item)){if(!manualItemKeys.has(key)||!manualText(text,2048))manualFail();item[key]=text}
+ const display={game:value.game,item,mode:value.mode,receiptId:value.receiptId,requestId:id,revision:value.revision};
+ const asciiSize=JSON.stringify(display).replace(/[^\x20-\x7e]/g,char=>'\\u'+char.charCodeAt(0).toString(16).padStart(4,'0')).length;
+ if(asciiSize>17408)manualFail('The saved item display is too large to restore safely.');
+ return display;
+}
+async function manualVerifyReplay(result,id){
+ const raw=result.requestBodyJson,display=result.inputDisplay;
+ if(typeof raw!=='string'||raw.length<2||raw.length>16384||!/^[\x20-\x7e]+$/.test(raw)||!display)manualFail('The exact saved request could not be checked. Keep it for recovery.');
+ const bytes=new TextEncoder().encode(raw),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+ if(digest!==result.bodyHash)manualFail('The saved request did not match its original fingerprint.');
+ let body;try{body=JSON.parse(raw)}catch{manualFail()}
+ if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).sort().join(',')!=='game,item,mode,receiptId,requestId,revision'||
+  body.requestId!==id||body.receiptId!==display.receiptId||body.game!==display.game||body.mode!==display.mode||
+  !body.item||typeof body.item!=='object'||Array.isArray(body.item)||
+  Object.keys(body.item).sort().join(',')!==Object.keys(display.item).sort().join(',')||
+  !raw.endsWith(',"revision":'+(display.revision===null?'null':display.revision)+'}'))manualFail('The saved request identity did not match its original batch.');
+ // Parsed numeric values are NEVER displayed, copied into a draft or replayed.
+ // Their exact server display token must occur verbatim in canonical item JSON.
+ for(const [key,value]of Object.entries(body.item)){
+  const shown=display.item[key];
+  if(typeof value==='string'){if(shown!==value)manualFail()}
+  else if(typeof value==='boolean'){if(shown!==(value?'true':'false'))manualFail()}
+  else if(typeof value==='number'){
+   if(!Number.isFinite(value)||shown.length>64||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?(e[+-]?[0-9]+)?$/.test(shown))manualFail();
+   const token=JSON.stringify(key)+':'+shown;
+   if(!raw.includes(token+',')&&!raw.includes(token+'}'))manualFail();
+  }else manualFail();
+ }
+ return true;
+}
+function manualReplayBody(operation){return operation.requestBodyJson||operation.bodyText}
+function manualOutcome(value,id){
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.requestId!==id||!manualId(id))manualFail();
+ if(value.state==='unknown'){if(value.input!==undefined||value.requestBodyJson!==undefined||value.inputDisplay!==undefined||value.provenNotSaved!==false)manualFail();return {requestId:id,state:'unknown',provenNotSaved:false}}
+ if(value.state==='held'){if(value.input!==undefined||value.requestBodyJson!==undefined||value.inputDisplay!==undefined||value.identityMatches===true)manualFail();return {requestId:id,state:'held',identityMatches:false}}
+ if(!['pending','saved','retired'].includes(value.state)||value.identityMatches!==true||!manualHash(value.bodyHash)||typeof value.acknowledged!=='boolean'||
+  !['not_requested','pending','enqueued','retry_required'].includes(value.pricingState))manualFail();
+ const result={requestId:id,state:value.state,bodyHash:value.bodyHash,acknowledged:value.acknowledged,identityMatches:true,pricingState:value.pricingState};
+ if(value.input!==undefined||value.requestBodyJson!==undefined||value.inputDisplay!==undefined){
+  if(!['pending','retired'].includes(value.state)||value.acknowledged||typeof value.requestBodyJson!=='string'||!value.inputDisplay)manualFail('This item needs the current recovery service. Its original details stay kept.');
+  result.requestBodyJson=value.requestBodyJson;result.inputDisplay=manualDisplay(value.inputDisplay,id);
+ }
+ if(value.state==='saved'){
+  const saved=value.saved;
+  if(!saved||typeof saved.receipt_id!=='string'||!saved.receipt_id||saved.receipt_id.length>100||typeof saved.row_id!=='string'||!/^[a-f0-9]{32}$/.test(saved.row_id)||
+   !manualHash(saved.receipt_hash)||!Number.isSafeInteger(saved.receipt_revision)||saved.receipt_revision<0||
+   !(manualHash(saved.payload_hash)||saved.payload_hash==='')||saved.legacyPayloadHashKnown!==!!saved.payload_hash||result.requestBodyJson||value.input!==undefined)manualFail();
+  result.saved={receipt_id:saved.receipt_id,row_id:saved.row_id,payload_hash:saved.payload_hash,receipt_revision:saved.receipt_revision,receipt_hash:saved.receipt_hash,legacyPayloadHashKnown:saved.legacyPayloadHashKnown};
+ }else if(value.state==='retired'){if(value.provenNotSaved!==true)manualFail();result.provenNotSaved=true}
+ else if(value.acknowledged)manualFail();
+ return result;
+}
+async function manualApi(path,bodyText,operation){
+ if(!/^\/api\/manual-items(?:\/(?:register|reconcile|acknowledge|pending)|\/requests\/[a-f0-9-]{36})?$/.test(path))manualFail();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ operation?.controllers.add(controller);
+ try{
+  const response=await fetch(path,{method:bodyText===undefined?'GET':'POST',headers:bodyText===undefined?{}:{'Content-Type':'application/json'},body:bodyText,signal:controller.signal,cache:'no-store',redirect:'error'});
+  const raw=await response.text();if(raw.length>20000000)manualFail();let value;try{value=JSON.parse(raw)}catch{manualFail()}
+  if(!value||typeof value!=='object'||Array.isArray(value))manualFail();
+  if(!response.ok){
+   const messages=Array.isArray(value.errors)?value.errors.filter(v=>typeof v==='string'&&v.length<=1000).slice(0,5):[];
+   const error=Error(messages.join('\n')||'The item request needs checking. Keep its original details.');
+   if(typeof value.code==='string'&&/^[A-Z][A-Z0-9_]{0,95}$/.test(value.code))error.code=value.code;
+   error.manualOutcome=value.manualOutcome;throw error;
+  }
+  return value;
+ }finally{clearTimeout(timer);operation?.controllers.delete(controller)}
+}
+function manualRemember(id){
+ if(!manualId(id))manualFail();
+ let operation=manualOperations.get(id);
+ if(!operation){if(manualOperations.size>=512)manualFail('Check the pending item list before starting another draft.');operation={id,phase:'unknown',sent:true,registered:false,bodyText:null,input:null,bodyHash:null,saved:false,retired:false,held:false,canReveal:false,busy:false,controllers:new Set(),presentation:null};manualOperations.set(id,operation)}
+ return operation;
+}
+function manualForgetReplay(operation,terminal=false){
+ operation.requestBodyJson=null;operation.input=null;
+ if(operation.bodyFromStatus||terminal){operation.bodyText=null;operation.bodyFromStatus=false}
+ if(terminal)operation.draft=null;
+}
+function manualApplyOutcome(operation,value,replayVerified=false,statusSnapshot=false){
+ const result=manualOutcome(value,operation.id);
+ if(result.requestBodyJson&&!replayVerified)manualFail();
+ if(result.requestBodyJson&&operation.requestBodyJson&&result.requestBodyJson!==operation.requestBodyJson)manualFail('The exact original saved request changed. Keep it for review.');
+ if(result.inputDisplay&&operation.originCaptured&&result.inputDisplay.receiptId!==operation.originReceiptId)manualFail('The saved request changed its original batch.');
+ if(result.bodyHash&&operation.bodyHash&&result.bodyHash!==operation.bodyHash)manualFail('The original item request changed. Keep it for recovery review.');
+ if(operation.saved&&result.state==='retired'||operation.retired&&result.state==='saved')manualFail();
+ if((operation.saved||operation.retired)&&['pending','unknown'].includes(result.state)&&operation.terminalOutcome&&operation.terminalSession===drawerSession()){
+  if(statusSnapshot&&!result.requestBodyJson)manualForgetReplay(operation,operation.saved||result.acknowledged);
+  return operation.terminalOutcome;
+ }
+ const compact={...result};delete compact.requestBodyJson;delete compact.inputDisplay;
+ operation.outcome=compact;operation.held=result.state==='held';operation.canReveal=result.identityMatches===true;operation.verifiedSession=operation.canReveal?drawerSession():null;
+ if(result.bodyHash)operation.bodyHash=result.bodyHash;
+ if(!operation.originCaptured&&(operation.input||operation.draft)){operation.originReceiptId=(operation.input||operation.draft).receiptId??null;operation.originCaptured=true}
+ if(result.requestBodyJson){
+  operation.originReceiptId=result.inputDisplay.receiptId;operation.originCaptured=true;operation.requestBodyJson=result.requestBodyJson;operation.input=result.inputDisplay;
+  if(!operation.bodyText){operation.bodyText=result.requestBodyJson;operation.bodyFromStatus=true}
+ }else if(statusSnapshot||['saved','held','unknown'].includes(result.state)||result.acknowledged)manualForgetReplay(operation,operation.saved||result.state==='saved'||result.acknowledged);
+ if(result.state==='saved'){operation.saved=true;operation.terminalOutcome=compact;operation.terminalSession=drawerSession()}
+ if(result.state==='retired'){operation.retired=true;operation.terminalOutcome=compact;operation.terminalSession=drawerSession()}
+ if(result.state==='pending')operation.registered=true;
+ if(result.state==='saved'||result.state==='retired')operation.registered=true;
+ operation.phase=operation.held?'held':operation.saved?'saved':operation.retired?'retired':result.state;
+ return result;
+}
+function manualRevealed(operation){return operation.canReveal&&operation.verifiedSession===drawerSession()&&operation.outcome?.identityMatches===true}
+function manualActionContext(operation){return !operation.held&&(manualRevealed(operation)||operation.sent&&operation.originSession===drawerSession()&&!!operation.bodyText)}
+function manualOrigin(operation){return operation.originCaptured?operation.originReceiptId:operation.input?.receiptId??operation.draft?.receiptId??null}
+function manualTargetLocked(){return [...manualOperations.values()].some(op=>op.sent&&!op.retired&&(!op.saved||!op.presented)&&manualOrigin(op)!==null&&manualOrigin(op)===state.receipt?.id)}
+function manualNeedsUnloadWarning(){return [...manualOperations.values()].some(op=>op.phase==='draft'&&op.dirty||op.sent&&!op.saved&&!op.retired&&!op.outcome?.acknowledged)}
+function manualContextCurrent(presentation){return !!presentation&&presentation.selection===manualSelection&&drawerSession()===presentation.session&&!window.stationStopping}
+function manualPresentationCurrent(operation,presentation){
+ return manualContextCurrent(presentation)&&manualCurrent===operation&&operation.presentation===presentation&&receiptOwnerCurrent(presentation.owner)&&state.receipt===presentation.receipt&&
+  state.receipt?.revision===presentation.revision&&localEditRevision===presentation.editRevision;
+}
+function manualAdoptionCurrent(operation,presentation){return manualPresentationCurrent(operation,presentation)&&manualOrigin(operation)===(presentation.owner.id??null)}
+function manualReadForm(base={}){
+ return {requestId:manualRequestId,receiptId:base.receiptId??null,revision:base.revision??null,mode:base.mode||state.mode,game:intakeSelectedGame('manualGame'),
+  item:{...(base.item||{}),card_name:$('manualName').value,final_price:$('manualPrice').value,qty:$('manualQty').value,
+   condition:$('manualCondition').value,card_set:$('manualSet').value,card_num:$('manualNumber').value,printing:$('manualFinish').value,language:$('manualLanguage').value,...intakeExtraFields('manual')}};
+}
+function manualFill(input){
+ const fields={card_name:'manualName',final_price:'manualPrice',qty:'manualQty',condition:'manualCondition',card_set:'manualSet',card_num:'manualNumber',printing:'manualFinish',language:'manualLanguage'};
+ $('manualItemForm').reset();intakeManualOpen();intakeSetGame($('manualGame'),input.game,input.item.game_label||input.game);
+ for(const [key,id]of Object.entries(fields))$(id).value=String(input.item[key]??(key==='final_price'?input.item.price??'':''));
+ for(const key of Object.keys(intakeMetadata))$(intakeFieldId('manual',key)).value=String(input.item[key]??'');
+}
+function manualNode(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node}
+function manualMessage(text){$('manualRecoveryMessage').textContent=text}
+function manualErrorOwner(operation){return {operation,selection:manualSelection,presentation:operation?.presentation,session:drawerSession(),owner:receiptOwner()}}
+function manualErrorCurrent(at){return !window.stationStopping&&manualCurrent===at.operation&&manualSelection===at.selection&&drawerSession()===at.session&&at.operation?.presentation===at.presentation&&(at.operation||receiptOwnerCurrent(at.owner))}
+function manualRunOwned(operation,action,onError){
+ let result;try{result=action()}catch(error){const at=manualErrorOwner(operation);if(manualErrorCurrent(at))onError(error);return}
+ // Async actions such as manualShow set their selection before first await.
+ const at=manualErrorOwner(operation);
+ return Promise.resolve(result).catch(error=>{if(manualErrorCurrent(at))onError(error)});
+}
+function manualPaint(){
+ const list=$('manualRecoveryList');if(!list)return;list.replaceChildren();
+ for(const operation of manualOperations.values()){
+  const label=operation.held||!manualRevealed(operation)&&operation.sent?'Needs checking in its original profile':operation.phase==='draft'?'Unsent draft':operation.saved?(operation.outcome?.state==='saved'?'Saved item':'Save reply needs checking'):operation.retired?'Ready to correct':'Item needs checking';
+  const row=manualNode('div',undefined,'manual-recovery-row'),text=manualNode('span',label),button=manualNode('button','Review','button secondary small');
+  button.type='button';button.disabled=operation.busy||operation.acknowledging;button.onclick=()=>manualRunOwned(operation,()=>manualShow(operation),error=>toast(error.message,true));row.append(text,button);list.append(row);
+ }
+ $('manualRecoveryStrip').hidden=manualOperations.size===0&&!manualPendingError&&!manualPendingMore;
+ $('manualRecoveryCount').textContent=manualOperations.size?' · '+manualOperations.size:'';
+ $('manualRecoveryListMessage').textContent=manualPendingError||(manualPendingMore?'More requests are available after completed entries are acknowledged.':'Saved outcomes stay linked to the original batch.');
+ const operation=manualCurrent;if(!operation||!$('manualItemDialog').open)return;
+ const sameDraft=operation.phase==='draft'&&operation.originSession===drawerSession()&&(operation.draft?.receiptId??null)===(state.receipt?.id??null);
+ $('manualItemForm').hidden=operation.held||operation.sent&&(!manualRevealed(operation)||!operation.input)||!operation.sent&&operation.originSession!==drawerSession();
+ $('manualItemForm').inert=operation.busy||operation.sent||!sameDraft;
+ for(const name of ['check','retry','reconcile','open','correct','done','discard']){
+  const button=$('manualRecovery-'+name);let show=false;
+  if(name==='check')show=operation.sent;
+  if(name==='retry')show=operation.registered&&operation.outcome?.state==='pending'&&manualRevealed(operation)&&!operation.saved&&!operation.retired&&!operation.held&&!!operation.bodyText;
+  if(name==='reconcile')show=operation.sent&&!operation.saved&&!operation.retired&&manualActionContext(operation)&&!!operation.bodyText;
+  if(name==='open')show=!operation.held&&(manualRevealed(operation)||!operation.sent&&operation.originSession===drawerSession())&&!!(operation.outcome?.saved?.receipt_id||manualOrigin(operation));
+  if(name==='correct')show=operation.retired&&manualRevealed(operation)&&!operation.held&&!!operation.input&&['labels','trade','bulk','online'].includes(operation.input.mode);
+  if(name==='done')show=manualRevealed(operation)&&!operation.held&&['saved','retired'].includes(operation.outcome?.state);
+  if(name==='discard')show=!operation.sent;
+  button.hidden=!show;button.disabled=operation.busy||operation.acknowledging||state.busy;
+ }
+ $('closeManualItem').disabled=false;
+}
+async function manualRefreshPending(){
+ const session=drawerSession(),at=++manualPendingRequest;
+ try{
+  const data=await manualApi('/api/manual-items/pending');
+  if(at!==manualPendingRequest||session!==drawerSession()||window.stationStopping)return false;
+  if(!Array.isArray(data.operations)||data.operations.length>100||typeof data.more!=='boolean')manualFail();
+  for(const value of data.operations){const operation=manualRemember(value.requestId);manualApplyOutcome(operation,value)}
+  manualPendingMore=data.more;manualPendingError='';manualPaint();return true;
+ }catch(error){if(at===manualPendingRequest&&session===drawerSession()){manualPendingError='Item recovery could not be checked. Refresh before starting another item.';manualPaint()}return false}
+}
+function manualContextChanged(){
+ if(manualCurrent&&!manualCurrent.sent&&$('manualItemDialog')?.open)manualCurrent.draft=manualReadForm(manualCurrent.draft);
+ ++manualSelection;++manualPendingRequest;
+ for(const operation of manualOperations.values()){operation.canReveal=false;operation.presentation=null;operation.openToken=null;manualForgetReplay(operation,operation.saved||operation.outcome?.acknowledged)}
+ if($('manualItemDialog')?.open)$('manualItemDialog').close();
+ if(priceResearchOrigin==='manual'&&$('priceResearchDialog')?.open)$('priceResearchDialog').close();
+ void manualRefreshPending();
+}
+async function manualCheck(operation){
+ const session=drawerSession(),data=await manualApi('/api/manual-items/requests/'+operation.id,undefined,operation),result=manualOutcome(data,operation.id);
+ if(result.requestBodyJson)await manualVerifyReplay(result,operation.id);
+ if(session!==drawerSession()||window.stationStopping)throw Error('The workspace changed. Check this item in the current profile.');
+ return manualApplyOutcome(operation,result,true,true);
+}
+async function manualShow(operation){
+ if(state.busy||window.stationStopping)return;
+ const selection=++manualSelection,session=drawerSession();operation.openToken=null;manualCurrent=operation;manualRequestId=operation.id;
+ if(operation.sent){await manualCheck(operation);if(selection!==manualSelection||session!==drawerSession())return}
+ if(operation.sent&&manualRevealed(operation)&&operation.input)manualFill(operation.input);
+ else if(!operation.sent&&operation.originSession===session&&operation.draft)manualFill(operation.draft);
+ operation.presentation={selection,session,owner:receiptOwner(),receipt:state.receipt,revision:state.receipt?.revision,editRevision:localEditRevision};
+ $('manualItemDescription').textContent=operation.held?'Return to the original profile to check this item.':operation.saved?(operation.outcome?.state==='saved'?'This item is saved. Open its original batch to review it.':'A save reply was received. Check its original outcome before adding again.'):operation.retired?'This request was retired without saving. Its details are kept until you finish.':operation.sent?'Check or retry the exact original item request. Its batch and details will stay unchanged.':'Continue your original unsent item draft.';
+ if(!operation.sent&&operation.originSession===session&&manualOrigin(operation)!==(state.receipt?.id??null))$('manualItemDescription').textContent=manualOrigin(operation)?'This draft belongs to its original batch. Open that batch to continue, or discard the unsent draft.':'Start a new empty batch to use this draft. Its original target stays unchanged.';
+ $('manualItemMessage').textContent='';manualMessage(operation.saved&&operation.outcome?.pricingState==='retry_required'?'Item saved. Price research needs another try from the saved batch.':'');
+ if(!$('manualItemDialog').open)$('manualItemDialog').showModal();manualPaint();
+}
+async function manualAcknowledge(operation){
+ if(operation.acknowledging)return;
+ if(!['saved','retired'].includes(operation.outcome?.state)||!manualRevealed(operation)||operation.held)manualFail();
+ operation.acknowledging=true;manualPaint();
+ try{
+ const session=drawerSession(),value=await manualApi('/api/manual-items/acknowledge',JSON.stringify({requestId:operation.id}),operation);
+ if(session!==drawerSession())throw Error('The workspace changed. Check the acknowledgement in the current profile.');
+ const result=manualApplyOutcome(operation,value);if(!result.acknowledged)manualFail();
+ if(manualCurrent===operation)++manualSelection;++manualPendingRequest;operation.bodyText=null;operation.requestBodyJson=null;operation.input=null;operation.draft=null;operation.savedReceipt=null;operation.terminalOutcome=null;manualOperations.delete(operation.id);
+ if(manualCurrent===operation){manualCurrent=null;manualRequestId=null;if($('manualItemDialog').open)$('manualItemDialog').close()}
+ manualPaint();void manualRefreshPending();
+ }finally{operation.acknowledging=false;manualPaint()}
+}
+async function manualExecute(operation,presentation=operation.presentation){
+ if(operation.presentation!==presentation||operation.busy||!operation.registered||operation.outcome?.state!=='pending'||!manualRevealed(operation)||!operation.bodyText||operation.saved||operation.retired||operation.held||manualCurrent!==operation||!manualContextCurrent(operation.presentation))return;
+ operation.busy=true;operation.phase='executing';manualPaint();
+ try{
+  const result=await manualApi('/api/manual-items',manualReplayBody(operation),operation);
+  if(!result.receipt||typeof result.receipt.id!=='string')manualFail();
+  // Preserve this positive save BEFORE any outcome read, modal/render/history work.
+  operation.saved=true;operation.phase='saved';operation.savedReceipt=result.receipt;
+  const outcome=await manualCheck(operation);
+  if(outcome.state!=='saved'||outcome.saved.receipt_id!==result.receipt.id)manualFail();
+  const index=result.receipt.cards?.findIndex(card=>card.row_id===outcome.saved.row_id&&card.manual_payload_hash===outcome.saved.payload_hash);
+  if(!Number.isInteger(index)||index<0||!outcome.saved.legacyPayloadHashKnown)manualFail('This item is saved. Review its original batch before continuing.');
+  if(manualAdoptionCurrent(operation,presentation)){
+   adoptReceipt(result.receipt);operation.presented=true;state.stage=frozen()?'finish':'review';state.page=Math.floor(index/state.pageSize)+1;
+   const adopted={selection:manualSelection,session:drawerSession(),presentation:operation.presentation,receipt:state.receipt,epoch:receiptEpoch,editRevision:localEditRevision};
+   $('cardSearch').value='';$('reviewFilter').value='all';renderReceipt();await refreshReceipts();
+   if(manualCurrent===operation&&manualSelection===adopted.selection&&operation.presentation===adopted.presentation&&drawerSession()===adopted.session&&
+     state.receipt===adopted.receipt&&localEditRevision===adopted.editRevision&&state.receipt?.id===result.receipt.id&&receiptEpoch===adopted.epoch&&receiptEpoch===presentation.owner.epoch+1){
+    $('manualItemDialog').close();window.scrollTo(0,0);toast('Item added. Check it before continuing.');await manualAcknowledge(operation);
+   }
+  }else if(manualCurrent===operation&&manualContextCurrent(presentation))manualMessage('Item saved in its original batch. Open that batch when you are ready.');
+ }catch(error){
+  if(error.manualOutcome&&drawerSession()===presentation.session)try{manualApplyOutcome(operation,error.manualOutcome)}catch{}
+  if(!operation.saved&&!operation.retired)operation.phase='execute_unknown';
+  if(manualCurrent===operation&&manualContextCurrent(presentation))manualMessage(operation.saved?'Item saved. Its display or research needs checking; do not add it again.':['AbortError','TypeError'].includes(error.name)?'The reply could not be confirmed. Check saved outcome before trying again.':error.message);
+ }finally{operation.busy=false;manualPaint()}
+}
+async function manualReconcile(operation){
+ if(operation.busy||!operation.bodyText||operation.saved||!manualActionContext(operation))return;
+ const session=drawerSession(),selection=manualSelection,presentation=operation.presentation;
+ if(!await confirmAction('Check this item request?','If it was saved, its original batch will be kept. Otherwise the exact request will be retired before you start a corrected draft.','Check and resolve'))return;
+ if(session!==drawerSession()||selection!==manualSelection||!manualPresentationCurrent(operation,presentation)||!manualActionContext(operation))return;
+ operation.busy=true;manualPaint();
+ try{
+  const value=await manualApi('/api/manual-items/reconcile',manualReplayBody(operation),operation);
+  if(session!==drawerSession())throw Error('The workspace changed. Check this result in the current profile.');
+  manualApplyOutcome(operation,value);if(selection===manualSelection&&manualPresentationCurrent(operation,presentation))await manualShow(operation);
+ }catch(error){if(selection===manualSelection&&manualPresentationCurrent(operation,presentation)&&session===drawerSession())manualMessage(error.message)}
+ finally{operation.busy=false;manualPaint()}
+}
+async function manualOpenSaved(operation){
+ const id=operation.outcome?.saved?.receipt_id||manualOrigin(operation);if(!id||operation.held||!(manualRevealed(operation)||!operation.sent&&operation.originSession===drawerSession()))return;
+ const presentation={session:drawerSession(),owner:receiptOwner(),editRevision:localEditRevision},token={};
+ operation.openToken=token;$('manualItemDialog').close();
+ const allowed=()=>operation.openToken===token&&manualCurrent===operation&&drawerSession()===presentation.session&&receiptOwnerCurrent(presentation.owner)&&localEditRevision===presentation.editRevision;
+ const opened=await openReceipt(id,{canContinue:allowed});
+ if(opened&&operation.openToken===token&&manualCurrent===operation&&operation.saved&&drawerSession()===presentation.session&&state.receipt?.id===id&&receiptEpoch===presentation.owner.epoch+1){operation.presented=true;await manualAcknowledge(operation)}
+}
+function manualCorrect(operation){
+ if(!operation.retired||!manualRevealed(operation)||!operation.input||operation.held||operation.busy||!['labels','trade','bulk','online'].includes(operation.input.mode))return;
+ const input=structuredClone(operation.input),id=crypto.randomUUID();
+ const next=manualRemember(id);next.sent=false;next.phase='draft';next.originSession=drawerSession();next.canReveal=true;next.dirty=true;next.previous=operation;
+ input.requestId=id;next.draft=input;manualCurrent=next;manualRequestId=id;manualFill(input);manualSelection++;
+ next.presentation={selection:manualSelection,session:drawerSession(),owner:receiptOwner(),receipt:state.receipt,revision:state.receipt?.revision,editRevision:localEditRevision};
+ manualMessage('Correct this new draft. The retired request stays kept until the new draft is registered.');manualPaint();
+}
+function manualDiscardDraft(operation){
+ if(operation.sent||operation.busy)return;
+ ++manualSelection;manualOperations.delete(operation.id);if(manualCurrent===operation){manualCurrent=null;manualRequestId=null;$('manualItemDialog').close()}manualPaint();
+}
+function bindManualRecovery(){
+ const strip=manualNode('details',undefined,'manual-recovery-strip');strip.id='manualRecoveryStrip';strip.hidden=true;
+ const summary=manualNode('summary','Item recovery'),count=manualNode('span');count.id='manualRecoveryCount';summary.append(count);
+ const message=manualNode('p',undefined,'hint');message.id='manualRecoveryListMessage';const list=manualNode('div');list.id='manualRecoveryList';
+ const refresh=manualNode('button','Refresh requests','button secondary small');refresh.type='button';refresh.onclick=()=>void manualRefreshPending();strip.append(summary,message,list,refresh);
+ const heading=document.querySelector('.page-heading');heading.after(strip);
+ window.openManualRecovery=async()=>{await manualRefreshPending();strip.hidden=false;strip.open=true;strip.scrollIntoView({block:'nearest'})};
+ const open=manualNode('button','Item recovery','button quiet small');open.type='button';open.id='manualRecoveryOpen';open.onclick=()=>void window.openManualRecovery();heading.querySelector('.heading-actions').append(open);
+ const controls=manualNode('section',undefined,'manual-recovery-controls'),status=manualNode('p',undefined,'inline-message');status.id='manualRecoveryMessage';status.setAttribute('role','status');controls.append(status);
+ const actions={check:['Check saved outcome',async op=>{await manualShow(op)}],retry:['Retry original save',manualExecute],reconcile:['Resolve this request',manualReconcile],open:['Open original batch',manualOpenSaved],correct:['Correct as new draft',manualCorrect],done:['Done — acknowledge',manualAcknowledge],discard:['Discard unsent draft',manualDiscardDraft]};
+ for(const [name,[label,action]]of Object.entries(actions)){const button=manualNode('button',label,'button secondary small');button.type='button';button.id='manualRecovery-'+name;button.hidden=true;button.onclick=()=>{const operation=manualCurrent;if(operation)manualRunOwned(operation,()=>action(operation),error=>manualMessage(error.message))};controls.append(button)}
+ $('manualItemDialog').append(controls);
+ $('manualItemDialog').addEventListener('close',()=>{if($('manualItemDialog').open)return;const operation=manualCurrent;if(operation&&!operation.sent&&operation.originSession===drawerSession())operation.draft=manualReadForm(operation.draft);++manualSelection;if(operation)operation.presentation=null;manualPaint()});
+ for(const type of ['input','change'])$('manualItemForm').addEventListener(type,event=>{if(event.isTrusted&&manualCurrent?.phase==='draft'){manualCurrent.dirty=true;manualCurrent.draft=manualReadForm(manualCurrent.draft)}});
+}
+
+async function openManualItem(){
+ if(state.busy||window.stationStopping)return;
+ if(manualCurrent&&!manualCurrent.outcome?.acknowledged){if(manualCurrent.busy||manualCurrent.acknowledging){toast('Wait for this item request, or use Item recovery to check it later.');return}const operation=manualCurrent;await manualRunOwned(operation,()=>manualShow(operation),error=>toast(error.message,true));return}
+ if(frozen())return;
+ if(!['labels','trade','bulk','online'].includes(state.mode)){toast('Open a card workflow before starting an item draft.');return}
+ const owner=receiptOwner(),selection=manualSelection;let errorOwner=manualErrorOwner(manualCurrent);
+ try{
+  if(!await closeCard()||selection!==manualSelection||manualCurrent||!receiptOwnerCurrent(owner))return;
+  const edit=localEditRevision;
+  if(!await manualRefreshPending()||selection!==manualSelection||manualCurrent||!receiptOwnerCurrent(owner))return;
+  if(manualOperations.size){$('manualRecoveryStrip').hidden=false;$('manualRecoveryStrip').open=true;toast('Check the earlier item request before starting another draft.');return}
+  const saved=await saveReceipt();
+  if(selection!==manualSelection||manualCurrent||manualOperations.size||!receiptOwnerCurrent(owner)||localEditRevision!==edit||owner.id&&saved?.id!==owner.id)return;
+  $('manualItemForm').reset();intakeManualOpen();manualRequestId=crypto.randomUUID();
+  const operation=manualRemember(manualRequestId);operation.sent=false;operation.phase='draft';operation.originSession=drawerSession();operation.canReveal=true;operation.dirty=false;
+  operation.draft=manualReadForm({receiptId:owner.id??null,revision:state.receipt?.revision??null,mode:state.mode});
+  manualCurrent=operation;manualSelection++;
+  operation.presentation={selection:manualSelection,session:drawerSession(),owner:receiptOwner(),receipt:state.receipt,revision:state.receipt?.revision,editRevision:localEditRevision};
+  errorOwner=manualErrorOwner(operation);
+  $('manualItemMessage').textContent='';manualMessage('');
+  $('manualItemDescription').textContent=owner.id?'Add to this batch: '+state.receipt.title:'Create a batch without a scan or CSV. Enter a graded card or any item.';
+  if(state.receipt?.requires_purchase||state.mode==='trade')$('manualItemDescription').textContent+=' Trade offers use your normal cash and store-credit percentages.';
+  $('manualItemDialog').showModal();manualPaint();$('manualName').focus();
+ }catch(error){if(manualErrorCurrent(errorOwner))toast(error.message,true)}
+}
+async function saveManualItem(event){
+ event.preventDefault();const operation=manualCurrent;
+ if(!operation||operation.sent||operation.phase!=='draft'||operation.busy||state.busy||window.stationStopping)return;
+ if(operation.originSession!==drawerSession()||manualOrigin(operation)!==(state.receipt?.id??null)||frozen()){manualMessage('Return to the original workspace before adding this draft.');return}
+ // Capture all fields/target/session BEFORE the first await. Only our own
+ // acknowledged save may advance the original target revision before register.
+ const owner=receiptOwner(),edit=localEditRevision,session=drawerSession(),selection=manualSelection;
+ const input=manualReadForm(operation.draft);input.requestId=operation.id;
+ operation.draft=structuredClone(input);
+ try{manualDraftBody({...input,receiptId:owner.id??null,revision:owner.id?state.receipt?.revision:null},operation.id)}catch(error){manualMessage(error.message);manualPaint();return}
+ operation.busy=true;manualPaint();
+ ++priceResearchRequest;clearTimeout(priceResearchTimer);
+ if(priceResearchOrigin==='manual'&&$('priceResearchDialog').open)$('priceResearchDialog').close();
+ try{
+  const saved=await saveReceipt();
+  if(manualCurrent!==operation||selection!==manualSelection||session!==drawerSession()||!receiptOwnerCurrent(owner)||localEditRevision!==edit||
+    owner.id&&(saved?.id!==owner.id||state.receipt?.revision!==saved.revision))throw Error('The original batch changed. Check this draft before continuing.');
+  input.receiptId=owner.id??null;input.revision=owner.id?saved.revision:null;
+  // Native fields are strings; exact canonical ASCII length is order-independent.
+  const body=manualDraftBody(input,operation.id);
+  operation.input=structuredClone(input);operation.bodyText=body;
+  const presentation=Object.freeze({selection,session,owner:receiptOwner(),receipt:state.receipt,revision:state.receipt?.revision,editRevision:localEditRevision});operation.presentation=presentation;
+  operation.sent=true;operation.phase='registering';manualPaint();
+  const registration=await manualApi('/api/manual-items/register',operation.bodyText,operation);
+  if(registration.registered!==true)manualFail();
+  if(session!==drawerSession()){operation.canReveal=false;operation.presentation=null;return}
+  const outcome=manualApplyOutcome(operation,registration);
+  if(!manualHash(outcome.bodyHash))manualFail();
+  operation.registered=true;
+  if(session!==drawerSession()){operation.canReveal=false;operation.presentation=null;return}
+  if(selection!==manualSelection||!manualAdoptionCurrent(operation,presentation))return;
+  // A corrected successor is now durable before the old correction body is
+  // acknowledged away. Cleanup failure cannot schedule or duplicate a save.
+  if(operation.previous)try{await manualAcknowledge(operation.previous)}catch{manualPendingError='The earlier resolved request still needs acknowledgement.'}
+  operation.busy=false;
+  if(selection!==manualSelection||!manualAdoptionCurrent(operation,presentation))return;
+  if(outcome.state==='pending')await manualExecute(operation,presentation);
+  else await manualShow(operation);
+ }catch(error){
+  if(error.manualOutcome&&session===drawerSession())try{manualApplyOutcome(operation,error.manualOutcome)}catch{}
+  if(operation.sent&&!operation.saved&&!operation.retired&&!operation.held)operation.phase='registration_unknown';
+  if(manualCurrent===operation&&selection===manualSelection&&session===drawerSession())manualMessage(['AbortError','TypeError'].includes(error.name)?'The reply could not be confirmed. Check saved outcome before trying again.':error.message);
+ }finally{operation.busy=false;manualPaint()}
 }
 // Card fields remain a separate draft until a matching local save is acknowledged.
 let drawerDraft=null;
@@ -937,6 +1300,6 @@ function bindWorkflowExtensions(){
  $('creditCloseEntry').onclick=()=>{$('creditEntryDialog').close();$('creditAdminPassword').value=''};$('creditEntryKind').onchange=renderCreditEntry;$('creditEntryForm').onsubmit=async e=>{e.preventDefault();const form=$('creditEntryForm');form.inert=true;try{const data=await api('/api/credit/transaction',{requestId:creditEntryRequest,customerId:creditAccount.customer.id,version:creditAccount.customer.version,kind:$('creditEntryKind').value,amount:$('creditEntryAmount').value,receiptId:creditTrade?.id,reference:$('creditEntryReference').value,note:$('creditEntryNote').value,adminPassword:$('creditAdminPassword').value});const trade=$('creditEntryKind').value==='trade';creditAccount=data;if(trade)creditTrade=null;$('creditEntryDialog').close();$('creditAdminPassword').value='';renderCreditAccount();await loadCreditCustomers();toast('Credit tracker updated. Square was not changed.')}catch(err){$('creditEntryMessage').textContent=err.message;if(creditAccount)await loadCreditAccount(creditAccount.customer.id)}finally{form.inert=false}};
 }
 
-function bind(){trackPriceApprovalEdits();$('openStoreSetupFromAdmin').onclick=()=>{$('adminDialog').close();$('storeSetupDetails').open=true;$('storeSetupSection').scrollIntoView({block:'start'});window.refreshStoreSetupGuide?.()};$('quitApp').onclick=quitStation;bindWorkflowExtensions();document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>navigate(b.dataset.mode));$('newReceipt').onclick=startNewBatch;$('compareManualPrices').onclick=()=>openPriceResearch('manual');$('compareCardPrices').onclick=()=>openPriceResearch('edit');$('closePriceResearch').onclick=$('returnToItem').onclick=()=>$('priceResearchDialog').close();$('priceResearchGame').onchange=()=>{if(priceResearchOrigin==='manual')$('manualGame').value=$('priceResearchGame').value;renderPriceResearch()};$('priceResearchProfile').onchange=()=>paintPriceResearch(priceResearchResult);$('approveSuggestedPrice').onclick=approveSuggestedPrice;$('priceResearchDialog').addEventListener('close',()=>{++priceResearchRequest;clearTimeout(priceResearchTimer)});$('batchPricingGame').onchange=async()=>{if(!receiptMutationAllowed())return;await busyWork(async()=>{state.receipt.pricing_game=$('batchPricingGame').value;markDirty();await saveReceipt();pricingResults={};await refreshPricing();toast('Research started for this game. Open Price research to review source coverage.')})};$('researchBatch').onclick=async()=>{await busyWork(async()=>{await saveReceipt();await api('/api/receipts/'+state.receipt.id+'/research',{revision:state.receipt.revision});await refreshPricing();toast('Research queued. Open Price research to review source coverage.')})};$('addManualItem').onclick=openManualItem;$('manualItemForm').onsubmit=saveManualItem;$('closeManualItem').onclick=$('cancelManualItem').onclick=()=>{if(!state.busy)$('manualItemDialog').close()};$('manualItemDialog').addEventListener('cancel',e=>{if(state.busy)e.preventDefault()});$('emptyImport').onclick=()=>$('csvFile').click();$('setupPickup').onclick=setupPickup;$('openNextPickup').onclick=openNextPickup;$('useDownloads').onclick=async()=>{try{const data=await api('/api/admin/downloads-folder',{});$('watchFolder').value=data.folder;$('adminMessage').textContent='Downloads selected. Save settings to start pickup, then save a new recognized CSV export to that folder.'}catch(e){$('adminMessage').textContent=e.message}};$('deleteReceipt').onclick=deleteCurrentReceipt;$('reviewContinue').onclick=continueReview;$('backToReview').onclick=$('doneReview').onclick=showCards;$('nextBatch').onclick=startNewBatch;$('openHistory').onclick=openHistory;$('closeHistory').onclick=()=>$('historyDialog').close();$('historySearch').oninput=renderHistory;$('historyList').onclick=e=>{const b=e.target.closest('[data-open]');if(b)openReceipt(b.dataset.open)};$('labelLayout').onchange=()=>state.labelLayout=$('labelLayout').value;$('printerDpi').onchange=()=>state.printerDpi=Number($('printerDpi').value);$('csvFile').onchange=()=>importFile($('csvFile').files[0]);$('receiptPicker').onchange=e=>{if(e.target.value)openReceipt(e.target.value).catch(e=>toast(e.message,true));else startNewBatch()};$('receiptTitle').oninput=()=>{if(!receiptMutationAllowed())return;state.receipt.title=$('receiptTitle').value;markDirty()};$('receiptNotes').oninput=()=>{if(!receiptMutationAllowed())return;state.receipt.notes=$('receiptNotes').value;markDirty()};$('saveReceipt').onclick=()=>{if(issueHere())return void resolveReceiptSaveIssue();saveReceipt().then(()=>toast('Batch saved.')).catch(e=>toast(e.message,true))};$('moveReceipt').onchange=async e=>{const mode=e.target.value;e.target.value='';if(mode)await busyWork(()=>moveReceipt(mode))};$('cardSearch').oninput=$('reviewFilter').onchange=()=>{state.page=1;renderTable()};$('previousPage').onclick=()=>{state.page--;renderTable()};$('nextPage').onclick=()=>{state.page++;renderTable()};$('cardRows').onclick=async e=>{if(state.busy)return;const research=e.target.closest('[data-price-research]');if(research){if(await openCard(research.dataset.priceResearch))await openPriceResearch('edit');return}const b=e.target.closest('[data-edit]');if(b)openCard(b.dataset.edit)};$('cardRows').onchange=e=>{if(state.busy)return renderTable();if(!receiptMutationAllowed())return renderTable();const checked=e.target.dataset.review;if(checked){const card=state.receipt.cards.find(c=>c.row_id===checked);if(!card)return;if(e.target.checked){const invoker=e.target;renderTable();void requestSavedCardReview([checked],{invoker})}else{card.reviewed=false;markDirty();renderStats();renderTable();renderActions()}return}const id=e.target.dataset.include;if(id){state.receipt.cards.find(c=>c.row_id===id).include=e.target.checked;markDirty();renderStats();renderActions()}};$('includePage').onchange=()=>{if(!receiptMutationAllowed())return;const cards=filteredCards().slice((state.page-1)*state.pageSize,state.page*state.pageSize);cards.forEach(c=>c.include=$('includePage').checked);markDirty();renderStats();renderTable();renderActions()};$('applyThreshold').onclick=()=>{if(!receiptMutationAllowed())return;const threshold=Number($('minPrice').value);if(!Number.isFinite(threshold)||threshold<0)return toast('Enter a valid threshold.',true);state.receipt.cards.forEach(c=>c.include=c.final_price>=threshold);markDirty();renderStats();renderTable();renderActions()};$('markReviewed').onclick=()=>void requestSavedCardReview(included().map(card=>card.row_id),{invoker:$('markReviewed')});$('primaryAction').onclick=primaryAction;$('prepareOnly').onclick=prepareWithoutStock;$('labelsOnly').onclick=labelsWithoutStock;$('cashOffer').onclick=e=>{if(hostedProfile())return;if(e.target.tagName!=='INPUT'){state.offer='cash';renderActions();$('cashOffer').classList.add('selected');$('creditOffer').classList.remove('selected')}};$('creditOffer').onclick=e=>{if(hostedProfile())return;if(e.target.tagName!=='INPUT'){state.offer='credit';renderActions();$('creditOffer').classList.add('selected');$('cashOffer').classList.remove('selected')}};for(const [id,key]of [['cashPercent','cash_percent'],['creditPercent','credit_percent']])$(id).oninput=()=>{if(!receiptMutationAllowed())return;state.receipt[key]=Number($(id).value);markDirty();renderStats()};$('customerReference').oninput=()=>{if(!receiptMutationAllowed())return;state.receipt.customer_reference=$('customerReference').value;markDirty()};document.querySelectorAll('[data-intent]').forEach(b=>b.onclick=()=>{if(!receiptMutationAllowed())return;state.receipt.inventory_intent=b.dataset.intent;markDirty();renderReceipt()});for(const [id,key]of [['onlineChannel','channel'],['storageStrategy','storage_strategy'],['storageLocation','storage_location']])$(id).onchange=()=>{if(!receiptMutationAllowed())return;state.receipt[key]=$(id).value;markDirty()};bindCardEditor();for(const id of ['editName','editSet','editNumber','editCondition','editLanguage','editFinish'])$(id).oninput=()=>{$('editReviewed').checked=false;$('priceReminder').textContent='Details changed. Save and review the saved card before continuing.'};$('editPrice').oninput=()=>$('editReviewed').checked=false;$('splitCopy').onclick=splitOneCopy;$('openAdmin').onclick=openAdmin;$('closeAdmin').onclick=()=>{adminFocusPickup=false;$('adminDialog').close()};$('adminDialog').addEventListener('close',()=>{adminClosing=api('/api/auth/logout',{}).catch(()=>{});state.admin=false;$('squareToken').value='';$('adminPassword').value='';});$('authForm').onsubmit=async e=>{e.preventDefault();try{if(!state.configured&&$('adminPassword').value!==$('confirmPassword').value)throw Error('The passwords do not match.');await api('/api/auth/'+(state.configured?'login':'setup'),{password:$('adminPassword').value});$('adminPassword').value=$('confirmPassword').value='';state.admin=state.configured=true;notice('');$('adminMessage').textContent='';await loadAdmin()}catch(e){$('adminMessage').textContent=e.message;$('adminMessage').classList.add('error')}};$('lockAdmin').onclick=async()=>{await api('/api/auth/logout',{});state.admin=false;$('adminDialog').close();toast('Admin locked.')};$('squareEnvironment').onchange=$('squareToken').oninput=()=>{$('squareLocation').replaceChildren(new Option('Test connection to load stores',''));$('squareConnectionMessage').textContent='Connection changed. Test it before choosing a store.'};$('testSquare').onclick=testLegacySquare;$('adminForm').onsubmit=saveAdminSettings;$('changePasswordForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/admin/password',{password:$('newAdminPassword').value});$('newAdminPassword').value='';$('adminDialog').close();state.admin=false;toast('Password changed. All admin sessions are locked.')}catch(e){$('adminMessage').textContent=e.message}};$('eventList').onclick=e=>{const b=e.target.closest('[data-open]');if(b){e.preventDefault();openReceipt(b.dataset.open)}};$('taskList').onclick=async e=>{const b=e.target.closest('[data-complete]');if(b&&await confirmAction('Confirm the cards were pulled?','Confirm the requested copies have been removed from the shop floor and placed with the order. This does not change inventory.','Confirm pulled')){try{await api('/api/tasks/'+b.dataset.complete+'/complete',{});await loadActivity();toast('Pull confirmed.')}catch(e){toast(e.message,true)}}};$('newTask').onclick=()=>$('taskDialog').showModal();$('closeTask').onclick=()=>$('taskDialog').close();$('taskForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/tasks',{channel:$('taskChannel').value,order_reference:$('taskOrder').value,card_name:$('taskCard').value,qty:Number($('taskQty').value),storage_location:$('taskLocation').value,notes:$('taskNotes').value});$('taskDialog').close();$('taskForm').reset();await loadActivity();toast('Order added to the pull queue.')}catch(e){$('taskMessage').textContent=e.message}};$('helpButton').onclick=showWorkflowHelp;let dragDepth=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();dragDepth++;$('dropOverlay').hidden=false}});document.addEventListener('dragleave',()=>{dragDepth--;if(dragDepth<=0)$('dropOverlay').hidden=true});document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('dropOverlay').hidden=true;if(e.dataTransfer.files.length)importFile(e.dataTransfer.files[0])});window.addEventListener('beforeunload',e=>{if(state.dirty||saving||issueHere()||issueHere(reviewUncertainty)||savedReviewOperation?.phase==='posting'||drawerDirty()||drawerDraft?.busy||drawerDraft?.uncertain){e.preventDefault();e.returnValue=''}});document.addEventListener('keydown',handleStationShortcut)}
-async function init(){icons();bind();try{const version=await api('/api/version');if(version.version!=='2.6.0')throw Error('A different version is running. Stop it before opening Stock & Sleeve 2.6.0.');$('version').textContent=version.version;await loadPublicSettings();await refreshReceipts();setMode('labels');const auth=await api('/api/auth');state.configured=auth.configured;if(hostedProfile()){notice('Connect your invited store account in Store setup. Square uses hosted OAuth; intake and labels can be prepared offline.');await window.refreshCloudSetupSession?.();}else if(!auth.configured)notice('Welcome to Stock & Sleeve. Invited staff can open Shared credit. Set up local receiving in Admin; this is a private pilot.');await pollStation();pollTimer=setInterval(pollStation,3000)}catch(e){notice(e.message,true)}}
+function bind(){bindManualRecovery();trackPriceApprovalEdits();$('openStoreSetupFromAdmin').onclick=()=>{$('adminDialog').close();$('storeSetupDetails').open=true;$('storeSetupSection').scrollIntoView({block:'start'});window.refreshStoreSetupGuide?.()};$('quitApp').onclick=quitStation;bindWorkflowExtensions();document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>navigate(b.dataset.mode));$('newReceipt').onclick=startNewBatch;$('compareManualPrices').onclick=()=>openPriceResearch('manual');$('compareCardPrices').onclick=()=>openPriceResearch('edit');$('closePriceResearch').onclick=$('returnToItem').onclick=()=>$('priceResearchDialog').close();$('priceResearchGame').onchange=()=>{if(priceResearchOrigin==='manual')$('manualGame').value=$('priceResearchGame').value;renderPriceResearch()};$('priceResearchProfile').onchange=()=>paintPriceResearch(priceResearchResult);$('approveSuggestedPrice').onclick=approveSuggestedPrice;$('priceResearchDialog').addEventListener('close',()=>{++priceResearchRequest;clearTimeout(priceResearchTimer)});$('batchPricingGame').onchange=async()=>{if(!receiptMutationAllowed())return;await busyWork(async()=>{state.receipt.pricing_game=$('batchPricingGame').value;markDirty();await saveReceipt();pricingResults={};await refreshPricing();toast('Research started for this game. Open Price research to review source coverage.')})};$('researchBatch').onclick=async()=>{await busyWork(async()=>{await saveReceipt();await api('/api/receipts/'+state.receipt.id+'/research',{revision:state.receipt.revision});await refreshPricing();toast('Research queued. Open Price research to review source coverage.')})};$('addManualItem').onclick=openManualItem;$('manualItemForm').onsubmit=saveManualItem;$('closeManualItem').onclick=$('cancelManualItem').onclick=()=>{if(!state.busy)$('manualItemDialog').close()};$('manualItemDialog').addEventListener('cancel',e=>{if(state.busy)e.preventDefault()});$('emptyImport').onclick=()=>$('csvFile').click();$('setupPickup').onclick=setupPickup;$('openNextPickup').onclick=openNextPickup;$('useDownloads').onclick=async()=>{try{const data=await api('/api/admin/downloads-folder',{});$('watchFolder').value=data.folder;$('adminMessage').textContent='Downloads selected. Save settings to start pickup, then save a new recognized CSV export to that folder.'}catch(e){$('adminMessage').textContent=e.message}};$('deleteReceipt').onclick=deleteCurrentReceipt;$('reviewContinue').onclick=continueReview;$('backToReview').onclick=$('doneReview').onclick=showCards;$('nextBatch').onclick=startNewBatch;$('openHistory').onclick=openHistory;$('closeHistory').onclick=()=>$('historyDialog').close();$('historySearch').oninput=renderHistory;$('historyList').onclick=e=>{const b=e.target.closest('[data-open]');if(b)openReceipt(b.dataset.open)};$('labelLayout').onchange=()=>state.labelLayout=$('labelLayout').value;$('printerDpi').onchange=()=>state.printerDpi=Number($('printerDpi').value);$('csvFile').onchange=()=>importFile($('csvFile').files[0]);$('receiptPicker').onchange=e=>{if(e.target.value)openReceipt(e.target.value).catch(e=>toast(e.message,true));else startNewBatch()};$('receiptTitle').oninput=()=>{if(!receiptMutationAllowed())return;state.receipt.title=$('receiptTitle').value;markDirty()};$('receiptNotes').oninput=()=>{if(!receiptMutationAllowed())return;state.receipt.notes=$('receiptNotes').value;markDirty()};$('saveReceipt').onclick=()=>{if(issueHere())return void resolveReceiptSaveIssue();saveReceipt().then(()=>toast('Batch saved.')).catch(e=>toast(e.message,true))};$('moveReceipt').onchange=async e=>{const mode=e.target.value;e.target.value='';if(mode)await busyWork(()=>moveReceipt(mode))};$('cardSearch').oninput=$('reviewFilter').onchange=()=>{state.page=1;renderTable()};$('previousPage').onclick=()=>{state.page--;renderTable()};$('nextPage').onclick=()=>{state.page++;renderTable()};$('cardRows').onclick=async e=>{if(state.busy)return;const research=e.target.closest('[data-price-research]');if(research){if(await openCard(research.dataset.priceResearch))await openPriceResearch('edit');return}const b=e.target.closest('[data-edit]');if(b)openCard(b.dataset.edit)};$('cardRows').onchange=e=>{if(state.busy)return renderTable();if(!receiptMutationAllowed())return renderTable();const checked=e.target.dataset.review;if(checked){const card=state.receipt.cards.find(c=>c.row_id===checked);if(!card)return;if(e.target.checked){const invoker=e.target;renderTable();void requestSavedCardReview([checked],{invoker})}else{card.reviewed=false;markDirty();renderStats();renderTable();renderActions()}return}const id=e.target.dataset.include;if(id){state.receipt.cards.find(c=>c.row_id===id).include=e.target.checked;markDirty();renderStats();renderActions()}};$('includePage').onchange=()=>{if(!receiptMutationAllowed())return;const cards=filteredCards().slice((state.page-1)*state.pageSize,state.page*state.pageSize);cards.forEach(c=>c.include=$('includePage').checked);markDirty();renderStats();renderTable();renderActions()};$('applyThreshold').onclick=()=>{if(!receiptMutationAllowed())return;const threshold=Number($('minPrice').value);if(!Number.isFinite(threshold)||threshold<0)return toast('Enter a valid threshold.',true);state.receipt.cards.forEach(c=>c.include=c.final_price>=threshold);markDirty();renderStats();renderTable();renderActions()};$('markReviewed').onclick=()=>void requestSavedCardReview(included().map(card=>card.row_id),{invoker:$('markReviewed')});$('primaryAction').onclick=primaryAction;$('prepareOnly').onclick=prepareWithoutStock;$('labelsOnly').onclick=labelsWithoutStock;$('cashOffer').onclick=e=>{if(hostedProfile())return;if(e.target.tagName!=='INPUT'){state.offer='cash';renderActions();$('cashOffer').classList.add('selected');$('creditOffer').classList.remove('selected')}};$('creditOffer').onclick=e=>{if(hostedProfile())return;if(e.target.tagName!=='INPUT'){state.offer='credit';renderActions();$('creditOffer').classList.add('selected');$('cashOffer').classList.remove('selected')}};for(const [id,key]of [['cashPercent','cash_percent'],['creditPercent','credit_percent']])$(id).oninput=()=>{if(!receiptMutationAllowed())return;state.receipt[key]=Number($(id).value);markDirty();renderStats()};$('customerReference').oninput=()=>{if(!receiptMutationAllowed())return;state.receipt.customer_reference=$('customerReference').value;markDirty()};document.querySelectorAll('[data-intent]').forEach(b=>b.onclick=()=>{if(!receiptMutationAllowed())return;state.receipt.inventory_intent=b.dataset.intent;markDirty();renderReceipt()});for(const [id,key]of [['onlineChannel','channel'],['storageStrategy','storage_strategy'],['storageLocation','storage_location']])$(id).onchange=()=>{if(!receiptMutationAllowed())return;state.receipt[key]=$(id).value;markDirty()};bindCardEditor();for(const id of ['editName','editSet','editNumber','editCondition','editLanguage','editFinish'])$(id).oninput=()=>{$('editReviewed').checked=false;$('priceReminder').textContent='Details changed. Save and review the saved card before continuing.'};$('editPrice').oninput=()=>$('editReviewed').checked=false;$('splitCopy').onclick=splitOneCopy;$('openAdmin').onclick=openAdmin;$('closeAdmin').onclick=()=>{adminFocusPickup=false;$('adminDialog').close()};$('adminDialog').addEventListener('close',()=>{adminClosing=api('/api/auth/logout',{}).catch(()=>{});state.admin=false;$('squareToken').value='';$('adminPassword').value='';});$('authForm').onsubmit=async e=>{e.preventDefault();try{if(!state.configured&&$('adminPassword').value!==$('confirmPassword').value)throw Error('The passwords do not match.');await api('/api/auth/'+(state.configured?'login':'setup'),{password:$('adminPassword').value});$('adminPassword').value=$('confirmPassword').value='';state.admin=state.configured=true;notice('');$('adminMessage').textContent='';await loadAdmin()}catch(e){$('adminMessage').textContent=e.message;$('adminMessage').classList.add('error')}};$('lockAdmin').onclick=async()=>{await api('/api/auth/logout',{});state.admin=false;$('adminDialog').close();toast('Admin locked.')};$('squareEnvironment').onchange=$('squareToken').oninput=()=>{$('squareLocation').replaceChildren(new Option('Test connection to load stores',''));$('squareConnectionMessage').textContent='Connection changed. Test it before choosing a store.'};$('testSquare').onclick=testLegacySquare;$('adminForm').onsubmit=saveAdminSettings;$('changePasswordForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/admin/password',{password:$('newAdminPassword').value});$('newAdminPassword').value='';$('adminDialog').close();state.admin=false;toast('Password changed. All admin sessions are locked.')}catch(e){$('adminMessage').textContent=e.message}};$('eventList').onclick=e=>{const b=e.target.closest('[data-open]');if(b){e.preventDefault();openReceipt(b.dataset.open)}};$('taskList').onclick=async e=>{const b=e.target.closest('[data-complete]');if(b&&await confirmAction('Confirm the cards were pulled?','Confirm the requested copies have been removed from the shop floor and placed with the order. This does not change inventory.','Confirm pulled')){try{await api('/api/tasks/'+b.dataset.complete+'/complete',{});await loadActivity();toast('Pull confirmed.')}catch(e){toast(e.message,true)}}};$('newTask').onclick=()=>$('taskDialog').showModal();$('closeTask').onclick=()=>$('taskDialog').close();$('taskForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/tasks',{channel:$('taskChannel').value,order_reference:$('taskOrder').value,card_name:$('taskCard').value,qty:Number($('taskQty').value),storage_location:$('taskLocation').value,notes:$('taskNotes').value});$('taskDialog').close();$('taskForm').reset();await loadActivity();toast('Order added to the pull queue.')}catch(e){$('taskMessage').textContent=e.message}};$('helpButton').onclick=showWorkflowHelp;let dragDepth=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();dragDepth++;$('dropOverlay').hidden=false}});document.addEventListener('dragleave',()=>{dragDepth--;if(dragDepth<=0)$('dropOverlay').hidden=true});document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('dropOverlay').hidden=true;if(e.dataTransfer.files.length)importFile(e.dataTransfer.files[0])});window.addEventListener('beforeunload',e=>{if(state.dirty||saving||issueHere()||issueHere(reviewUncertainty)||savedReviewOperation?.phase==='posting'||drawerDirty()||drawerDraft?.busy||drawerDraft?.uncertain||manualNeedsUnloadWarning()){e.preventDefault();e.returnValue=''}});document.addEventListener('keydown',handleStationShortcut)}
+async function init(){icons();bind();try{const version=await api('/api/version');if(version.version!=='2.6.0')throw Error('A different version is running. Stop it before opening Stock & Sleeve 2.6.0.');$('version').textContent=version.version;await loadPublicSettings();await refreshReceipts();await manualRefreshPending();setMode('labels');const auth=await api('/api/auth');state.configured=auth.configured;if(hostedProfile()){notice('Review your store connection and security in Store setup.');await window.refreshCloudSetupSession?.();}else if(!auth.configured)notice('Welcome to Stock & Sleeve. Invited staff can open Shared credit. Set up local receiving in Admin; this is a private pilot.');await pollStation();pollTimer=setInterval(pollStation,3000)}catch(e){notice(e.message,true)}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

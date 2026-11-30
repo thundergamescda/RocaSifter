@@ -10,6 +10,7 @@ from station_service import StationService
 from station_store import StationError
 from station_cloud import CloudError
 from station_profile import ProfilePolicyError
+from station_manual_recovery import ManualRecoveryError
 
 
 def make_handler(core):
@@ -211,6 +212,15 @@ def make_handler(core):
                     if self.admin_required():
                         self.send_json(self.station.cleanup.preview(opted_in=self.station.store.get('cleanup_opt_in',False)))
                     return
+                if path=='/api/manual-items/pending' or path.startswith('/api/manual-items/requests/'):
+                    if urlsplit(self.path).query:
+                        raise StationError('Use the exact local manual recovery route.')
+                    if path=='/api/manual-items/pending':
+                        return self.send_json(self.station.manual_item_pending())
+                    parts=path.split('/')
+                    if len(parts)!=5:
+                        raise StationError('Use the exact original manual request ID.')
+                    return self.send_json(self.station.manual_item_status(parts[4]))
                 if path=='/api/receipts':
                     return self.send_json({'receipts':self.station.store.summaries(),'watcher':self.station.watch_status,
                                            'pickupQueue':self.station.store.pickup_queue()})
@@ -254,6 +264,8 @@ def make_handler(core):
                 self.send_json({'errors':[str(exc)],'cloudRequired':exc.status==401,'offline':exc.offline,'pendingRequired':exc.pending,'sessionChanged':exc.session_changed,'mfaRestartRequired':exc.mfa_restart,'code':exc.code,'physicalIntakeId':exc.physical_intake_id,'receivingId':exc.receiving_id,'originalTradeId':exc.original_trade_id},exc.status)
             except ProfilePolicyError as exc:
                 self.send_json({'errors':[str(exc)],'code':exc.code,'profileRecoveryRequired':exc.code!='HOSTED_WORKFLOW_REQUIRED'},409)
+            except ManualRecoveryError as exc:
+                self.send_json({'errors':[str(exc)],'code':exc.code,'manualOutcome':exc.outcome},exc.status)
             except StationError as exc:
                 self.send_json({'errors':[str(exc)]},400)
             except Exception:
@@ -318,6 +330,8 @@ def make_handler(core):
                 self.send_json({'errors':[str(exc)],'cloudRequired':exc.status==401,'offline':exc.offline,'pendingRequired':exc.pending,'sessionChanged':exc.session_changed,'mfaRestartRequired':exc.mfa_restart,'code':exc.code,'physicalIntakeId':exc.physical_intake_id,'receivingId':exc.receiving_id,'originalTradeId':exc.original_trade_id},exc.status)
             except ProfilePolicyError as exc:
                 self.send_json({'errors':[str(exc)],'code':exc.code,'profileRecoveryRequired':exc.code!='HOSTED_WORKFLOW_REQUIRED'},409)
+            except ManualRecoveryError as exc:
+                self.send_json({'errors':[str(exc)],'code':exc.code,'manualOutcome':exc.outcome},exc.status)
             except (StationError, ValueError, TypeError, KeyError) as exc:
                 self.send_json({'errors':[str(exc)]},400)
             except Exception:
@@ -440,8 +454,14 @@ def make_handler(core):
             if path=='/api/import':
                 return self.send_json(service.import_csv(str(data.get('csv','')),str(data.get('fileName','Roca export.csv')),
                     str(data.get('mode','bulk')),data.get('newDelivery') is True,intake_options=data.get('intakeOptions')))
+            if path=='/api/manual-items/register':
+                return self.send_json(service.register_manual_item(data))
+            if path=='/api/manual-items/reconcile':
+                return self.send_json(service.reconcile_manual_item(data))
+            if path=='/api/manual-items/acknowledge':
+                return self.send_json(service.acknowledge_manual_item(data))
             if path=='/api/manual-items':
-                return self.send_json({'receipt':service.add_manual_item(data)})
+                return self.send_json({'receipt':service.execute_manual_item(data)})
             if path.startswith('/api/credit/'):
                 service.profile.require_legacy('local customer credit')
                 if service.credit is None:return self.send_json({'errors':['Credit tracking is not included in this edition.']},404)

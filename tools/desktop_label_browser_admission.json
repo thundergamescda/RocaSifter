@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "execution_hold": "AWAITING_INDEPENDENT_TRUSTED_PLATFORM_SOURCE_NODE_API_SCOPE_OWNED_LAUNCHER_AND_ROOT_FUNCTIONAL_CI_ADMISSION",
-  "source_inputs_sha256": "338fb68036b745923d5f63e0c94824748c613c62a06fb134fdd0246e6a1c6a41",
-  "source_count": 108,
+  "execution_hold": "AWAITING_COMPLETE_MRUI_SOURCE_REVIEW_AND_SEPARATE_ROOT_CI_SCOPE",
+  "source_inputs_sha256": "1ba223d2f835bd7574d36ef0089d62856a749649313400d9604f160c434cfc88",
+  "source_count": 109,
   "expected_ids": [
     "DUI01",
     "DUI02",
@@ -12,7 +12,14 @@
     "DUI06",
     "DUI07",
     "ASUI01",
-    "ASUI02"
+    "ASUI02",
+    "MRUI01",
+    "MRUI02",
+    "MRUI03",
+    "MRUI04",
+    "MRUI05",
+    "MRUI06",
+    "MRUI07"
   ],
   "expected_capture_names": [
     "DUI01_done",
@@ -32,7 +39,21 @@
     "ASUI01_challenge",
     "ASUI01_workspace",
     "ASUI02_error",
-    "ASUI02_recovered"
+    "ASUI02_recovered",
+    "MRUI01_unusable_ack",
+    "MRUI01_recovered",
+    "MRUI02_other_batch",
+    "MRUI02_original_opened",
+    "MRUI03_retired",
+    "MRUI03_corrected",
+    "MRUI04_invalid_editable",
+    "MRUI04_correctable",
+    "MRUI05_saved_other_context",
+    "MRUI05_saved_recovered",
+    "MRUI06_unbound_recovery",
+    "MRUI06_reauthed_status",
+    "MRUI07_precise_display",
+    "MRUI07_stale_resolve"
   ],
   "required_linux_launcher": true
 }

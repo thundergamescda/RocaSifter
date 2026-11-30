@@ -592,12 +592,16 @@ class AdminHTTPTests(unittest.TestCase):
         payload={'requestId':str(uuid.uuid4()),'mode':'trade',
                  'item':{'card_name':'Graded card','condition':'PSA 10','final_price':'100.13','qty':'1'}}
         with patch.object(core,'upload_to_square') as upload:
+            registration=self.post('/api/manual-items/register',payload)
+            self.assertEqual(registration.status_code,200,registration.text)
             result=self.post('/api/manual-items',payload)
             self.assertEqual(result.status_code,200,result.text)
             r=result.json()['receipt']
             self.assertEqual(r['mode'],'trade');self.assertTrue(r['requires_purchase'])
             self.assertFalse(r['cards'][0]['reviewed'])
             payload.update(requestId=str(uuid.uuid4()),receiptId=r['id'],revision=r['revision'])
+            registration=self.post('/api/manual-items/register',payload)
+            self.assertEqual(registration.status_code,200,registration.text)
             result=self.post('/api/manual-items',payload)
             self.assertEqual(result.status_code,200,result.text)
             self.assertEqual(len(result.json()['receipt']['cards']),2)

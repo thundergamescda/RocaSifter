@@ -1,0 +1,51 @@
+{
+  "format": "stock-and-sleeve:manual-recovery36-controls:v1",
+  "source_count": 115,
+  "files": [
+    {
+      "path": "tools/manual_recovery36_host.py",
+      "bytes": 21757,
+      "sha256": "b5f3587f238381bc9d1c9022a4aa3db3b412fd318501e9106082539aba646058"
+    },
+    {
+      "path": "tools/manual_recovery36_runtime.py",
+      "bytes": 26056,
+      "sha256": "b7002405d9a97b6f3097f8422b208aa5732db0776237af51964bcee1b96f94f5"
+    },
+    {
+      "path": "tools/manual_recovery36_spawn.py",
+      "bytes": 39964,
+      "sha256": "26711fa461183eb894a2023070a06c69a97eedf7b0db1fd7b732f6fa9470ff88"
+    },
+    {
+      "path": "tools/scanner_intake79_desktop_host_helper.py",
+      "bytes": 53361,
+      "sha256": "8f1846edafdcfcbbaaf007c07bbba750bce4f74eb0d8367e70720d18b3c2af11"
+    },
+    {
+      "path": "tools/scanner_intake79_desktop_runtime_helper.py",
+      "bytes": 79894,
+      "sha256": "90810e98f0b56a4e35804262758bb54fcf297a37bab86bd1ff67e374e528de97"
+    },
+    {
+      "path": "tools/desktop_label_platform_wheels.json",
+      "bytes": 9403,
+      "sha256": "781797d1865dd982fa87a9f41d0bf72c758eaa9a4af3756c394ff7c16ea96fc9"
+    },
+    {
+      "path": "tools/desktop_label_browser_installed_files.json",
+      "bytes": 358622,
+      "sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96"
+    },
+    {
+      "path": "tools/manual_recovery36_inputs.json",
+      "bytes": 18931,
+      "sha256": "ec36049af41a5a5bc56e34dd9febb535b0599823c73f2b6e5153aa4fba7ddaff"
+    },
+    {
+      "path": "tools/manual_recovery36_cases.json",
+      "bytes": 4879,
+      "sha256": "9d75dd02042a0955bc43f8ef9c04e25b9c2d450cd4aa26db03f616b59d4f699f"
+    }
+  ]
+}

@@ -49,6 +49,13 @@ async function cloudApi(path,data){
  let result;try{result=await response.json()}catch{throw Error('The desktop service is not responding. Reopen the app and check the shared history before retrying.')}
  if(!response.ok){const error=Error((result.errors||['The shared-credit action could not complete.']).join('\n'));error.status=response.status;error.offline=result.offline;error.pendingRequired=result.pendingRequired;error.sessionChanged=result.sessionChanged;error.mfaRestartRequired=result.mfaRestartRequired;error.code=result.code;error.physicalIntakeId=result.physicalIntakeId;error.receivingId=result.receivingId;error.tradeId=result.tradeId;throw error}return result;
 }
+function cloudManualRecoveryMessage(target,error){
+ target.textContent=error.message;
+ if(error.code!=='MANUAL_RECOVERY_BEFORE_STORE_BINDING'||typeof window.openManualRecovery!=='function')return;
+ const button=document.createElement('button');button.type='button';button.className='button secondary small';button.textContent='Open pending items';
+ button.onclick=()=>Promise.resolve(window.openManualRecovery()).catch(()=>toast('Item recovery could not be checked. Use Item recovery to refresh before signing in.',true));
+ target.append(document.createTextNode(' '),button);
+}
 function cloudMfaMethod(){
  const recovery=$('cloudMfaMethod').value==='recovery_code';$('cloudMfaCode').value='';$('cloudMfaCode').type=recovery?'password':'text';
  $('cloudMfaCode').inputMode=recovery?'text':'numeric';$('cloudMfaCode').maxLength=recovery?80:6;
@@ -157,14 +164,14 @@ $('cloudLoginForm').onsubmit=async event=>{
  const credentials={storeSlug:$('cloudStore').value,email:$('cloudEmail').value,password:$('cloudPassword').value};$('cloudPassword').value='';
  cloudHealthy=false;cloudSession={signedIn:false};cloudResetView();cloudRenderSession();$('cloudMessage').textContent='';$('cloudLoginMessage').textContent='Signing in…';
  try{const session=await cloudApi('login',credentials);if(revision!==cloudRevision)return;cloudSession=session;$('cloudLoginMessage').textContent='';cloudHealthy=session.signedIn;cloudRenderSession(!session.signedIn);if(session.signedIn)await cloudRefresh();else if(session.mfaRequired)$('cloudMfaCode').focus()}
- catch(error){if(revision===cloudRevision)$('cloudLoginMessage').textContent=error.message}finally{credentials.password='';cloudFormEnd(form,operation)}
+ catch(error){if(revision===cloudRevision)cloudManualRecoveryMessage($('cloudLoginMessage'),error)}finally{credentials.password='';cloudFormEnd(form,operation)}
 };
 $('cloudMfaMethod').onchange=cloudMfaMethod;
 $('cloudMfaForm').onsubmit=async event=>{
  event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=cloudRevision,challengeId=cloudMfa?.challengeId;
  let code=$('cloudMfaCode').value;$('cloudMfaCode').value='';$('cloudMfaMessage').textContent='Verifying…';
  try{if(!challengeId)throw Error('Sign in again to request verification.');const session=await cloudApi('mfa-verify',{challengeId,code});if(revision!==cloudRevision)return;cloudSession=session;cloudHealthy=session.signedIn;cloudRenderSession(false);await cloudRefresh()}
- catch(error){if(revision!==cloudRevision)return;if(error.mfaRestartRequired){cloudSession={signedIn:false};cloudHealthy=false;cloudRenderSession();$('cloudLoginMessage').textContent=error.message}else $('cloudMfaMessage').textContent=error.message}
+ catch(error){if(revision!==cloudRevision)return;if(error.mfaRestartRequired){cloudSession={signedIn:false};cloudHealthy=false;cloudRenderSession();cloudManualRecoveryMessage($('cloudLoginMessage'),error)}else cloudManualRecoveryMessage($('cloudMfaMessage'),error)}
  finally{code='';cloudFormEnd(form,operation)}
 };
 $('cloudMfaCancel').onclick=async()=>{

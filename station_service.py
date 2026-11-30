@@ -14,6 +14,7 @@ import time
 import tempfile
 import uuid
 from station_store import Store, Vault, AdminAuth, StationError, now
+from station_manual_recovery import ManualRecovery
 from station_profile import initialize_profile, ProfilePolicyError
 from square_variations import price_cents, resolution_key, card_identity
 from station_pricing import Research, DEFAULTS as PRICING_DEFAULTS, identity as price_identity
@@ -91,6 +92,7 @@ class StationService:
         self.cloud = CloudClient(self.store.root, profile=self.profile)
         self.auth = AdminAuth(self.store)
         self.lock = threading.RLock()
+        self.manual_recovery = ManualRecovery(self)
         self.shared_trades = SharedTrade(self)
         self.intake_claims = IntakeClaims(self)
         self.hosted_receiving = HostedReceive(self)
@@ -407,82 +409,143 @@ class StationService:
                 self.store.save_receipt(receipt)
             return receipt
 
-    def add_manual_item(self, data):
-        try:
-            request_id = str(uuid.UUID(str(data.get('requestId', ''))))
-        except (ValueError, AttributeError):
-            raise StationError('Reopen Add item and try again.') from None
-        supplied = data.get('item')
-        if not isinstance(supplied, dict):
-            raise StationError('Enter the item details.')
-        selected_game, selected_label = normalize_game(data.get('game', self.preferences()['pricingGame']))
-        if not selected_game or len(selected_label) > 100:
-            raise StationError('Choose the game for this item.')
-        try:
-            card = normalize_manual_card(dict(supplied, game=selected_game, game_label=selected_label), game=selected_label)
-        except IntakeValidationError as error:
-            raise StationError(str(error)) from None
-        card.update(row_id=uuid.uuid5(uuid.NAMESPACE_URL, 'roca-manual:' + request_id).hex,
-                    entry_source='manual', include=True, reviewed=False,
-                    price_missing=False, price_confirmed=True)
-        card = self.validate_card(card)
-        # Preserve retry hashes from before these optional fields were retained.
-        payload = {key: value for key, value in dict(card, game=selected_game).items()
-                   if key not in ('sport', 'league') or value}
-        payload_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-        card['manual_payload_hash'] = payload_hash
-        receipt_id = data.get('receiptId')
+    def add_manual_item(self, data, *, registered_only=False):
+        # Trusted direct-service compatibility only. The public handler ALWAYS
+        # calls execute_manual_item, which cannot auto-register or save early.
+        # Registration commits before validation or any potentially saving work.
+        # Generic failures retain a pending operation, never a false rejection.
+        pref = self.preferences()
         with self.lock:
-            if receipt_id:
-                receipt = self.active_receipt(str(receipt_id))
-                existing = next((c for c in receipt['cards'] if c['row_id'] == card['row_id']), None)
-            else:
-                existing_id = self.store.find_source('manual:' + request_id)
-                receipt = self.active_receipt(existing_id) if existing_id else None
-                existing = receipt['cards'][0] if receipt else None
-            if existing:
-                if existing.get('manual_payload_hash') != payload_hash:
-                    raise StationError('This item was already saved with different details. Reopen the batch to edit it.')
-                return receipt
-            if receipt:
-                require_shared_editable(receipt)
-                if receipt.get('purchase') or receipt['inventory_status'] in ('received', 'committing', 'needs_attention'):
-                    raise StationError('This batch is locked after purchase or receiving. Start a new batch for another item.')
-                if data.get('revision') != receipt['revision']:
-                    raise StationError('This batch changed in another window. Reopen it before adding an item.')
-                if (receipt.get('pricing_game') and selected_game!=receipt['pricing_game']
-                        and any(not row.get('game') for row in receipt['cards'])):
-                    raise StationError('Review the game on each existing card before mixing games in this legacy batch.')
-                receipt['cards'].append(card)
-                append_original_manual(receipt,card)
-                # Existing documents describe the old contents; regenerate them after reviewing this item.
-                for key in ('pdf', 'zpl', 'listing', 'ticket'):
-                    receipt['files'].pop(key, None)
-                receipt['prepared'] = False
-            else:
-                mode = data.get('mode', 'labels')
-                if mode not in MODES:
-                    raise StationError('Choose a workflow.')
-                receipt = {'id': 'R-' + time.strftime('%Y%m%d') + '-' + uuid.uuid4().hex[:6].upper(),
-                    'source_hash': 'manual:' + request_id, 'source_name': 'Manual entry',
-                    'title': card['card_name'][:100], 'created': now(), 'mode': mode,
-                    'cards': [card], 'inventory_status': 'not_received', 'inventory_intent': None,
-                    'purchase': None, 'requires_purchase': mode == 'trade', 'customer_reference': '',
-                    'notes': '', 'channel': 'tcgplayer', 'storage_strategy': 'bin', 'storage_location': '',
-                    'prepared': False, 'intake_source': 'manual-item', 'pickup_pending': False,
-                    'cash_percent': self.preferences()['cashPercent'],
-                    'credit_percent': self.preferences()['creditPercent'], 'files': {}, 'error': ''}
-                capture_original(receipt,'manual')
-            receipt.setdefault('pricing_game', selected_game)
-            explicit_games={row.get('game','') for row in receipt['cards']}
-            if '' not in explicit_games:
-                receipt['mixed_games']=len(explicit_games)>1
-                receipt['pricing_game']=next(iter(explicit_games)) if len(explicit_games)==1 else ''
-            self.prepare_pricing(receipt)
-            self.store.save_receipt(receipt, ('manual_item', f'Manual item added: {card["qty"]} x {card["card_name"]}. No stock changed.'))
-            # A manual item starts in the same research queue as scanned cards.
-            self.pricing.enqueue_receipt(receipt)
+            prepare = self.manual_recovery.require_registered if registered_only else self.manual_recovery.register
+            data, body_hash, _ = prepare(data, pref['pricingGame'])
+            request_id = data['requestId']
+            supplied = data['item']
+            selected_game, selected_label = normalize_game(data.get('game', pref['pricingGame']))
+            if not selected_game or len(selected_label) > 100:
+                raise StationError('Choose the game for this item.')
+            try:
+                card = normalize_manual_card(dict(supplied, game=selected_game, game_label=selected_label), game=selected_label)
+            except IntakeValidationError as error:
+                raise StationError(str(error)) from None
+            card.update(row_id=uuid.uuid5(uuid.NAMESPACE_URL, 'roca-manual:' + request_id).hex,
+                        entry_source='manual', include=True, reviewed=False,
+                        price_missing=False, price_confirmed=True)
+            card = self.validate_card(card)
+            # Preserve retry hashes from before these optional fields were retained.
+            payload = {key: value for key, value in dict(card, game=selected_game).items()
+                       if key not in ('sport', 'league') or value}
+            payload_hash = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+            card['manual_payload_hash'] = payload_hash
+
+            def build(db):
+                # This is the SAME BEGIN IMMEDIATE connection that will write
+                # receipt + derived summary + audit + completed request outcome.
+                receipt_id = data.get('receiptId')
+                if receipt_id:
+                    row = db.execute('SELECT body,deleted_at FROM receipts WHERE id=?', (receipt_id,)).fetchone()
+                    if row is None:
+                        raise StationError('Receipt not found.')
+                    if row['deleted_at'] is not None:
+                        raise StationError('This receipt was deleted. Restore it before using it.')
+                    receipt = json.loads(row['body'])
+                    existing = next((c for c in receipt['cards'] if c['row_id'] == card['row_id']), None)
+                else:
+                    row = db.execute('SELECT body,deleted_at FROM receipts WHERE source_hash=? ORDER BY updated DESC LIMIT 1',
+                                     ('manual:' + request_id,)).fetchone()
+                    if row and row['deleted_at'] is not None:
+                        raise StationError('This receipt was deleted. Restore it before using it.')
+                    receipt = json.loads(row['body']) if row else None
+                    existing = receipt['cards'][0] if receipt else None
+                if existing:
+                    if existing.get('manual_payload_hash') != payload_hash:
+                        raise StationError('This item was already saved with different details. Reopen the batch to edit it.')
+                    return receipt, True
+                if receipt:
+                    require_shared_editable(receipt)
+                    if receipt.get('purchase') or receipt['inventory_status'] in ('received', 'committing', 'needs_attention'):
+                        raise StationError('This batch is locked after purchase or receiving. Start a new batch for another item.')
+                    if data.get('revision') != receipt['revision']:
+                        raise StationError('This batch changed in another window. Reopen it before adding an item.')
+                    if (receipt.get('pricing_game') and selected_game != receipt['pricing_game']
+                            and any(not row.get('game') for row in receipt['cards'])):
+                        raise StationError('Review the game on each existing card before mixing games in this legacy batch.')
+                    receipt['cards'].append(card)
+                    append_original_manual(receipt, card)
+                    for key in ('pdf', 'zpl', 'listing', 'ticket'):
+                        receipt['files'].pop(key, None)
+                    receipt['prepared'] = False
+                else:
+                    mode = data.get('mode', 'labels')
+                    if mode not in MODES:
+                        raise StationError('Choose a workflow.')
+                    ident = None
+                    for _ in range(16):
+                        candidate = 'R-' + time.strftime('%Y%m%d') + '-' + uuid.uuid4().hex[:6].upper()
+                        if db.execute('SELECT 1 FROM receipts WHERE id=?', (candidate,)).fetchone() is None:
+                            ident = candidate
+                            break
+                    if ident is None:
+                        raise StationError('A new batch ID could not be reserved. Retry this same registered item.')
+                    receipt = {'id': ident,
+                        'source_hash': 'manual:' + request_id, 'source_name': 'Manual entry',
+                        'title': card['card_name'][:100], 'created': now(), 'mode': mode,
+                        'cards': [card], 'inventory_status': 'not_received', 'inventory_intent': None,
+                        'purchase': None, 'requires_purchase': mode == 'trade', 'customer_reference': '',
+                        'notes': '', 'channel': 'tcgplayer', 'storage_strategy': 'bin', 'storage_location': '',
+                        'prepared': False, 'intake_source': 'manual-item', 'pickup_pending': False,
+                        'cash_percent': pref['cashPercent'], 'credit_percent': pref['creditPercent'], 'files': {}, 'error': ''}
+                    capture_original(receipt, 'manual')
+                receipt.setdefault('pricing_game', selected_game)
+                explicit_games = {row.get('game', '') for row in receipt['cards']}
+                if '' not in explicit_games:
+                    receipt['mixed_games'] = len(explicit_games) > 1
+                    receipt['pricing_game'] = next(iter(explicit_games)) if len(explicit_games) == 1 else ''
+                self.prepare_pricing(receipt)
+                return receipt, False
+
+            receipt, newly_saved = self.manual_recovery.commit(data, body_hash, payload_hash, build)
+            if newly_saved:
+                try:
+                    self.pricing.enqueue_receipt(copy.deepcopy(receipt))
+                except Exception:
+                    # SQLite already committed the saved outcome. Research is
+                    # a separate retry obligation and cannot reject the save.
+                    try:
+                        self.manual_recovery.note_pricing(request_id, 'retry_required')
+                    except Exception:
+                        pass  # durable saved + pending pricing remains honest
+                else:
+                    try:
+                        self.manual_recovery.note_pricing(request_id, 'enqueued')
+                    except Exception:
+                        pass
             return receipt
+
+    def register_manual_item(self, data):
+        pref = self.preferences()
+        with self.lock:
+            _, _, outcome = self.manual_recovery.register(data, pref['pricingGame'])
+            return dict(outcome, registered=True)
+
+    def execute_manual_item(self, data):
+        return self.add_manual_item(data, registered_only=True)
+
+    def manual_item_status(self, request_id):
+        with self.lock:
+            return self.manual_recovery.status(request_id)
+
+    def manual_item_pending(self):
+        with self.lock:
+            return self.manual_recovery.pending()
+
+    def reconcile_manual_item(self, data):
+        pref = self.preferences()
+        with self.lock:
+            return self.manual_recovery.reconcile(data, pref['pricingGame'])
+
+    def acknowledge_manual_item(self, data):
+        with self.lock:
+            return self.manual_recovery.acknowledge(data.get('requestId', ''))
 
     def active_receipt(self, receipt_id):
         receipt = self.store.receipt(receipt_id)

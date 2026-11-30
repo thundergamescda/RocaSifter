@@ -1,26 +1,26 @@
 {
   "format": "stock-and-sleeve:platform-host-static-source:v1",
-  "selected_source_count": 108,
+  "selected_source_count": 109,
   "files": [
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 40384,
-      "sha256": "004f752ddf3249e964c07d820900730a20a911b67186c21bc0885e9afd2cab25"
+      "bytes": 75891,
+      "sha256": "469b02be8b6ba57a0adcb32b7054451bd68a2487fc5c79e3e9f6c2942d2e1898"
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 22483,
-      "sha256": "8bb26b8647e9c10bcce4cb2402c31f0f7d3ca8b700c37c9c0ed36929fcce500f"
+      "bytes": 57137,
+      "sha256": "aad331edeab72f9b83319739a470143e0908fb8de98b88c5b089a8ed3624b4a8"
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 40434,
-      "sha256": "e73597e2d3ad9345e4963ae3126c37a4fa4cb43c1608b642a5ba67c9c766b806"
+      "bytes": 55358,
+      "sha256": "68f6d0ad2099f20d0b320427083e3308b0fcc3fe1e9bf7de52be9e061861792a"
     },
     {
       "path": "tools/desktop_label_browser_platform_runtime.py",
-      "bytes": 81483,
-      "sha256": "0b037d99a0a76ae067d4595869382ca9ce378cd5252f7e3dc39b3bb044a67418"
+      "bytes": 88433,
+      "sha256": "87e40814b6ee7f9f4affbc215099d319a4ac26ebb7827b18a68f59896d298cc9"
     },
     {
       "path": "tools/desktop_label_browser_platform_sandbox.py",
@@ -34,23 +34,23 @@
     },
     {
       "path": "tools/desktop_label_browser_inputs.json",
-      "bytes": 18136,
-      "sha256": "338fb68036b745923d5f63e0c94824748c613c62a06fb134fdd0246e6a1c6a41"
+      "bytes": 18303,
+      "sha256": "1ba223d2f835bd7574d36ef0089d62856a749649313400d9604f160c434cfc88"
     },
     {
       "path": "tools/desktop_label_browser_admission.json",
-      "bytes": 920,
-      "sha256": "7414e1d98575f39e6ab52966f04c4b97ac7d9f4397b86caf54b2c86e5dac3c7d"
+      "bytes": 1388,
+      "sha256": "b19fb56d631042979c6ae60ad3d5be20f2faae828eb8d65ca97ba7d554203314"
     },
     {
       "path": "tools/desktop_label_browser_platform.json",
-      "bytes": 1924,
-      "sha256": "e72e9a605fb86f6e7eca4ead02029f885ac1c0ee91df32f802dc1b3be19ef848"
+      "bytes": 1883,
+      "sha256": "bd83b040aac8df7b886037a4f39b61435348e3442e99ba203a152d299b2d6427"
     },
     {
       "path": "tools/desktop_label_platform_host.py",
-      "bytes": 54506,
-      "sha256": "fe8ac6946fc737417b6691d72a35adbe1cf28f482e8306eeacff72bc933ffd3d"
+      "bytes": 55630,
+      "sha256": "a484760512363251c6147fd9ebb87c2a09c1d712aad8238c67ab003501270099"
     },
     {
       "path": "tools/desktop_label_platform_wheels.json",
@@ -60,5 +60,5 @@
   ],
   "self_excluded": true,
   "source_sha_authority": "External Root-controlled postcheckout metadata, never a same-commit self-SHA literal",
-  "scope": "Functional9: original7 labels plus2 fictional auth/setup journeys only on explicitly trusted fresh GitHub ubuntu-24.04; full shipping/native-image flags remain untouched"
+  "scope": "Functional16: original7 labels plus2 auth/setup and7 manual recovery journeys; actual18 distributions/1202 assets and7 label workers unchanged. Trusted fresh GitHub VM only; native-image/shipping flags remain false."
 }
