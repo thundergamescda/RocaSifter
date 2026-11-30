@@ -572,6 +572,8 @@ def _run_browser_suite(browser, runtime_identity):
             'first_overflow': owned['first_server_error_overflow'], 'response_overflow': owned['response_overflow'],
             'active_threads': owned['active_threads'], 'pending_threads': owned['pending_threads'],
             'server_thread_alive': owned['server_thread_alive'], 'teardown_errors': copy.deepcopy(row['teardown_errors'])})
+        if owned.get('label_route_failures'):
+            server_errors[-1]['label_route_failures'] = copy.deepcopy(owned['label_route_failures'])
         brokers.append({'id': row['id'], 'ledger': owned['broker']})
         row.update(actual_static_http_probe=copy.deepcopy(fixture.asset_probe),
             actual_loopback_origin_host_probe=copy.deepcopy(fixture.origin_probe),

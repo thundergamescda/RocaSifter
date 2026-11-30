@@ -21,6 +21,24 @@ MAX_ARTIFACT = 32 * 1024 * 1024
 MAX_HOLD_SECONDS = 45
 MAX_LEDGER_ROWS = 2000
 MAX_COUNTER = (1 << 63) - 1
+MAX_LABEL_ROUTE_DIAGNOSTICS = 8
+LABEL_ROUTE_FAILURE_TYPES = frozenset((
+    'FixtureFailure', 'AssertionError', 'AttributeError', 'NameError', 'UnboundLocalError',
+    'KeyError', 'IndexError', 'ImportError', 'ModuleNotFoundError', 'FileNotFoundError',
+    'PermissionError', 'OSError', 'TimeoutError', 'TypeError', 'ValueError', 'RuntimeError',
+    'OverflowError', 'MemoryError', 'Error', 'RuntimeFailure'))
+LABEL_ROUTE_OWNED_MODULES = (
+    'station_server', 'station_service', 'station_label_publication',
+    'station_label_legacy_worker', 'station_receiving_labels',
+    'station_receiving_label_worker', 'station_receiving_label_render',
+    'station_receiving_label_publication', 'station_receiving_label_plan',
+    'station_store', 'station_profile', 'station_paths', 'roca_to_square',
+    'intake_label_contract', 'hosted_labels')
+LABEL_ROUTE_MISSING_MODULES = frozenset(LABEL_ROUTE_OWNED_MODULES + (
+    'requests', 'pandas', 'reportlab', 'reportlab.pdfgen', 'reportlab.pdfgen.canvas',
+    'reportlab.pdfbase', 'reportlab.pdfbase.pdfmetrics', 'PIL', 'PIL.Image',
+    'pypdfium2', 'pypdfium2_raw', 'zxingcpp', 'barcode', 'barcode.writer',
+    'numpy', 'greenlet', 'playwright', 'cryptography', 'cryptography.fernet'))
 DEVICE_PASSWORD = 'fictional-device-password-001'
 STAFF_PASSWORD = 'fixture-staff-password'
 
@@ -157,6 +175,7 @@ class DesktopFixture:
         self.responses = []
         self.response_overflow = False
         self.server_errors = []
+        self.label_route_failures = []
         self.server_error_count = 0
         self.server_error_overflow_count = 0
         self.first_server_error_overflow = None
@@ -182,6 +201,36 @@ class DesktopFixture:
                 if self.first_server_error_overflow is None:
                     self.first_server_error_overflow = row
 
+    def record_label_route_failure(self, error):
+        # Optional finite diagnostics for this fictional route only. Never read
+        # exception text/args, frame locals/globals, request data or raw paths.
+        name = type(error).__name__
+        row = {'stage': 'POST_LABEL_DISPATCH',
+               'error_type': name if name in LABEL_ROUTE_FAILURE_TYPES else 'OtherException',
+               'owned_frames': []}
+        if isinstance(error, ImportError):
+            missing = error.name
+            if type(missing) is str and missing in LABEL_ROUTE_MISSING_MODULES:
+                row['missing_module'] = missing
+        root = Path(__file__).resolve().parents[1]
+        owned = {str(root / (module + '.py')): module for module in LABEL_ROUTE_OWNED_MODULES}
+        owned[str(root / 'tools/desktop_label_browser_platform_runtime.py')] = 'desktop_label_browser_platform_runtime'
+        trace, visited = error.__traceback__, 0
+        while trace is not None and visited < 64:
+            code = trace.tb_frame.f_code
+            module = owned.get(code.co_filename)
+            function, line = code.co_name, trace.tb_lineno
+            if (module is not None and type(function) is str
+                    and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,79}', function)
+                    and type(line) is int and 1 <= line <= 1000000):
+                if len(row['owned_frames']) == 8:
+                    row['owned_frames'].pop(0)
+                row['owned_frames'].append({'module': module, 'function': function, 'line': line})
+            trace, visited = trace.tb_next, visited + 1
+        with self._lock:
+            if len(self.label_route_failures) < MAX_LABEL_ROUTE_DIAGNOSTICS:
+                self.label_route_failures.append(row)
+
     def evidence(self):
         with self._lock:
             result = copy.deepcopy({'responses': self.responses,
@@ -191,6 +240,8 @@ class DesktopFixture:
                 'first_server_error_overflow': self.first_server_error_overflow,
                 'active_threads': len(self._active), 'pending_threads': self._pending,
                 'cleanup_complete': self.cleanup_complete})
+            if self.label_route_failures:
+                result['label_route_failures'] = copy.deepcopy(self.label_route_failures)
         result['server_thread_alive'] = bool(self.thread and self.thread.is_alive())
         result['broker'] = self.broker.evidence() if hasattr(self, 'broker') else None
         return result
@@ -248,6 +299,20 @@ class DesktopFixture:
             base = make_handler(core)
 
             class ObservedHandler(base):
+                def dispatch_post(self, data):
+                    if self.command != 'POST' or self.path != owner.label_path:
+                        return super().dispatch_post(data)
+                    try:
+                        return super().dispatch_post(data)
+                    except Exception as error:
+                        try:
+                            owner.record_label_route_failure(error)
+                        except Exception:
+                            # Optional bookkeeping must not replace the real
+                            # exception or the production handler's original500.
+                            pass
+                        raise
+
                 def send_json(self, data, status=200, cookie=None):
                     if (self.command == 'POST' and self.path == owner.label_path and status == 200
                             and owner.hold is not None and owner.hold.kind == 'completed_reply' and not owner.hold.used):
