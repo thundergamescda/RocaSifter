@@ -2,8 +2,8 @@
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
   "status": "SOURCE_DATA_PREPARATION_ONLY_NEW_EXECUTION_UNRUN",
-  "current_public_commit": "bcc8670253fd56135327b77a9f317ee0539dc858",
-  "current_public_tree": "2a2a803215aeaf9d961aed48aeeb43bbfbfd516e",
+  "current_public_commit": "2db8db62aaaa96f70240d2079213b46d86ec6f68",
+  "current_public_tree": "7e0b32e9fab308d47d2e4337c1bc0a0d39b909a1",
   "public_copied_selection_count": 279,
   "public_source_pins": {
     "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\fixed-driver-commerce-candidate-20261123-r1\\PUBLIC_SOURCE_PINS.json",
@@ -2418,6 +2418,69 @@
     },
     "all605_132_test_bodies_and6_9_IDs_retained": true,
     "all9_smoke_requests_assertions_timeouts_except_context_API_exact": true,
+    "actual_new_execution": "UNRUN"
+  },
+  "reviewed_gunicorn_master_receipt_source_delta": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "2db8db62aaaa96f70240d2079213b46d86ec6f68",
+    "expected_parent_tree": "7e0b32e9fab308d47d2e4337c1bc0a0d39b909a1",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_GUNICORN_OWNER_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 4721,
+      "sha256": "5d8f8f648c3bc5d5892e1ba03012a141dcf372faefe0eb0056123e7938b86d6f",
+      "git_blob_sha1": "41a13867f7bf2dd9556278a019e68c486d8602d9"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 6716,
+      "sha256": "a6789093737f215eb8ada050e95c9ac060c002653ca524265842f6f2fd15156b",
+      "git_blob_sha1": "b766d5f4f93babf8ce6a47f17e69d49ddb018406"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_GUNICORN_MASTER_RECEIPT_OWNER_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 3881,
+      "sha256": "7ac4c6b60ab8fa7c51643464ea8ac7ff869db4610c4cfe8ebab2c96860b9d7c9",
+      "git_blob_sha1": "34b5c7b152f2dae0744dbd5ab05de034097efc79"
+    },
+    "source_deltas": [
+      {
+        "after": {
+          "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+          "bytes": 10630,
+          "sha256": "69effdf8b573cabb0fbf190832493edb0bb704d49e26649f7ecd8e89cd370207",
+          "git_blob_sha1": "8e465e30ec22caccbb222c9ccb4fd97a709a3cb4"
+        },
+        "before": {
+          "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+          "bytes": 8149,
+          "sha256": "ff96adf09cbf35c733a9e7be035ce358f5dc6ad793665ffd0bd8ee96e80e96e4",
+          "git_blob_sha1": "1edcbfdb75b7001f74361b495c75a1fad43fe8e6"
+        },
+        "literal_operations": 13,
+        "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+        "whole_forward_inverse_exact": true
+      },
+      {
+        "after": {
+          "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+          "bytes": 22131,
+          "sha256": "219d65c6f13f07cd55d20bbdbb2f86632c551bcfbc562e5db9e5cfe75dc8cbff",
+          "git_blob_sha1": "28f509d59248e8bb3a0a6fac18aba2271cba8a68"
+        },
+        "before": {
+          "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+          "bytes": 21551,
+          "sha256": "0e03ec6a7d9d7ca74ec2ab49691caea0989ead2ee024d3c8ae8ad96ca701da1f",
+          "git_blob_sha1": "f695a45e4d4a3ec631fb40cec857b94dbf594af9"
+        },
+        "literal_operations": 3,
+        "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+        "whole_forward_inverse_exact": true
+      }
+    ],
+    "all605_132_test_bodies_and6_9_IDs_retained": true,
+    "allGSM01_to08_request_assertion_prefix_exact": true,
+    "GSM09_original_checks_retained_and_owner_proof_stronger": true,
     "actual_new_execution": "UNRUN"
   }
 }
