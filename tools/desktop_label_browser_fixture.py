@@ -39,6 +39,7 @@ LABEL_ROUTE_MISSING_MODULES = frozenset(LABEL_ROUTE_OWNED_MODULES + (
     'reportlab.pdfbase', 'reportlab.pdfbase.pdfmetrics', 'PIL', 'PIL.Image',
     'pypdfium2', 'pypdfium2_raw', 'zxingcpp', 'barcode', 'barcode.writer',
     'numpy', 'greenlet', 'playwright', 'cryptography', 'cryptography.fernet'))
+MANAGED_WORKER_ADAPTER = None
 DEVICE_PASSWORD = 'fictional-device-password-001'
 STAFF_PASSWORD = 'fixture-staff-password'
 
@@ -290,7 +291,8 @@ class DesktopFixture:
                 owner.render_calls += 1
                 require(kwargs.get('cancel_event') is None, 'FOREIGN_WORKER_CANCELLATION_CONTEXT')
                 kwargs['cancel_event'] = owner._cancel
-                return actual_run(*args, **kwargs)
+                require(callable(MANAGED_WORKER_ADAPTER), 'REVIEWED_MANAGED_WORKER_ADAPTER_REQUIRED')
+                return MANAGED_WORKER_ADAPTER(owner, actual_run, args, kwargs)
 
             for item in (patch.object(OrdinaryLabels, '_pair', new=observed_pair),
                          patch.object(worker, 'run_pair', new=observed_run)):

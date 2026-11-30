@@ -14,6 +14,7 @@ import re
 import stat
 import sys
 import time
+import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / 'tools'
@@ -103,7 +104,7 @@ def pinned_json(path, expected=None):
 
 
 def save(name, value):
-    require(name in ('desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'platform-foundation.json', 'platform-native-mappings.json', 'desktop-runtime-failure.json', 'desktop-browser-startup.json'), 'FIXED_RUNTIME_REPORT_NAME')
+    require(name in ('desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'platform-foundation.json', 'platform-native-mappings.json', 'desktop-runtime-failure.json', 'desktop-browser-startup.json', 'desktop-label-workers.json'), 'FIXED_RUNTIME_REPORT_NAME')
     raw = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True,
                      allow_nan=False).encode('ascii')
     require(len(raw) <= 4 * 1024 * 1024, 'RUNTIME_REPORT_BOUND')
@@ -229,6 +230,425 @@ def process_identity(pid):
         'capabilities': {name: fields[name] for name in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')}}
 
 
+
+WORKER_CASES = tuple('DUI%02d' % value for value in range(1, 8))
+WORKER_ENV = {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONDONTWRITEBYTECODE': '1'}
+WORKER_REPORT = 'desktop-label-workers.json'
+WORKER_BOOTSTRAP_STAGES = frozenset(('attempt-identity', 'platform-admission', 'source-pins',
+    'package-pins', 'source-namespace', 'stdlib-path', 'native-providers', 'pre-receipt',
+    'private-import', 'real-worker-main', 'bookends', 'post-receipt'))
+WORKER_BOOTSTRAP_TYPES = frozenset(('RuntimeFailure', 'AssertionError', 'ValueError', 'TypeError',
+    'OSError', 'FileNotFoundError', 'PermissionError', 'ImportError', 'ModuleNotFoundError',
+    'MemoryError', 'KeyboardInterrupt', 'OtherException'))
+
+
+def worker_child_environment():
+    # CPython's CLI preconfiguration may coerce C before honoring -X utf8.
+    # Caller/Popen/kernel environment remains the original exact three keys.
+    observed = dict(os.environ)
+    require(set(observed) in (set(WORKER_ENV), set(WORKER_ENV) | {'LC_CTYPE'})
+            and all(observed.get(key) == value for key, value in WORKER_ENV.items())
+            and observed.get('LC_CTYPE') in (None, 'C.UTF-8', 'C.utf8', 'UTF-8'),
+            'FINITE_MANAGED_CHILD_LOCALE_ENVIRONMENT')
+    return observed
+
+
+def worker_boundary(value):
+    require(value['effective_uid'] == os.geteuid() > 0 and value['effective_gid'] == os.getegid() > 0
+            and value['no_new_privileges'] == 1 and value['seccomp'] in (0, 2)
+            and all(int(value['capabilities'][key], 16) == 0
+                    for key in ('CapInh', 'CapPrm', 'CapEff', 'CapAmb')), 'WORKER_PROCESS_BOUNDARY')
+
+
+def worker_private_json(path, value):
+    raw = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True,
+                     allow_nan=False).encode('ascii')
+    require(len(raw) <= 2 * 1024 * 1024, 'WORKER_PRIVATE_RECEIPT_BOUND')
+    require(path.parent == RUNROOT / 'runtime' and re.fullmatch(
+        r'label-worker-DUI0[1-7]-(?:contract|pre|post)\.json', path.name), 'WORKER_PRIVATE_RECEIPT_NAME')
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'wb') as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+    return pin_file(path, 2 * 1024 * 1024, readonly=False)
+
+
+def worker_read_json(path):
+    pin = pin_file(path, 2 * 1024 * 1024, readonly=False)
+    require(path.lstat().st_uid == os.geteuid() and path.lstat().st_mode & 0o077 == 0,
+            'WORKER_PRIVATE_RECEIPT_OWNER_MODE')
+    raw = path.read_bytes()
+    require(len(raw) == pin['bytes'] and hashlib.sha256(raw).hexdigest() == pin['sha256'],
+            'WORKER_PRIVATE_RECEIPT_READBACK')
+    result = json.loads(raw.decode('ascii'), object_pairs_hook=unique)
+    require(type(result) is dict, 'WORKER_PRIVATE_RECEIPT_OBJECT')
+    return result, pin
+
+
+def worker_inventory_digest(rows):
+    # Only a digest/count of the complete pinned inventory is repeated in child receipts.
+    return hashlib.sha256(json.dumps(
+        [(row['bytes'], row['sha256'], row['device'], row['inode']) for row in rows],
+        separators=(',', ':')).encode('ascii')).hexdigest()
+
+
+class OwnedLabelWorkers:
+    """Managed-CI packaging adapter; never the shipping executable/launch path."""
+    def __init__(self, environment, platform, runtime_pin):
+        import station_receiving_label_worker as worker
+        self.worker, self.environment, self.platform = worker, dict(environment), platform
+        self.runtime_pin = runtime_pin
+        self.worker_pin = pin_file(ROOT / 'station_receiving_label_worker.py', 1048576)
+        self.python = Path(sys.executable).resolve(strict=True)
+        self.python_pin = pin_file(self.python, 64 * 1024 * 1024, readonly=False)
+        self.command, self.run_pair, self.subprocess = worker._command, worker.run_pair, worker.subprocess
+        self.active, self.rows, self.seen, self.process = None, [], set(), None
+        self.lock = threading.RLock()
+
+    def run(self, fixture, actual_run, args, kwargs):
+        require(actual_run is self.run_pair and fixture.case_id in WORKER_CASES
+                and fixture.render_calls == 1 and len(args) == 4
+                and set(kwargs) == {'cancel_event'} and kwargs['cancel_event'] is fixture._cancel,
+                'EXACT_CURRENT_FIXTURE_WORKER_CALL')
+        root = Path(fixture.output) / '.ss-receipt-label-worker'
+        require(type(args[3]) is type(root) and args[3] == root and root.is_relative_to(RUNROOT / 'tmp')
+                and root.resolve(strict=True) == root and not getattr(sys, 'frozen', False),
+                'EXACT_CURRENT_FIXTURE_WORKER_ROOT')
+        with self.lock:
+            require(self.active is None and fixture.case_id not in self.seen and len(self.seen) < 7
+                    and (self.process is None or self.process.poll() is not None),
+                    'ONE_WORKER_PER_CASE_SEVEN_TOTAL_ONE_LIVE')
+            self.seen.add(fixture.case_id)
+            self.active = {'case': fixture.case_id, 'fixture': fixture,
+                'thread': threading.get_ident(), 'root': root, 'used': False}
+        owner = self
+        class ProcessAdapter:
+            DEVNULL = owner.subprocess.DEVNULL
+            TimeoutExpired = owner.subprocess.TimeoutExpired
+
+            def Popen(self, argv, **options):
+                permission = owner.permission()
+                require(permission.get('argv') == argv and set(options) == {
+                    'cwd', 'env', 'shell', 'stdin', 'stdout', 'stderr', 'creationflags'}
+                    and type(options['cwd']) is type(permission['directory'])
+                    and options['cwd'] == permission['directory'] and options['env'] == WORKER_ENV
+                    and options['shell'] is False and options['creationflags'] == 0
+                    and all(options[key] == owner.subprocess.DEVNULL for key in ('stdin', 'stdout', 'stderr')),
+                    'EXACT_ORIGINAL_WORKER_POPEN_OPTIONS')
+                process = owner.subprocess.Popen(argv, **options)
+                owner.process = process
+                permission['process'] = process
+                try:
+                    identity = process_identity(process.pid)
+                    worker_boundary(identity)
+                    require(identity['ppid'] == os.getpid(), 'WORKER_ACTUAL_PARENT')
+                    require((Path('/proc') / str(process.pid) / 'exe').resolve(strict=True) == owner.python
+                            and (Path('/proc') / str(process.pid) / 'cwd').resolve(strict=True) == permission['directory'],
+                            'WORKER_ACTUAL_EXE_AND_CWD')
+                    require(proc_bytes(process.pid, 'cmdline', 16384) ==
+                            b'\0'.join(item.encode() for item in permission['argv']) + b'\0',
+                            'WORKER_ACTUAL_ARGV')
+                    raw_env = proc_bytes(process.pid, 'environ', 4096)
+                    require(raw_env.endswith(b'\0') and dict(item.split(b'=', 1) for item in raw_env[:-1].split(b'\0')) ==
+                            {key.encode(): value.encode() for key, value in WORKER_ENV.items()}, 'WORKER_ACTUAL_ENV')
+                    require(process_identity(process.pid) == identity, 'WORKER_ACTUAL_PROCESS_BOOKEND')
+                    permission['identity'] = identity
+                except BaseException as observation_error:
+                    permission['observation_error'] = observation_error
+                    try:
+                        owner.worker._stop(process)
+                        require(process.poll() is not None, 'WORKER_FAILED_OBSERVATION_CHILD_REAPED')
+                    except BaseException:
+                        # Transfer the SAME real handle to unchanged _run before
+                        # propagating. Its original timeout/cancel/_stop then owns
+                        # cleanup; no process=None path can delete a live attempt.
+                        permission['deferred_observation_failure'] = True
+                        return process
+                    raise
+                return process
+
+        adapter = ProcessAdapter()
+        result = None
+        try:
+            require(self.worker._command is self.command and self.worker.subprocess is self.subprocess,
+                    'UNCHANGED_ORIGINAL_WORKER_LAUNCH_SEAM')
+            self.worker._command, self.worker.subprocess = self.adapt_command, adapter
+            result = actual_run(*args, **kwargs)
+            if self.permission().get('observation_error') is not None:
+                raise self.permission()['observation_error']
+            self.finish(True)
+            return result
+        except BaseException:
+            try:
+                if self.process is not None and self.process.poll() is None:
+                    self.worker._stop(self.process)
+                self.finish(False)
+            except Exception:
+                if self.active is not None and not self.active.get('receipt_recorded'):
+                    self.rows.append({'case': self.active['case'], 'successful': False,
+                                      'receipt_or_cleanup_incomplete': True})
+            if result is not None:
+                try:
+                    self.worker.cleanup_attempt(result)
+                except Exception:
+                    pass  # host custody cleanup still must prove the complete owned subtree
+            if self.permission().get('observation_error') is not None:
+                raise self.permission()['observation_error']
+            raise
+        finally:
+            self.worker._command, self.worker.subprocess = self.command, self.subprocess
+            with self.lock:
+                self.active = None
+
+    def permission(self):
+        value = self.active
+        require(value is not None and value['thread'] == threading.get_ident()
+                and value['fixture'].case_id == value['case'], 'CALLING_FIXTURE_THREAD_WORKER_PERMISSION')
+        return value
+
+    def adapt_command(self, directory, mode):
+        value = self.permission()
+        require('argv' not in value and mode == 'render' and type(directory) is type(value['root'])
+                and directory.parent == value['root'] and re.fullmatch(r'[a-f0-9]{32}', directory.name),
+                'ONE_EXACT_RENDER_ATTEMPT')
+        original = self.command(directory, mode)
+        expected = [str(self.python), '-X', 'utf8', str(ROOT / 'station_receiving_label_worker.py'),
+                    '--mode', 'render', '--input', str(directory / 'input.json'), '--stage', str(directory)]
+        require(original == expected and self.worker._environment() == WORKER_ENV,
+                'EXACT_ORIGINAL_WORKER_COMMAND_AND_ENV')
+        with self.worker._LOCK:
+            record = self.worker._OWNED.get(directory.name)
+            require(record is not None and record['directory'] == directory
+                    and record['root'] == value['root']
+                    and record['identity'] == self.worker._identity(directory),
+                    'CURRENT_WORKER_OWNED_ATTEMPT')
+        require(self.worker._attempt(directory) == directory and set(p.name for p in directory.iterdir()) == {'input.json'},
+                'EXACT_FRESH_WORKER_ATTEMPT_NAMESPACE')
+        info = directory.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+                and stat.S_IMODE(info.st_mode) == 0o700, 'WORKER_ATTEMPT_OWNER_MODE')
+        input_pin = pin_file(directory / 'input.json', 8 * 1024 * 1024, readonly=False)
+        require(0 < input_pin['bytes'] and (directory / 'input.json').lstat().st_uid == os.geteuid()
+                and (directory / 'input.json').lstat().st_mode & 0o077 == 0, 'WORKER_INPUT_OWNER_MODE_BOUND')
+        contract = {'version': 1, 'case': value['case'], 'source_sha': self.environment['SS_CI_SOURCE_SHA'],
+            'owner_nonce': self.environment['SS_DESKTOP_OWNER_NONCE'], 'parent': process_identity(os.getpid()),
+            'calling_thread': value['thread'], 'directory': str(directory), 'directory_device': info.st_dev,
+            'directory_inode': info.st_ino, 'input': input_pin, 'python': self.python_pin,
+            'runtime': self.runtime_pin, 'platform_sha256': self.environment['SS_PLATFORM_ADMISSION_SHA256']}
+        path = RUNROOT / 'runtime' / ('label-worker-' + value['case'] + '-contract.json')
+        contract_pin = worker_private_json(path, contract)
+        argv = [str(self.python), '-I', '-S', '-B', '-X', 'utf8', str(Path(__file__).resolve()),
+                '--managed-label-worker', str(path), contract_pin['sha256']]
+        value.update(directory=directory, input_pin=input_pin, contract=contract,
+                     contract_pin=contract_pin, argv=argv)
+        return argv
+
+    def consume(self, args):
+        if self.active is None:
+            return False
+        value = self.permission()
+        require(len(args) == 4 and not value['used'] and 'argv' in value, 'ONE_SHOT_WORKER_AUDIT')
+        executable, argv, cwd, environment = args
+        require(type(executable) is str and executable == str(self.python)
+                and type(argv) is list and argv == value['argv']
+                and type(cwd) is type(value['directory']) and cwd == value['directory']
+                and type(environment) is dict and environment == WORKER_ENV, 'EXACT_WORKER_AUDIT_ARGV_CWD_ENV')
+        require(pin_file(value['directory'] / 'input.json', 8 * 1024 * 1024, readonly=False) == value['input_pin']
+                and pin_file(self.python, 64 * 1024 * 1024, readonly=False) == self.python_pin
+                and pin_file(Path(__file__).resolve(), 1048576) == self.runtime_pin,
+                'WORKER_AUDIT_INPUT_INTERPRETER_AND_BOOTSTRAP_BOOKEND')
+        with self.worker._LOCK:
+            record = self.worker._OWNED.get(value['directory'].name)
+            require(record is not None and record['directory'] == value['directory']
+                    and record['root'] == value['root']
+                    and record['identity'] == self.worker._identity(value['directory'])
+                    == (value['contract']['directory_device'], value['contract']['directory_inode']),
+                    'WORKER_AUDIT_CURRENT_OWNED_DIRECTORY')
+        require(pin_file(Path(value['contract_pin']['path']), 2 * 1024 * 1024, readonly=False) == value['contract_pin']
+                and pin_file(ROOT / 'station_receiving_label_worker.py', 1048576) == self.worker_pin,
+                'WORKER_AUDIT_CONTRACT_AND_UNCHANGED_WORKER')
+        value['used'] = True  # consumed at the real audit event; never refunded
+        return True
+
+    def finish(self, successful):
+        value = self.permission()
+        require(not value.get('receipt_recorded'), 'WORKER_RECEIPT_NOT_RECORDED_TWICE')
+        process = value.get('process')
+        require(process is not None and process.poll() is not None, 'OWNED_WORKER_REAPED_BEFORE_RECEIPTS')
+        row = {'case': value['case'], 'successful': False, 'audit_consumed': value['used'],
+            'input_sha256': value['input_pin']['sha256'], 'process': value.get('identity'),
+            'exit_code': process.returncode, 'managed_CI_packaging_not_shipping_launch': True,
+            'original_command_shape': ['PINNED_PYTHON', '-X', 'utf8', 'OWNED_WORKER', '--mode', 'render',
+                                       '--input', 'OWNED_INPUT', '--stage', 'OWNED_ATTEMPT'],
+            'actual_command_shape': ['PINNED_PYTHON', '-I', '-S', '-B', '-X', 'utf8', 'OWNED_RUNTIME',
+                                     '--managed-label-worker', 'OWNED_CONTRACT', 'CONTRACT_SHA256']}
+        try:
+            # A safely bound bootstrap failure can exist even if pre could not
+            # be written. Retain its finite diagnostic before mandatory reads.
+            post_path = RUNROOT / 'runtime' / ('label-worker-' + value['case'] + '-post.json')
+            if post_path.exists():
+                failed_post, _ = worker_read_json(post_path)
+                diagnostic = failed_post.get('bootstrap_failure')
+                if diagnostic is not None:
+                    require(type(diagnostic) is dict and set(diagnostic) == {'stage', 'error_type'}
+                            and diagnostic['stage'] in WORKER_BOOTSTRAP_STAGES
+                            and diagnostic['error_type'] in WORKER_BOOTSTRAP_TYPES
+                            and failed_post['successful'] is False and failed_post['phase'] == 'post'
+                            and failed_post['case'] == value['case']
+                            and failed_post['source_sha'] == self.environment['SS_CI_SOURCE_SHA']
+                            and failed_post['contract_sha256'] == value['contract_pin']['sha256']
+                            and failed_post['process'] == value['identity'],
+                            'FINITE_FRESH_WORKER_BOOTSTRAP_FAILURE')
+                    row['bootstrap_failure'] = dict(diagnostic)
+            for phase in ('pre', 'post'):
+                data, receipt_pin = worker_read_json(RUNROOT / 'runtime' /
+                    ('label-worker-' + value['case'] + '-' + phase + '.json'))
+                require(data['case'] == value['case'] and data['source_sha'] == self.environment['SS_CI_SOURCE_SHA']
+                        and data['contract_sha256'] == value['contract_pin']['sha256']
+                        and data['input_sha256'] == value['input_pin']['sha256']
+                        and data['process'] == value['identity'] and data['phase'] == phase,
+                        'WORKER_CHILD_RECEIPT_FRESH_IDENTITY_BINDING')
+                row[phase] = data
+                row[phase + '_receipt_sha256'] = receipt_pin['sha256']
+            require(pin_file(value['directory'] / 'input.json', 8 * 1024 * 1024, readonly=False) == value['input_pin'],
+                    'WORKER_INPUT_FINAL_BOOKEND')
+            row['successful'] = bool(successful and value['used'] and process.returncode == 0
+                and row['pre']['successful'] and row['post']['successful']
+                and row['pre']['source_inventory_sha256'] == row['post']['source_inventory_sha256']
+                and row['pre']['package_inventory_sha256'] == row['post']['package_inventory_sha256'])
+            require(not successful or row['successful'], 'WORKER_COMPLETE_REAL_CHILD_RECEIPTS')
+        finally:
+            self.rows.append(row)
+            value['receipt_recorded'] = True
+
+    def report(self):
+        return {'successful': tuple(row['case'] for row in self.rows) == WORKER_CASES
+                and all(row['successful'] for row in self.rows) and self.active is None,
+            'source_sha': self.environment['SS_CI_SOURCE_SHA'], 'expected_cases': list(WORKER_CASES),
+            'max_per_case': 1, 'max_total': 7, 'max_live': 1, 'rows': self.rows,
+            'shipping_launch_or_native_isolation_claim': False}
+
+
+def managed_label_worker_main():
+    """No site/global-package fallback; execute the unchanged real worker.main."""
+    contract, process, pre = None, None, None
+    foreign_import_started = False
+    parent_bound, bootstrap_stage = False, None
+    try:
+        require(len(sys.argv) == 4 and sys.argv[1] == '--managed-label-worker'
+                and re.fullmatch(r'[a-f0-9]{64}', sys.argv[3])
+                and sys.platform == 'linux' and sys.version.split()[0] == '3.12.16'
+                and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                and sys.dont_write_bytecode and sys.flags.utf8_mode == 1, 'EXACT_MANAGED_WORKER_CHILD_ENTRY')
+        child_environment = worker_child_environment()
+        path = Path(sys.argv[2])
+        require(path.parent == RUNROOT / 'runtime' and re.fullmatch(
+            r'label-worker-DUI0[1-7]-contract\.json', path.name), 'EXACT_WORKER_CONTRACT_PATH')
+        contract, contract_pin = worker_read_json(path)
+        require(contract_pin['sha256'] == sys.argv[3] and contract['version'] == 1
+                and contract['case'] in WORKER_CASES
+                and path.name == 'label-worker-' + contract['case'] + '-contract.json'
+                and RUNROOT.name == 's-' + contract['owner_nonce']
+                and re.fullmatch(r'[a-f0-9]{40}', contract['source_sha']), 'FRESH_WORKER_CONTRACT')
+        require(pin_file(Path(sys.executable).resolve(), 64 * 1024 * 1024, readonly=False) == contract['python']
+                and pin_file(Path(__file__).resolve(), 1048576) == contract['runtime'],
+                'WORKER_EXACT_INTERPRETER_AND_BOOTSTRAP')
+        process = process_identity(os.getpid())
+        worker_boundary(process)
+        require(process['ppid'] == contract['parent']['pid']
+                and process_identity(process['ppid']) == contract['parent'], 'WORKER_PARENT_BIRTH_IDENTITY')
+        parent_bound, bootstrap_stage = True, 'attempt-identity'
+        directory = Path(contract['directory'])
+        require(directory.is_relative_to(RUNROOT / 'tmp') and Path.cwd() == directory
+                and directory.resolve(strict=True) == directory
+                and not any(p.is_symlink() for p in (directory, *directory.parents))
+                and re.fullmatch(r'[a-f0-9]{32}', directory.name), 'WORKER_OWNED_CHILD_ATTEMPT')
+        info = directory.lstat()
+        require((info.st_dev, info.st_ino) == (contract['directory_device'], contract['directory_inode'])
+                and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700
+                and set(p.name for p in directory.iterdir()) == {'input.json'}
+                and pin_file(directory / 'input.json', 8 * 1024 * 1024, readonly=False) == contract['input'],
+                'WORKER_CHILD_ATTEMPT_INPUT_IDENTITY')
+        def deny_children(event, args):
+            if event in ('subprocess.Popen', 'os.exec', 'os.posix_spawn', 'os.fork', 'os.forkpty', 'pty.spawn'):
+                raise RuntimeFailure('MANAGED_WORKER_MAY_NOT_START_CHILDREN')
+        sys.addaudithook(deny_children)
+        bootstrap_stage = 'platform-admission'
+        platform, _ = pinned_json(TOOLS / 'desktop_label_browser_platform.json', contract['platform_sha256'])
+        require(platform['execution_hold'] is None and platform['trusted_platform_execution_admitted'] is True,
+                'WORKER_REVIEWED_PLATFORM_ADMISSION')
+        bootstrap_stage = 'source-pins'
+        source_pin, sources = verify_source(platform)
+        bootstrap_stage = 'package-pins'
+        installed_pin, installed = verify_python_payload(platform)
+        bootstrap_stage = 'source-namespace'
+        exact_source_namespace(platform)
+        bootstrap_stage = 'stdlib-path'
+        require(all(Path(item).resolve().is_relative_to(Path(sys.base_prefix)) for item in sys.path),
+                'WORKER_TRUSTED_STDLIB_PATH_ONLY')
+        stdlib_paths = tuple(sys.path)
+        bootstrap_stage = 'native-providers'
+        providers_before = mapped_native_providers([os.getpid()])
+        pre = {'successful': True, 'phase': 'pre', 'case': contract['case'],
+            'source_sha': contract['source_sha'], 'contract_sha256': contract_pin['sha256'],
+            'input_sha256': contract['input']['sha256'], 'process': process,
+            'source_count': 107, 'package_count': 1202, 'distributions': 18,
+            'source_inputs_sha256': source_pin['sha256'], 'installed_ledger_sha256': installed_pin['sha256'],
+            'source_inventory_sha256': worker_inventory_digest(sources),
+            'package_inventory_sha256': worker_inventory_digest(installed),
+            'flags': {key: bool(getattr(sys.flags, key)) for key in
+                      ('isolated', 'no_site', 'ignore_environment', 'safe_path', 'dont_write_bytecode')},
+            'UTF8_mode': 1, 'locale_state': {'LC_CTYPE': child_environment.get('LC_CTYPE')},
+            'children_denied': True, 'foreign_import_started': False,
+            'native_provider_observations': providers_before}
+        bootstrap_stage = 'pre-receipt'
+        worker_private_json(RUNROOT / 'runtime' / ('label-worker-' + contract['case'] + '-pre.json'), pre)
+        sys.path[:0] = [str(PACKAGES), str(ROOT)]
+        bootstrap_stage = 'private-import'
+        foreign_import_started = True
+        import station_receiving_label_worker as worker
+        bootstrap_stage = 'real-worker-main'
+        result = worker.main(['--mode', 'render', '--input', str(directory / 'input.json'), '--stage', str(directory)])
+        require(type(result) is int, 'REAL_WORKER_MAIN_RESULT_TYPE')
+        bootstrap_stage = 'bookends'
+        for row in sources + installed + [source_pin, installed_pin, contract['runtime']]:
+            require(pin_file(row['path'], 192 * 1024 * 1024) == row, 'WORKER_SOURCE_PACKAGE_FINAL_BOOKEND')
+        require(pin_file(directory / 'input.json', 8 * 1024 * 1024, readonly=False) == contract['input'],
+                'WORKER_CHILD_INPUT_FINAL_BOOKEND')
+        recheck_platform_files(providers_before['files'])
+        providers_after = mapped_native_providers([os.getpid()])
+        exact_source_namespace(platform)
+        require(process_identity(os.getpid()) == process and worker_child_environment() == child_environment
+                and tuple(sys.path) == (str(PACKAGES), str(ROOT)) + stdlib_paths,
+                'WORKER_FINAL_PROCESS_ENV_AND_PATH_BOOKEND')
+        require(pin_file(path, 2 * 1024 * 1024, readonly=False) == contract_pin
+                and pin_file(Path(sys.executable).resolve(), 64 * 1024 * 1024, readonly=False) == contract['python'],
+                'WORKER_FINAL_CONTRACT_AND_INTERPRETER_BOOKEND')
+        post = dict(pre, successful=result == 0, phase='post', foreign_import_started=True,
+                    real_worker_main_exit_code=result, native_provider_observations=providers_after)
+        bootstrap_stage = 'post-receipt'
+        worker_private_json(RUNROOT / 'runtime' / ('label-worker-' + contract['case'] + '-post.json'), post)
+        return result
+    except (Exception, KeyboardInterrupt) as error:
+        # Only safely bound finite stage/class facts; never exception text/args,
+        # codes, request/input data, locals or raw paths. Real exit2 is retained.
+        if parent_bound and bootstrap_stage in WORKER_BOOTSTRAP_STAGES:
+            try:
+                name = type(error).__name__
+                diagnostic = {'stage': bootstrap_stage,
+                    'error_type': name if name in WORKER_BOOTSTRAP_TYPES else 'OtherException'}
+                post = dict(pre) if pre is not None else {
+                    'case': contract['case'], 'source_sha': contract['source_sha'],
+                    'contract_sha256': contract_pin['sha256'], 'process': process}
+                post.update(successful=False, phase='post', foreign_import_started=foreign_import_started,
+                            bootstrap_or_worker_incomplete=True, bootstrap_failure=diagnostic)
+                worker_private_json(RUNROOT / 'runtime' / ('label-worker-' + contract['case'] + '-post.json'), post)
+            except Exception:
+                pass
+        return 2
+
+
 class DriverGuard:
     def __init__(self, environment):
         self.environment = dict(environment, PW_LANG_NAME='python', PW_LANG_NAME_VERSION='3.12',
@@ -238,9 +658,12 @@ class DriverGuard:
         self.process = None
         self.first_identity = None
         self.observations = []
+        self.workers = None
 
     def audit(self, event, args):
         if event == 'subprocess.Popen':
+            if self.workers is not None and self.workers.consume(args):
+                return
             require(len(args) == 4, 'ACTUAL_DRIVER_AUDIT_SCHEMA')
             executable, argv, cwd, environment = args
             require(not self.spawns and executable == str(NODE) and list(argv) == self.argv
@@ -941,8 +1364,13 @@ def main():
     # Fresh source/package trees have no .pyc/.pth/customizer. The cached stdlib
     # interpreter and its ordinary platform bootstrap are separately trusted.
     sys.path[:0] = [str(PACKAGES), str(ROOT)]
+    workers = OwnedLabelWorkers(environment, platform, runtime_pin)
     guard = DriverGuard(environment)
+    guard.workers = workers
     sys.addaudithook(guard.audit)
+    from tools import desktop_label_browser_fixture as fixture_module
+    require(fixture_module.MANAGED_WORKER_ADAPTER is None, 'FRESH_MANAGED_WORKER_ADAPTER')
+    fixture_module.MANAGED_WORKER_ADAPTER = workers.run
     from playwright.sync_api import sync_playwright
     from tools.desktop_label_browser_ci import run_browser_suite
     manager, playwright, chromium = sync_playwright(), None, None
@@ -994,6 +1422,7 @@ def main():
                 driver_cleanup = guard.stopped()
         except Exception as error:
             cleanup_errors.append({'code': 'PLATFORM_DRIVER_NOT_REAPED', 'error_type': type(error).__name__})
+        save('desktop-label-workers.json', workers.report())
         save('desktop-runtime-driver.json', {'successful': successful and driver_cleanup and not cleanup_errors,
             'source_sha': environment['SS_CI_SOURCE_SHA'], 'platform_admission': platform_pin,
             'spawn_audit': guard.spawns, 'observations': guard.observations,
@@ -1019,6 +1448,8 @@ def main():
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == '--managed-label-worker':
+        raise SystemExit(managed_label_worker_main())
     try:
         main()
     except BaseException as error:

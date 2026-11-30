@@ -35,7 +35,7 @@ RUNTIME_REPORTS = frozenset(('platform-foundation.json', 'platform-native-mappin
     'desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'desktop-network-ledger.json',
     'desktop-console-ledger.json', 'desktop-page-errors.json', 'desktop-download-events.json',
     'desktop-server-errors.json', 'desktop-broker-ledger.json', 'desktop-source-before.json',
-    'desktop-source-after.json', 'desktop-sandbox.json', 'desktop-browser-summary.json'))
+    'desktop-source-after.json', 'desktop-sandbox.json', 'desktop-browser-summary.json', 'desktop-label-workers.json'))
 RUNTIME_FAILURE_REPORT = 'desktop-runtime-failure.json'
 RUNTIME_STARTUP_REPORT = 'desktop-browser-startup.json'
 HOST_REPORTS = frozenset(('host-bootstrap.json', 'host-stage-inventory.json', 'host-process-cleanup.json',
@@ -552,6 +552,19 @@ def validate_evidence(evidence):
     check(runtime['successful'] is True and [runtime[key] for key in ('flows', 'captures', 'verified_downloads', 'actual_download_events')] == [7, 14, 8, 8]
           and runtime['mandatory_distributions'] == 18 and runtime['regular_python_files'] == 1202,
           'EXACT_RUNTIME_7_14_8_8_18_1202')
+    workers, _ = read_json(evidence / 'desktop-label-workers.json')
+    check(workers['successful'] is True and tuple(workers['expected_cases']) == IDS
+          and tuple(row['case'] for row in workers['rows']) == IDS
+          and workers['max_per_case'] == workers['max_live'] == 1 and workers['max_total'] == 7
+          and all(row['successful'] is True and row['audit_consumed'] is True and row['exit_code'] == 0
+                  and row['pre']['successful'] is True and row['post']['successful'] is True
+                  and row['pre']['source_count'] == row['post']['source_count'] == 107
+                  and row['pre']['package_count'] == row['post']['package_count'] == 1202
+                  and row['pre']['distributions'] == row['post']['distributions'] == 18
+                  and row['pre']['foreign_import_started'] is False
+                  and row['post']['real_worker_main_exit_code'] == 0
+                  and row['pre']['children_denied'] is True and row['post']['children_denied'] is True
+                  for row in workers['rows']), 'SEVEN_REAL_MANAGED_WORKERS_PINNED_PRE_POST_AND_REAPED')
     check(tuple(row['name'] for row in summary['captures']) == CAPTURES
           and len(summary['downloads']) == len(summary['download_events']) == 8, 'EXACT_CAPTURE_DOWNLOAD_EVENT_COUNTS')
     events, _ = read_json(evidence / 'desktop-download-events.json')

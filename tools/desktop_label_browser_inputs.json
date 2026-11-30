@@ -145,8 +145,8 @@
     },
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 28352,
-      "sha256": "8e29e04c4ada648b75e481047f78d7de04431f7b18b812ba12a7d6fccf6a09f0"
+      "bytes": 28512,
+      "sha256": "1d700e92b85676a2f259269292fe3510cc68cb3218db7f6589d78ea7316ec94d"
     },
     {
       "path": "tools/hosted_browser_ci.py",
