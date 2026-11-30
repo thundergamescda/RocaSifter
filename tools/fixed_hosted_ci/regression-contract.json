@@ -2,8 +2,8 @@
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
   "status": "SOURCE_DATA_PREPARATION_ONLY_NEW_EXECUTION_UNRUN",
-  "current_public_commit": "5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac",
-  "current_public_tree": "0f26be67c2f16124ead6215b55424d7554691f8f",
+  "current_public_commit": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+  "current_public_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
   "public_copied_selection_count": 279,
   "public_source_pins": {
     "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\fixed-driver-commerce-candidate-20261123-r1\\PUBLIC_SOURCE_PINS.json",
@@ -13,7 +13,7 @@
   "historical_backend_commit": "426c7089d4cf89d48c652c0e51612110272c3265",
   "historical_run": "44791269200",
   "postgres": {
-    "expected_count": 604,
+    "expected_count": 605,
     "modules": [
       {
         "module": "hosted.integration",
@@ -284,8 +284,8 @@
       {
         "module": "test_label_policy_store_postgres",
         "path": "test_label_policy_store_postgres.py",
-        "bytes": 38952,
-        "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1",
+        "bytes": 40838,
+        "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57",
         "historical_byte_exact": false,
         "frozen_component_body_exact": false,
         "previous24_method_bodies_exact": true
@@ -863,6 +863,7 @@
       "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_native_security_definer_function_drift_is_rejected",
       "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_native_trigger_disable_is_catalog_drift_before_mutation",
       "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_orphan_component16_in_fresh_full_core_schema_is_not_repaired",
+      "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom",
       "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_not_null_inventory_is_exact_before_initialization",
       "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_not_null_no_inherit_drift_is_rejected",
       "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_nullable_then_unvalidated_native_not_null_both_deny_persistence",
@@ -1480,6 +1481,7 @@
         "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_native_security_definer_function_drift_is_rejected",
         "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_native_trigger_disable_is_catalog_drift_before_mutation",
         "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_orphan_component16_in_fresh_full_core_schema_is_not_repaired",
+        "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom",
         "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_not_null_inventory_is_exact_before_initialization",
         "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_not_null_no_inherit_drift_is_rejected",
         "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_nullable_then_unvalidated_native_not_null_both_deny_persistence",
@@ -1522,9 +1524,9 @@
         "test_label_postgres_store_postgres.PostgreSQLArtifactRepositoryAcceptance.test_two_real_connections_racing_same_ref_store_one_immutable_row",
         "test_label_postgres_store_postgres.PostgreSQLArtifactRepositoryAcceptance.test_wrong_content_and_bool_version_reject_before_insert"
       ],
-      "added_count": 55,
+      "added_count": 56,
       "artifact_count": 27,
-      "policy_count": 28,
+      "policy_count": 29,
       "all_cases_UNRUN": true,
       "fixture_discovery": "SOURCE_ONLY_DIRECT_DECLARATIONS_NO_IMPORT_OR_RUNTIME_DISCOVERY",
       "no_app_activation": true,
@@ -1534,8 +1536,8 @@
     }
   },
   "units": {
-    "expected_count": 126,
-    "unique_count": 126,
+    "expected_count": 132,
+    "unique_count": 132,
     "groups": [
       {
         "module": "test_hosted_browser_capture_privacy",
@@ -1774,7 +1776,7 @@
       },
       {
         "module": "test_hosted_intake_label_schema",
-        "expected_count": 27,
+        "expected_count": 33,
         "expected_test_ids": [
           "test_hosted_intake_label_schema.IntakeLabelSchemaInstallBoundaryTests.test_absent_install_uses_exact_bundled_bytes_token_binding_and_post_attestation",
           "test_hosted_intake_label_schema.IntakeLabelSchemaInstallBoundaryTests.test_autocommit_denial_precedes_all_queries_files_or_ddl",
@@ -1783,7 +1785,12 @@
           "test_hosted_intake_label_schema.IntakeLabelSchemaInstallBoundaryTests.test_exact_existing_family_is_unchanged_and_never_reads_or_executes_ddl",
           "test_hosted_intake_label_schema.IntakeLabelSchemaInstallBoundaryTests.test_partial_or_orphan_marker_denial_never_reads_sql_or_repairs",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_absent_family_is_read_only_and_never_reads_bundled_sql",
+          "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_arrays_and_quoted_boolean_words_remain_opaque_atom_tokens",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_base_schema_marker_and_required_key_facts_are_required",
+          "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_associativity_preserves_order_multiplicity_and_mixed_precedence",
+          "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_change_or_negation_and_reordered_hash_atoms_deny_catalog",
+          "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_signature_malformed_operands_delimiters_and_resource_limits_deny",
+          "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_check_atoms_preserve_literal_cast_operator_function_argument_and_arithmetic",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_deferrable_unvalidated_parent_or_wrong_noinherit_constraints_deny",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_driver_failure_has_fixed_owned_error_without_cause_or_context",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_exact_column_order_type_null_default_and_collation_are_attested",
@@ -1792,6 +1799,7 @@
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_guard_source_security_path_acl_and_trigger_bindings_are_checked",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_index_full_key_opclass_predicate_and_validity_are_checked",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_isolated_schema_qualified_guards_and_ref_oids_must_match",
+          "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_known_hash_check_94_92_boolean_grouping_attests_without_raw_token_equality",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_missing_changed_date_check_and_literal_case_are_not_accepted",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_missing_disabled_or_misbound_native_ri_trigger_denies_enforcement_claim",
           "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_native_notnull_or_fabricated_enforcement_cannot_be_legacy_fallback",
@@ -1806,12 +1814,12 @@
         ],
         "definition": {
           "path": "test_hosted_intake_label_schema.py",
-          "bytes": 32959,
-          "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a",
+          "bytes": 38784,
+          "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5",
           "historical_byte_exact": false
         },
         "summary_name": "unit-label-schema-summary.json",
-        "source_review_sha256": "4437c6e3f94ec5e8826997a3c2403785e0d111e3fba2e4e3192e114d3495e047",
+        "source_review_sha256": "28ff2cee4a5839b205b9597e9f17b9f7930547b0edce6976bd355ec1bb87cf15",
         "runtime_observation": "UNRUN"
       }
     ],
@@ -1826,7 +1834,12 @@
       "test_hosted_intake_label_schema.IntakeLabelSchemaInstallBoundaryTests.test_exact_existing_family_is_unchanged_and_never_reads_or_executes_ddl",
       "test_hosted_intake_label_schema.IntakeLabelSchemaInstallBoundaryTests.test_partial_or_orphan_marker_denial_never_reads_sql_or_repairs",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_absent_family_is_read_only_and_never_reads_bundled_sql",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_arrays_and_quoted_boolean_words_remain_opaque_atom_tokens",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_base_schema_marker_and_required_key_facts_are_required",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_associativity_preserves_order_multiplicity_and_mixed_precedence",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_change_or_negation_and_reordered_hash_atoms_deny_catalog",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_signature_malformed_operands_delimiters_and_resource_limits_deny",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_check_atoms_preserve_literal_cast_operator_function_argument_and_arithmetic",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_deferrable_unvalidated_parent_or_wrong_noinherit_constraints_deny",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_driver_failure_has_fixed_owned_error_without_cause_or_context",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_exact_column_order_type_null_default_and_collation_are_attested",
@@ -1835,6 +1848,7 @@
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_guard_source_security_path_acl_and_trigger_bindings_are_checked",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_index_full_key_opclass_predicate_and_validity_are_checked",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_isolated_schema_qualified_guards_and_ref_oids_must_match",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_known_hash_check_94_92_boolean_grouping_attests_without_raw_token_equality",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_missing_changed_date_check_and_literal_case_are_not_accepted",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_missing_disabled_or_misbound_native_ri_trigger_denies_enforcement_claim",
       "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_native_notnull_or_fabricated_enforcement_cannot_be_legacy_fallback",
@@ -2185,5 +2199,95 @@
     "native_catalog_cause": "UNOBSERVED_NO_RULE_RELAXATION",
     "all_counts_and_ids_unchanged": true,
     "new_runtime_acceptance": "UNRUN"
+  },
+  "reviewed_boolean_grouping_source_delta": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+    "expected_parent_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_BOOLEAN_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3906,
+      "sha256": "f00124268c6a1882790605b75bdabefccea86aca12f92c7cd08470d79a8851cc",
+      "git_blob_sha1": "1e55e5b2329cd83069535cc72be792be160970ea"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 7070,
+      "sha256": "aa5875e643792ec8ca259ba3902402e4e197d50c1b29fde2cc15fc1193019547",
+      "git_blob_sha1": "43caa8007aadc0abc9d0d96345e1ab67461eec2e"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_LABEL_BOOLEAN_GROUPING_R2_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 6126,
+      "sha256": "28ff2cee4a5839b205b9597e9f17b9f7930547b0edce6976bd355ec1bb87cf15",
+      "git_blob_sha1": "172e72b8df46377fdf41d28fd3e9bcc66357d0d6"
+    },
+    "source_corrections": [
+      {
+        "path": "hosted/intake_label_schema.py",
+        "before": {
+          "path": "hosted/intake_label_schema.py",
+          "bytes": 76237,
+          "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e",
+          "git_blob_sha1": "8bf67a4b37ac9132c40ac7b48996bd8f56e1481f"
+        },
+        "after": {
+          "path": "hosted/intake_label_schema.py",
+          "bytes": 78597,
+          "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3",
+          "git_blob_sha1": "2d2e61913e24ad0607aa9bcc027c788117dc8458"
+        },
+        "literal_operations": 2,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_hosted_intake_label_schema.py",
+        "before": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 32959,
+          "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a",
+          "git_blob_sha1": "cc92cb7edb9136f5bbef50f3bd1a70cbdad9b689"
+        },
+        "after": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 38784,
+          "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5",
+          "git_blob_sha1": "a49055aff69234de789252b4a442f4e9d993b3ea"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_label_policy_store_postgres.py",
+        "before": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 38952,
+          "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1",
+          "git_blob_sha1": "64aff0c2a05e79767c12c93063e124a2bfe03e3f"
+        },
+        "after": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 40838,
+          "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57",
+          "git_blob_sha1": "2d5958c4c14cf2d46eb38d2482cc5a1faf7919a3"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      }
+    ],
+    "added_PG_ids": [
+      "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom"
+    ],
+    "added_unit_ids": [
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_arrays_and_quoted_boolean_words_remain_opaque_atom_tokens",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_associativity_preserves_order_multiplicity_and_mixed_precedence",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_change_or_negation_and_reordered_hash_atoms_deny_catalog",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_signature_malformed_operands_delimiters_and_resource_limits_deny",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_check_atoms_preserve_literal_cast_operator_function_argument_and_arithmetic",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_known_hash_check_94_92_boolean_grouping_attests_without_raw_token_equality"
+    ],
+    "old604_and126_ids_and_bodies_retained": true,
+    "new_runtime_acceptance": "UNRUN",
+    "limits": "All prior user/credential/network/TLS/resource/import/source-provider/capture/delivery/ownedcleanup constraints remain. No main/deploy/merchant/Square/installedPC/originalproject change, localWindows app/native/parser/compiler/browser/Docker/securitypolicy workaround or newpaidservice."
   }
 }

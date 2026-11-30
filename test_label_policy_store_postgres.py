@@ -177,6 +177,32 @@ class PostgreSQLPolicyPersistenceAcceptance(pg_fixture._PostgreSQLSettlementFixt
             current_version_revision=evidence.revision,current_policy_hash=evidence.policy_hash)
         return store.prepare_append(expected,evidence,head)
 
+    def test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom(self):
+        import json
+        with self.database.transaction() as db:
+            version = db.execute("SELECT pg_catalog.current_setting('server_version_num')::integer AS version").fetchone()['version']
+            rows = db.execute('''SELECT k.conname,pg_catalog.pg_get_constraintdef(k.oid,FALSE) AS definition
+                FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
+                JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname=%s AND c.relname=%s AND k.conname=%s AND k.contype='c' LIMIT 2''',
+                (self.schema,'ss_intake_label_inputs','ss_intake_label_inputs_hashes_ck_v9')).fetchall()
+            state = schema_v9.inspect(db)
+        self.assertIs(type(version),int)
+        self.assertEqual(version//10000,18)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(state.state,'present')
+        spec = next(c for c in schema_v9.SCHEMA_SPEC[0].constraints if c.name==rows[0]['conname'])
+        expected = 'CHECK ('+spec.expression+')'
+        actual = rows[0]['definition']
+        expected_tokens,actual_tokens = schema_v9._check_tokens(expected),schema_v9._check_tokens(actual)
+        self.assertEqual((len(expected_tokens),len(actual_tokens)),(94,92))
+        self.assertNotEqual(expected_tokens,actual_tokens)
+        self.assertEqual(schema_v9._check_boolean_signature(expected),schema_v9._check_boolean_signature(actual))
+        print('LABEL_PG18_BOOLEAN_GROUPING_WITNESS='+json.dumps({
+            'server_version_num':version,'declared_constraint':spec.name,
+            'expected_raw_token_count':len(expected_tokens),'actual_raw_token_count':len(actual_tokens),
+            'ordered_boolean_signature_equal':True,'catalog_state':state.state},sort_keys=True,allow_nan=False))
+
     def test_empty_install_does_not_create_acceptance_clock_or_feature_defaults(self):
         self.assertEqual(self.counts(),(0,0))
         with self.database.transaction() as db:

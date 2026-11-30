@@ -4,8 +4,8 @@
   "publication_admitted": false,
   "expected_python": "3.12.16",
   "platform": "linux/amd64",
-  "project_public_basis_commit": "5a32af032bdbc0555e0d3a77fd90d21a0dfca6ac",
-  "project_public_basis_tree": "0f26be67c2f16124ead6215b55424d7554691f8f",
+  "project_public_basis_commit": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+  "project_public_basis_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
   "public_project_sources": [
     {
       "path": "browser_smoke.py",
@@ -114,8 +114,8 @@
     },
     {
       "path": "hosted/intake_label_schema.py",
-      "bytes": 76237,
-      "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e"
+      "bytes": 78597,
+      "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3"
     },
     {
       "path": "hosted/intake_label_schema.sql",
@@ -1516,8 +1516,8 @@
     },
     {
       "path": "hosted/intake_label_schema.py",
-      "bytes": 76237,
-      "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e"
+      "bytes": 78597,
+      "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3"
     },
     {
       "path": "hosted/intake_label_schema.sql",
@@ -2106,8 +2106,8 @@
     },
     {
       "path": "test_hosted_intake_label_schema.py",
-      "bytes": 32959,
-      "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a"
+      "bytes": 38784,
+      "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
     },
     {
       "path": "test_hosted_intake_postgres.py",
@@ -2381,8 +2381,8 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 38952,
-      "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1"
+      "bytes": 40838,
+      "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
@@ -2636,8 +2636,8 @@
     },
     {
       "path": "tools/hosted_ci_evidence.py",
-      "bytes": 35332,
-      "sha256": "866a9b387c0c2f01886d0001d2c3b0b7e1839e05f54db34f8ae05f0d1a8b767a"
+      "bytes": 36201,
+      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "tools/install_hosted_dependencies.py",
@@ -2838,8 +2838,8 @@
     },
     {
       "path": "fixed_hosted_ci_context.py",
-      "bytes": 12079,
-      "sha256": "cf251505d68194c06bc0242b76734817afd24c6e13cb090ba6009dffd8e31403"
+      "bytes": 12966,
+      "sha256": "061f7001da5344bbc2f63808f53f2d2380d9070f0ce559c1364dfecddb57a491"
     },
     {
       "path": "tools/fixed_hosted_ci_preflight.py",
@@ -2873,13 +2873,13 @@
     },
     {
       "path": "runtime-overlay/hosted_ci_evidence.py",
-      "bytes": 35332,
-      "sha256": "866a9b387c0c2f01886d0001d2c3b0b7e1839e05f54db34f8ae05f0d1a8b767a"
+      "bytes": 36201,
+      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "regression-contract.json",
-      "bytes": 244675,
-      "sha256": "472a8c8b6568da51a6f47a64f58ed53cdf6bd319f6c87b3ec49c41bdf3a57e9f"
+      "bytes": 251538,
+      "sha256": "71f2b754a493d2034e66d0af4cefbc9d6edce9c25ad4d0e3ecd1352df26cf862"
     },
     {
       "path": "public-source-pins.json",
@@ -3230,7 +3230,7 @@
   ],
   "runtime_overlay": {
     "target": "tools/hosted_ci_evidence.py",
-    "only": "Six exact evidence edits: original isolated PG child and PostgreSQL180007 probe,604 total,126-unit text,27 exact catalog IDs and one additional UNIT_GROUP. All549/99 old bodies and TLS/schema checks preserved.",
+    "only": "Six exact historical-to-runtime substitutions retained: isolated PG child, PostgreSQL180007 probe,605PG total,132-unit text,33 exact catalog IDs and the same ninth UNIT_GROUP. All old604/126/6/9 bodies and TLS/catalog/cleanup checks retained.",
     "literal_changes": 6
   },
   "wheels": [
@@ -10810,8 +10810,8 @@
     "binary",
     "pool"
   ],
-  "expected_pg_cases": 604,
-  "expected_unit_cases": 126,
+  "expected_pg_cases": 605,
+  "expected_unit_cases": 132,
   "separate_provenance_guard_ids": 6,
   "postgres_image": {
     "historical18_6": "SECURITY_HOLD",
@@ -10863,8 +10863,8 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 38952,
-      "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1"
+      "bytes": 40838,
+      "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
@@ -10873,8 +10873,8 @@
     },
     {
       "path": "test_hosted_intake_label_schema.py",
-      "bytes": 32959,
-      "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a"
+      "bytes": 38784,
+      "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
     }
   ],
   "reviewed_ledger16_source_corrections": {
@@ -10997,7 +10997,7 @@
     "source6_review_sha256": "4437c6e3f94ec5e8826997a3c2403785e0d111e3fba2e4e3192e114d3495e047",
     "original_grant_parent": "a4934e36dfcdad5eb00e2aba197a59a12f7cf07d"
   },
-  "conditional_ci_authority": {
+  "predecessor_catalog_604126_ci_authority": {
     "issuer": "/root",
     "grant_file": "ROOT_MAINTAINED604126_CATALOG_DIAGNOSTIC_CONDITIONAL_CI_GRANT_20261127_r1.json",
     "grant_sha256": "51ea3b7b523a6424d3660a6d805deb61b4a88a26da42809b22f10dfb8e12a8bc",
@@ -11015,5 +11015,109 @@
     "diagnostic_authority": "A diagnostic may reveal the native post-install mismatch. It never authorizes install or replaces any assertion. Unchanged failed validation must still fail the test.",
     "acceptance": "UNRUN",
     "native_shipping_production_legal_or_feature_admission": false
+  },
+  "conditional_ci_authority": {
+    "issuer": "/root",
+    "grant_file": "ROOT_MAINTAINED605132_BOOLEAN_CONDITIONAL_CI_GRANT_20261130_r1.json",
+    "grant_sha256": "f00124268c6a1882790605b75bdabefccea86aca12f92c7cd08470d79a8851cc",
+    "grant_status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+    "expected_parent_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
+    "source_package_sha256": "aa5875e643792ec8ca259ba3902402e4e197d50c1b29fde2cc15fc1193019547",
+    "independent_source_review_sha256": "28ff2cee4a5839b205b9597e9f17b9f7930547b0edce6976bd355ec1bb87cf15",
+    "scope": "One initial new full dedicated managed GitHubUbuntu24.04 job with nonce-owned standardDocker and fictional DB/TLS fixtures.35minute workflow/build600/test1800 limits. Exact merged source/count/grant/canonical all-leaf map and single-parent review before a fresh isolated preview branch. Preserve prior failed runs; no rerun authority.",
+    "retained_limits": "All prior user/credential/network/TLS/resource/import/source-provider/capture/delivery/ownedcleanup constraints remain. No main/deploy/merchant/Square/installedPC/originalproject change, localWindows app/native/parser/compiler/browser/Docker/securitypolicy workaround or newpaidservice.",
+    "acceptance": "UNRUN",
+    "native_shipping_production_legal_or_feature_admission": false
+  },
+  "reviewed_boolean_grouping_source_corrections": {
+    "status": "CONDITIONAL_PENDING_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
+    "expected_parent": "060756edc34ff7229bd2c0b049c95ae65f4e72bd",
+    "expected_parent_tree": "72348bc73f521af219d94c52ba25caf7ae5427ee",
+    "grant": {
+      "path": "ROOT_MAINTAINED605132_BOOLEAN_CONDITIONAL_CI_GRANT_20261130_r1.json",
+      "bytes": 3906,
+      "sha256": "f00124268c6a1882790605b75bdabefccea86aca12f92c7cd08470d79a8851cc",
+      "git_blob_sha1": "1e55e5b2329cd83069535cc72be792be160970ea"
+    },
+    "source_package": {
+      "path": "SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 7070,
+      "sha256": "aa5875e643792ec8ca259ba3902402e4e197d50c1b29fde2cc15fc1193019547",
+      "git_blob_sha1": "43caa8007aadc0abc9d0d96345e1ab67461eec2e"
+    },
+    "independent_source_review": {
+      "path": "INDEPENDENT_LABEL_BOOLEAN_GROUPING_R2_SOURCE_REVIEW_20261130_r1.json",
+      "bytes": 6126,
+      "sha256": "28ff2cee4a5839b205b9597e9f17b9f7930547b0edce6976bd355ec1bb87cf15",
+      "git_blob_sha1": "172e72b8df46377fdf41d28fd3e9bcc66357d0d6"
+    },
+    "source_corrections": [
+      {
+        "path": "hosted/intake_label_schema.py",
+        "before": {
+          "path": "hosted/intake_label_schema.py",
+          "bytes": 76237,
+          "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e",
+          "git_blob_sha1": "8bf67a4b37ac9132c40ac7b48996bd8f56e1481f"
+        },
+        "after": {
+          "path": "hosted/intake_label_schema.py",
+          "bytes": 78597,
+          "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3",
+          "git_blob_sha1": "2d2e61913e24ad0607aa9bcc027c788117dc8458"
+        },
+        "literal_operations": 2,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_hosted_intake_label_schema.py",
+        "before": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 32959,
+          "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a",
+          "git_blob_sha1": "cc92cb7edb9136f5bbef50f3bd1a70cbdad9b689"
+        },
+        "after": {
+          "path": "test_hosted_intake_label_schema.py",
+          "bytes": 38784,
+          "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5",
+          "git_blob_sha1": "a49055aff69234de789252b4a442f4e9d993b3ea"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      },
+      {
+        "path": "test_label_policy_store_postgres.py",
+        "before": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 38952,
+          "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1",
+          "git_blob_sha1": "64aff0c2a05e79767c12c93063e124a2bfe03e3f"
+        },
+        "after": {
+          "path": "test_label_policy_store_postgres.py",
+          "bytes": 40838,
+          "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57",
+          "git_blob_sha1": "2d5958c4c14cf2d46eb38d2482cc5a1faf7919a3"
+        },
+        "literal_operations": 1,
+        "full_roundtrip_verified": true
+      }
+    ],
+    "added_PG_ids": [
+      "test_label_policy_store_postgres.PostgreSQLPolicyPersistenceAcceptance.test_pg18_native_hash_check_grouping_has_92_tokens_and_preserves_every_atom"
+    ],
+    "added_unit_ids": [
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_arrays_and_quoted_boolean_words_remain_opaque_atom_tokens",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_associativity_preserves_order_multiplicity_and_mixed_precedence",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_change_or_negation_and_reordered_hash_atoms_deny_catalog",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_boolean_signature_malformed_operands_delimiters_and_resource_limits_deny",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_check_atoms_preserve_literal_cast_operator_function_argument_and_arithmetic",
+      "test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_known_hash_check_94_92_boolean_grouping_attests_without_raw_token_equality"
+    ],
+    "old604_and126_ids_and_bodies_retained": true,
+    "new_runtime_acceptance": "UNRUN",
+    "limits": "All prior user/credential/network/TLS/resource/import/source-provider/capture/delivery/ownedcleanup constraints remain. No main/deploy/merchant/Square/installedPC/originalproject change, localWindows app/native/parser/compiler/browser/Docker/securitypolicy workaround or newpaidservice."
   }
 }

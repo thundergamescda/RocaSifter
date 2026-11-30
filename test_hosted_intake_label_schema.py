@@ -169,6 +169,106 @@ class IntakeLabelSchemaMetadataTests(unittest.TestCase):
         self.assertEqual(str(denied.exception),'Shared label schema requires reviewed operator setup or recovery.')
         self.assertIsNone(denied.exception.__cause__); self.assertIsNone(denied.exception.__context__)
         self.assertEqual(db.invalid_queries,[]); self.assertEqual(db.ddl,[]); self.assertEqual(db.controls,[])
+    def test_known_hash_check_94_92_boolean_grouping_attests_without_raw_token_equality(self):
+        metadata = catalog()
+        row = next(r for r in family_constraints(metadata,'c') if r['name']=='ss_intake_label_inputs_hashes_ck_v9')
+        expected = row['check_definition']
+        first_pair = "((octet_length(plan_hash) = 64) AND (plan_hash ~ '^[0-9a-f]{64}$'::text))"
+        self.assertEqual(expected.count(first_pair),1)
+        actual = expected.replace(first_pair,first_pair[1:-1],1)
+        self.assertEqual((len(schema._check_tokens(expected)),len(schema._check_tokens(actual))),(94,92))
+        self.assertNotEqual(schema._check_tokens(expected),schema._check_tokens(actual))
+        self.assertEqual(schema._check_boolean_signature(expected),schema._check_boolean_signature(actual))
+        row['check_definition'] = actual
+        db = ScriptedCatalog(metadata)
+        self.assertEqual(schema.inspect(db).state,'present')
+        self.assertEqual(db.ddl,[])
+        self.assertEqual(db.controls,[])
+
+    def test_boolean_associativity_preserves_order_multiplicity_and_mixed_precedence(self):
+        signature = schema._check_boolean_signature
+        for left,right in (
+            ('CHECK (a AND (b AND c))','CHECK ((a AND b) AND c)'),
+            ('CHECK (a OR (b OR c))','CHECK ((a OR b) OR c)'),
+            ('CHECK (a OR b AND c)','CHECK (a OR (b AND c))'),
+        ):
+            with self.subTest(left=left):self.assertEqual(signature(left),signature(right))
+        for left,right in (
+            ('CHECK (a AND b)','CHECK (b AND a)'),
+            ('CHECK (a AND a)','CHECK (a)'),
+            ('CHECK (a OR (b AND c))','CHECK ((a OR b) AND c)'),
+            ('CHECK (NOT (a AND b))','CHECK (NOT a AND b)'),
+            ('CHECK (NOT (a OR b))','CHECK (NOT a OR b)'),
+            ('CHECK (a AND b)','CHECK (a OR b)'),
+        ):
+            with self.subTest(left=left):self.assertNotEqual(signature(left),signature(right))
+
+    def test_boolean_change_or_negation_and_reordered_hash_atoms_deny_catalog(self):
+        needle = "((octet_length(plan_hash) = 64) AND (plan_hash ~ '^[0-9a-f]{64}$'::text))"
+        replacements = (
+            needle.replace(' AND ',' OR ',1),
+            '(NOT '+needle+')',
+            "((plan_hash ~ '^[0-9a-f]{64}$'::text) AND (octet_length(plan_hash) = 64))",
+        )
+        for replacement in replacements:
+            with self.subTest(replacement=replacement):
+                metadata = catalog()
+                row = next(r for r in family_constraints(metadata,'c') if r['name']=='ss_intake_label_inputs_hashes_ck_v9')
+                self.assertEqual(row['check_definition'].count(needle),1)
+                before = row['check_definition']
+                row['check_definition'] = before.replace(needle,replacement,1)
+                self.assertNotEqual(row['check_definition'],before)
+                self.assertDenied(ScriptedCatalog(metadata))
+
+    def test_check_atoms_preserve_literal_cast_operator_function_argument_and_arithmetic(self):
+        mutations = (
+            ("'^[0-9a-f]{64}$'","'^[0-9A-F]{64}$'"),
+            ('::text','::varchar'),
+            ('octet_length(plan_hash)','length(plan_hash)'),
+            ('octet_length(plan_hash)','octet_length(input_hash)'),
+            ('octet_length(plan_hash) = 64','octet_length(plan_hash) >= 64'),
+            ('octet_length(plan_hash) = 64','(octet_length(plan_hash) + 1) = 64'),
+        )
+        for old,new in mutations:
+            with self.subTest(old=old,new=new):
+                metadata = catalog()
+                row = next(r for r in family_constraints(metadata,'c') if r['name']=='ss_intake_label_inputs_hashes_ck_v9')
+                self.assertIn(old,row['check_definition'])
+                before = row['check_definition']
+                row['check_definition'] = before.replace(old,new,1)
+                self.assertNotEqual(row['check_definition'],before)
+                self.assertDenied(ScriptedCatalog(metadata))
+        signature = schema._check_boolean_signature
+        for left,right in (
+            ('CHECK ((a + b) * c > 0)','CHECK (a + b * c > 0)'),
+            ('CHECK (f(a AND (b AND c)))','CHECK (f((a AND b) AND c))'),
+            ('CHECK (NOT (a AND (b AND c)))','CHECK (NOT ((a AND b) AND c))'),
+        ):
+            with self.subTest(left=left):self.assertNotEqual(signature(left),signature(right))
+
+    def test_arrays_and_quoted_boolean_words_remain_opaque_atom_tokens(self):
+        for value in (
+            "CHECK (flag = ANY (ARRAY['AND'::text,'OR (x)'::text,'NOT ]'::text]))",
+            'CHECK (ARRAY[a AND (b AND c),d] = ARRAY[e,f])',
+            'CHECK ("AND" = "OR")',
+            "CHECK (name = 'O''R (AND)')",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(schema._check_boolean_signature(value),('atom',schema._check_tokens(value)))
+        self.assertNotEqual(
+            schema._check_boolean_signature('CHECK (ARRAY[a AND (b AND c),d] = ARRAY[e,f])'),
+            schema._check_boolean_signature('CHECK (ARRAY[(a AND b) AND c,d] = ARRAY[e,f])'))
+
+    def test_boolean_signature_malformed_operands_delimiters_and_resource_limits_deny(self):
+        for value in (None,True,'CHECK','CHECK ()','CHECK (a AND)','CHECK (OR a)',
+                      'CHECK (a OR ( ))','CHECK ([a))','CHECK (a]','CHECK ((a)',
+                      'CHECK ('+'('*65+'a'+')'*65+')',
+                      'CHECK ('+' AND '.join('a' for _ in range(1025))+')',
+                      'CHECK ('+' '.join('a' for _ in range(4097))+')',
+                      'CHECK ('+'a'*32769+')'):
+            with self.subTest(value_type=type(value).__name__,value_length=len(value) if type(value) is str else None):
+                with self.assertRaises(schema.LabelSchemaError):schema._check_boolean_signature(value)
+
     def test_absent_family_is_read_only_and_never_reads_bundled_sql(self):
         db = ScriptedCatalog(present=False)
         with patch.object(schema.Path,'read_bytes',side_effect=AssertionError('Unexpected file IO.')):

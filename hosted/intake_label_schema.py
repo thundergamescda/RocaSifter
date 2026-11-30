@@ -371,6 +371,69 @@ def _check_tokens(value):
         tokens = tokens[1:-1]
     return tokens
 
+def _check_boolean_signature(value):
+    """Compare ordered AND/OR grouping only; every atom remains an opaque token tuple.
+
+    This is a bounded matcher for the fixed CHECK specifications, not a SQL
+    parser. NOT, function/ARRAY contents, casts and arithmetic are never rewritten.
+    PostgreSQL may flatten same-operator BoolExpr groups during parsing/deparsing.
+    """
+    tokens = _sql_tokens(value)
+    if not tokens or tokens[0] != 'check' or len(tokens) > 4096:
+        _fail()
+    tokens = tokens[1:]
+    closes, stack = {}, []
+    for index, token in enumerate(tokens):
+        if token in ('(', '['):
+            stack.append((token, index))
+            if len(stack) > 64:
+                _fail()
+        elif token in (')', ']'):
+            if not stack or stack[-1][0] != ( '(' if token == ')' else '[' ):
+                _fail()
+            _, opening = stack.pop()
+            closes[opening] = index
+    if stack:
+        _fail()
+    nodes = 0
+
+    def expression(start, end, level):
+        nonlocal nodes
+        nodes += 1
+        if nodes > 1024 or level > 64:
+            _fail()
+        while start < end and tokens[start] == '(' and closes[start] == end - 1:
+            start += 1
+            end -= 1
+        if start == end:
+            _fail()
+        # OR has lower precedence than AND. Skip complete parenthesis/ARRAY
+        # ranges so operators inside atoms never become expression separators.
+        for operator in ('or', 'and'):
+            separators, cursor = [], start
+            while cursor < end:
+                token = tokens[cursor]
+                if token in ('(', '['):
+                    cursor = closes[cursor] + 1
+                    continue
+                if token == operator:
+                    separators.append(cursor)
+                cursor += 1
+            if separators:
+                children, first = [], start
+                for last in (*separators, end):
+                    child = expression(first, last, level + 1)
+                    if child[0] == operator:
+                        children.extend(child[1])
+                    else:
+                        children.append(child)
+                    first = last + 1
+                return (operator, tuple(children))
+        return ('atom', tokens[start:end])
+
+    return expression(0, len(tokens), 0)
+
+
 _CONTEXT_FIELDS = ('schema_oid', 'schema_name', 'timezone', 'server_version_num',
                    'date_style', 'interval_style', 'replication_role',
                    'server_encoding', 'client_encoding')
@@ -591,7 +654,7 @@ def _check_constraints(spec, rows, schema, objects, major):
         if constraint.kind == 'c':
             if row['check_definition'] is None:
                 _fail()
-            if _check_tokens(row['check_definition']) != _check_tokens('CHECK (' + constraint.expression + ')'):
+            if _check_boolean_signature(row['check_definition']) != _check_boolean_signature('CHECK (' + constraint.expression + ')'):
                 _fail()
         elif tuple(row['columns']) != constraint.columns:
             _fail()

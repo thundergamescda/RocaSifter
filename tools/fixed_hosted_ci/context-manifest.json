@@ -114,8 +114,8 @@
     },
     {
       "path": "hosted/intake_label_schema.py",
-      "bytes": 76237,
-      "sha256": "4a00fc88c035e019a3c4c4da32a93aa298a82678c71e8b456b9a264c213f437e"
+      "bytes": 78597,
+      "sha256": "8293784fc54b770e8a117d23990dd513f0c1ab78200ce78da5d02b928dbb70f3"
     },
     {
       "path": "hosted/intake_label_schema.sql",
@@ -704,8 +704,8 @@
     },
     {
       "path": "test_hosted_intake_label_schema.py",
-      "bytes": 32959,
-      "sha256": "63065132f0bc14c3b0087d5298fe51666b61e6f5089d5d0a170c115875d84b9a"
+      "bytes": 38784,
+      "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
     },
     {
       "path": "test_hosted_intake_postgres.py",
@@ -979,8 +979,8 @@
     },
     {
       "path": "test_label_policy_store_postgres.py",
-      "bytes": 38952,
-      "sha256": "89171367c61b7e4e8597f56bbfa87357a16b872358a3174096f2778c31abaee1"
+      "bytes": 40838,
+      "sha256": "a8cf0a5356f3a7fd95cb6d6b38aeb5cfe0dac3a7a34747107cfcea806ce69c57"
     },
     {
       "path": "test_label_postgres_store_postgres.py",
@@ -1189,13 +1189,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 480852,
-      "sha256": "dd03e83143771d19089fc4794032b4dd8c61c82da3223da2aff4e04dfcf41d6f"
+      "bytes": 487095,
+      "sha256": "dd730053d53372cf4f24f8ada9623144e7c9de17416ccb61e357da0e1056b93b"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
-      "bytes": 12079,
-      "sha256": "cf251505d68194c06bc0242b76734817afd24c6e13cb090ba6009dffd8e31403"
+      "bytes": 12966,
+      "sha256": "061f7001da5344bbc2f63808f53f2d2380d9070f0ce559c1364dfecddb57a491"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
@@ -1244,13 +1244,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 244675,
-      "sha256": "472a8c8b6568da51a6f47a64f58ed53cdf6bd319f6c87b3ec49c41bdf3a57e9f"
+      "bytes": 251538,
+      "sha256": "71f2b754a493d2034e66d0af4cefbc9d6edce9c25ad4d0e3ecd1352df26cf862"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
-      "bytes": 35332,
-      "sha256": "866a9b387c0c2f01886d0001d2c3b0b7e1839e05f54db34f8ae05f0d1a8b767a"
+      "bytes": 36201,
+      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_ci_preflight.py",
