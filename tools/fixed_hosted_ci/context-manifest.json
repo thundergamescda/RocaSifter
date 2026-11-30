@@ -1189,8 +1189,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 493956,
-      "sha256": "e8805ac18ce133528328444eb422a632718c4fc2c9e301ce60fd4161966e4451"
+      "bytes": 497647,
+      "sha256": "095c0d946637c4c5b0477241011103b57c220092f45dba8bf63b093d1dd2914e"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
@@ -1244,8 +1244,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 255402,
-      "sha256": "7354acba5141776e987f5adb9fba0fa36ccd8a6208ce4cbb301922d2a18fa215"
+      "bytes": 257491,
+      "sha256": "0dcdbbd4180e44288e1e0e529d01ea49f73b1679ea59cf07a4116ce0c56ebc58"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
@@ -1259,8 +1259,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
-      "bytes": 21511,
-      "sha256": "7c44aa56876e7cbd7bab9e60609836127356a173f04e9a26ecd51ce20e51203e"
+      "bytes": 21551,
+      "sha256": "0e03ec6a7d9d7ca74ec2ab49691caea0989ead2ee024d3c8ae8ad96ca701da1f"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_native_data.py",

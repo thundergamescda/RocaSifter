@@ -5,6 +5,7 @@ preflight. No acceptance definition, financial/provider operation or schema is
 created here. Loopback HTTP is the explicit trusted proxy-to-WSGI hop only; the
 unchanged hosted HTTPS/TLS-negative and real PostgreSQL TLS gates remain required.
 """
+from contextlib import closing
 from datetime import datetime, timezone
 import base64
 import hashlib
@@ -253,7 +254,7 @@ def run(preflight, admission):
 
             health(request())
             success('GSM02', {'health_200': True, 'real_security_headers': True})
-            with http.client.HTTPConnection('127.0.0.1', PORT, timeout=10) as connection:
+            with closing(http.client.HTTPConnection('127.0.0.1', PORT, timeout=10)) as connection:
                 first = request(connection=connection)
                 health(first)
                 check(connection.sock is not None and first[3] is False, 'KEEPALIVE_FIRST_SOCKET')
