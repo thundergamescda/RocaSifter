@@ -32,8 +32,8 @@ jobs:
       - name: Bind actual current run and numeric job through read-only GitHub API
         id: platform_metadata
         env:
-          SS_PLATFORM_METADATA_SOURCE_SHA256: a06ce961d0113c475566eca9ff74e3f47adac0232482efb0f17c210cfa00af1a
-          SS_PLATFORM_ROOT_GRANT_SHA256: 1c4fe70d12db35590aabd436d51887a369c8777f279fd78dffc88de12a531cda
+          SS_PLATFORM_METADATA_SOURCE_SHA256: 308e9992898ee916a669f8dbf3588b84499109fd8f866d5ee2ddd52860070801
+          SS_PLATFORM_ROOT_GRANT_SHA256: f60a4788887a5a1593eb8fc607b5d28c4d62f664c1e9f01cfacd43aae589ef4a
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_desktop_label_platform_metadata.py
       - name: Run all sixteen owned UI flows and preserve original failure evidence

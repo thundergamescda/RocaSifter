@@ -99,7 +99,7 @@ def stock_chrome_version(home):
         check(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+', version), 'STOCK_CHROME_VERSION_FORMAT')
         numbers = tuple(int(value) for value in version.split('.'))
         check((numbers[0] == 157 and numbers >= (157, 0, 8103, 78))
-              or numbers == (158, 0, 8127, 36), 'ADMITTED_OFFICIAL_CHROME157_OR_EXACT158')
+              or numbers in ((158, 0, 8127, 36), (158, 0, 8127, 88)), 'ADMITTED_OFFICIAL_CHROME157_OR_EXACT158')
         check(pin(binary, 384 * 1024 * 1024) == before, 'STOCK_CHROME_VERSION_BINARY_BOOKEND')
         return {'version': version, 'binary': before, 'argv': [str(binary), '--product-version'],
                 'returncode': 0, 'query_only_not_browser_or_application_acceptance': True}

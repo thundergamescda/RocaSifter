@@ -44,8 +44,8 @@
     },
     {
       "path": "tools/desktop_label_browser_platform.json",
-      "bytes": 1883,
-      "sha256": "5bebf4fb2ffd397cd28da0d051a785240c564c8794e09796d7f13d34ae2d1f78"
+      "bytes": 1890,
+      "sha256": "82bdbc56aa6453e58cc99776da55a461d06263fd8ec8404bfc2c6374b6cfbede"
     },
     {
       "path": "tools/desktop_label_platform_host.py",

@@ -7,7 +7,7 @@
   "conditional_node_api_scope_sha256": null,
   "native_image_flags_inherited": false,
   "browser_path": "/opt/google/chrome/chrome",
-  "browser_version_pattern": "(?:157\\.[0-9]+\\.[0-9]+\\.[0-9]+|158\\.0\\.8127\\.36)",
+  "browser_version_pattern": "(?:157\\.[0-9]+\\.[0-9]+\\.[0-9]+|158\\.0\\.8127\\.(?:36|88))",
   "source_inputs_sha256": "06b30d0a08860d103271c51df043182cd7c6712749a87d75a793260aecc5fe52",
   "installed_files_sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96",
   "runtime_source_files": [
