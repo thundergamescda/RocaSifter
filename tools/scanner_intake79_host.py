@@ -170,7 +170,7 @@ def main():
     controls_path = repo / 'tools/scanner_intake79_controls.json'
     controls, controls_pin = h.read_json(controls_path, grant['controls_sha256'])
     h.check(set(controls) == {'format', 'source_count', 'files'} and controls['format'] == 'stock-and-sleeve:scanner-intake79-controls:v1'
-        and type(controls['source_count']) is int and controls['source_count'] == 112
+        and type(controls['source_count']) is int and controls['source_count'] == 115
         and type(controls['files']) is list and len(controls['files']) == 8
         and {row['path'] for row in controls['files']} == CONTROL_NAMES, 'SCANNER79_EXACT_CONTROLS')
     pins, rows = [], {}
@@ -212,7 +212,7 @@ def main():
         inputs, _ = h.read_json(repo / 'tools/scanner_intake79_inputs.json')
         cases, _ = h.read_json(repo / 'tools/scanner_intake79_cases.json')
         h.check(set(inputs) == {'format', 'sources'} and inputs['format'] == 'stock-and-sleeve:scanner-intake79-inputs:v1'
-            and type(inputs['sources']) is list and len(inputs['sources']) == 112, 'SCANNER79_SOURCE112')
+            and type(inputs['sources']) is list and len(inputs['sources']) == 115, 'SCANNER79_SOURCE115')
         h.check(set(cases) == {'format', 'expected_ids'} and cases['format'] == 'stock-and-sleeve:scanner-intake79-cases:v1'
             and type(cases['expected_ids']) is list and len(cases['expected_ids']) == len(set(cases['expected_ids'])) == 79, 'SCANNER79_IDS79')
         wheel_spec, _ = h.read_json(repo / 'tools/desktop_label_platform_wheels.json', WHEELS_SHA)
@@ -247,7 +247,7 @@ def main():
         for path in sorted((p for p in packages.rglob('*') if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
             os.chmod(path, 0o555)
         stage_pins += list(installed.values())
-        h.save(delivery / 'scanner79-stage.json', {'source_inputs': 112, 'distributions': 18, 'package_files': 1202,
+        h.save(delivery / 'scanner79-stage.json', {'source_inputs': 115, 'distributions': 18, 'package_files': 1202,
             'source_and_package_pins': stage_pins, 'archives': downloads, 'controls_pin': controls_pin})
         child_env = {'PATH': '/usr/bin:/bin', 'HOME': str(runroot / 'home'), 'USER': 'ss-ci', 'LOGNAME': 'ss-ci',
             'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TMPDIR': str(runroot / 'tmp'),

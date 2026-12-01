@@ -143,7 +143,7 @@ def save(name, value):
 def custody(r, controls, control_pin):
     inputs, _ = r.pinned_json(TOOLS / 'scanner_intake79_inputs.json')
     require(set(inputs) == {'format', 'sources'} and inputs['format'] == 'stock-and-sleeve:scanner-intake79-inputs:v1'
-        and type(inputs['sources']) is list and len(inputs['sources']) == 112, 'SCANNER79_INPUTS112')
+        and type(inputs['sources']) is list and len(inputs['sources']) == 115, 'SCANNER79_INPUTS115')
     expected, folded, pins = {}, set(), []
     for row in inputs['sources'] + controls['files']:
         require(type(row) is dict and set(row) == {'path', 'bytes', 'sha256'}, 'SCANNER79_PIN_ROW')
@@ -180,7 +180,7 @@ def custody(r, controls, control_pin):
             pins.append(pin)
     require(actual_names == set(expected) and actual_dirs == expected_dirs, 'SCANNER79_EXACT_SOURCE_NAMESPACE')
     installed_pin, package_pins = r.verify_python_payload({'installed_files_sha256': INSTALLED_SHA})
-    return {'source_inputs': 112, 'source_files': sorted(pins, key=lambda row: row['path']),
+    return {'source_inputs': 115, 'source_files': sorted(pins, key=lambda row: row['path']),
         'installed_ledger': installed_pin, 'package_files': sorted(package_pins, key=lambda row: row['path']), 'distributions': 18, 'regular_package_files': 1202}
 
 
@@ -394,7 +394,7 @@ def main():
             and all(int(identity['capabilities'][name], 16) == 0 for name in ('CapInh', 'CapPrm', 'CapEff', 'CapAmb')), 'SCANNER79_PROCESS_BOUNDARY')
         controls, control_pin = r.pinned_json(TOOLS / 'scanner_intake79_controls.json', environment['SS_SCANNER79_CONTROLS_SHA256'])
         require(set(controls) == {'format', 'source_count', 'files'} and controls['format'] == 'stock-and-sleeve:scanner-intake79-controls:v1'
-            and type(controls['source_count']) is int and controls['source_count'] == 112, 'SCANNER79_CONTROL_SCOPE')
+            and type(controls['source_count']) is int and controls['source_count'] == 115, 'SCANNER79_CONTROL_SCOPE')
         runtime_pin = r.pin_file(Path(__file__).resolve(), 1048576)
         require(runtime_pin['sha256'] == environment['SS_SCANNER79_RUNTIME_SHA256'], 'SCANNER79_ACTUAL_RUNTIME_PIN')
         cases, _ = r.pinned_json(TOOLS / 'scanner_intake79_cases.json')

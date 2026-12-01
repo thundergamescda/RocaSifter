@@ -1,16 +1,16 @@
 {
   "format": "stock-and-sleeve:scanner-intake79-controls:v1",
-  "source_count": 112,
+  "source_count": 115,
   "files": [
     {
       "path": "tools/scanner_intake79_host.py",
       "bytes": 20612,
-      "sha256": "8fea96bbb4126121b38684534d50060c7a329b135d89ca42da8deacfeb74547f"
+      "sha256": "51c3d505d2daf37c9e62ec31cf23bacef648e275aa56247b6c8637bc006b0e4c"
     },
     {
       "path": "tools/scanner_intake79_runtime.py",
       "bytes": 33142,
-      "sha256": "e9eaac6be7be4a493e53d374446d9af747539a03d953b30ae6009357186dd28f"
+      "sha256": "9866319c1f4c93b18c18a663b65b3d86c321eb6b43600ca5616f571229de8776"
     },
     {
       "path": "tools/scanner_intake79_desktop_host_helper.py",
@@ -34,8 +34,8 @@
     },
     {
       "path": "tools/scanner_intake79_inputs.json",
-      "bytes": 17871,
-      "sha256": "5034aa16a49ed98d40654652714a6a624d41a07fcf928de6f0225eafb1a919dd"
+      "bytes": 18351,
+      "sha256": "6457a444c5f04628debb744e34b70a168c2b73ae798d5af8795b89554b267e83"
     },
     {
       "path": "tools/scanner_intake79_cases.json",

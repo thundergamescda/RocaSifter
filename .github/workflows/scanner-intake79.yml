@@ -18,7 +18,7 @@ jobs:
   scanner_intake79:
     name: 'Stock & Sleeve scanner and intake 79'
     # Source-only packet. Root must review the exact source, grant and final tree.
-    if: github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -33,14 +33,14 @@ jobs:
           GIT_NO_REPLACE_OBJECTS: '1'
         run: |
           set -Eeuo pipefail
-          expected_parent='16e9338796303dd7463ee2266c7f590100af1c96'
+          expected_parent='c2258ba78fb611a9e9b7043c0e20e9e52b325719'
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
       - name: Bind the actual current run and numeric job through read-only GitHub API
         id: scanner_metadata
         env:
           SS_PLATFORM_METADATA_SOURCE_SHA256: cbe82adab02e15947d7c3e99ce80489bcd55946a1487acca1e4535770f80f26f
-          SS_PLATFORM_ROOT_GRANT_SHA256: c4119bf2290dae07daaeb2200d5a181e89925f3055bbe77f448846222516ed2b
+          SS_PLATFORM_ROOT_GRANT_SHA256: db4614c06e7bb228f60a77437806bc74da8b9272bfcf0ec0916bc14db3c0da60
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_scanner_intake79_platform_metadata.py
       - name: Run all 79 scanner and intake cases with owned evidence and cleanup

@@ -912,10 +912,15 @@ def manual_first_binding_and_reauth(ctx):
         expect(p.locator('#manualRecovery-done')).to_be_visible()
         p.locator('#manualRecovery-done').click()
         manual_quiet(ctx)
+        offline_ack = f.manual_state(offline)
+        ctx.check(offline_ack['state'] == 'retired' and offline_ack['acknowledged']
+                  and not any(name in offline_ack for name in ('input', 'requestBodyJson', 'inputDisplay')),
+                  'OFFLINE_REQUEST_RETIRED_ACKED_AND_INPUT_CLEARED_BEFORE_FIRST_BINDING')
         manual_native_login(ctx)
         expect(p.locator('#cloudWorkspace')).to_be_visible()
         before_session = f.session_hash()
-        ctx.check(before_session is not None and f.manual_state(offline)['acknowledged'],
+        ctx.check(before_session is not None and f.manual_state(offline) == {
+                      'requestId': offline, 'state': 'held', 'identityMatches': False},
                   'EXPLICIT_LOGIN_ONLY_AFTER_OFFLINE_REQUEST_RESOLVED_AND_ACKED')
         p.locator('[data-mode=labels]').click()
         key = f.seed_manual('reauth', target='A', item={'card_name': 'MRUI06 protected status input'})
@@ -1050,8 +1055,10 @@ def manual_precise_replay_and_stale_resolve(ctx):
         manual_resolve(ctx)
         expect(p.locator('#manualRecovery-done')).to_be_visible()
         p.locator('#manualRecovery-done').click()
+        expect(p.locator('#manualItemDialog')).to_be_hidden()
         manual_review(ctx, akey)
         p.locator('#manualRecovery-done').click()
+        expect(p.locator('#manualItemDialog')).to_be_hidden()
         manual_quiet(ctx)
         a_replay = manual_records(ctx, kind='reconcile', key=akey)
         b_replay = manual_records(ctx, kind='reconcile', key=bkey)

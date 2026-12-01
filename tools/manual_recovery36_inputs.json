@@ -463,13 +463,13 @@
     },
     {
       "path": "station.css",
-      "bytes": 47098,
-      "sha256": "9096b2c886fff223ea2388d845ed491c9ea39176f0055082a45ce08f15b807cd"
+      "bytes": 47375,
+      "sha256": "8b75de470828a3ee604fcdf0c8f68ed3d1b6a0095344c601ce9674fc2bd13adb"
     },
     {
       "path": "station.js",
-      "bytes": 183785,
-      "sha256": "6a1bc645e99bc0a7990053312771c6ed9bad93d1e9d6ea221422166ba5046d0e"
+      "bytes": 184853,
+      "sha256": "5e5cd2702ffd424afd4f2bc393f2d591fd88ab1a6c831f0d0e4e96a15ab8db0b"
     },
     {
       "path": "store_pricing.py",
@@ -548,8 +548,8 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 57137,
-      "sha256": "aad331edeab72f9b83319739a470143e0908fb8de98b88c5b089a8ed3624b4a8"
+      "bytes": 57666,
+      "sha256": "06b1bfa820b58b1120aed92a8732c75bf5c4579e376759d214f86d4ddd2444e2"
     },
     {
       "path": "tools/desktop_label_browser_ci.py",

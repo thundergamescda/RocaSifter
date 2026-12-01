@@ -865,6 +865,12 @@ function manualPaint(){
  const sameDraft=operation.phase==='draft'&&operation.originSession===drawerSession()&&(operation.draft?.receiptId??null)===(state.receipt?.id??null);
  $('manualItemForm').hidden=operation.held||operation.sent&&(!manualRevealed(operation)||!operation.input)||!operation.sent&&operation.originSession!==drawerSession();
  $('manualItemForm').inert=operation.busy||operation.sent||!sameDraft;
+ const inert=$('manualItemForm').inert,concealed=operation.held||operation.sent&&!manualRevealed(operation);
+ $('manualItemTitle').textContent=concealed?'Check this item.':operation.saved?(operation.outcome?.state==='saved'?'Item saved.':'Check saved outcome.'):operation.retired?'Item not saved.':operation.sent?'Review this item.':sameDraft?'Add an item.':'Continue original draft.';
+ if(operation.sent)$('manualItemDescription').textContent=concealed?'Return to the original profile to check this item.':operation.saved?(operation.outcome?.state==='saved'?'This item is saved. Open its original batch to review it.':'A save reply was received. Check its original outcome before adding again.'):operation.retired?'This request was retired without saving. Its details are kept until you finish.':'Check or retry the exact original item request. Its batch and details will stay unchanged.';
+ $('compareManualPrices').hidden=inert;
+ $('manualItemForm').querySelector('.manual-item-note').hidden=inert;
+ $('manualItemForm').querySelector('.modal-actions').hidden=inert;
  for(const name of ['check','retry','reconcile','open','correct','done','discard']){
   const button=$('manualRecovery-'+name);let show=false;
   if(name==='check')show=operation.sent;
