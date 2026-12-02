@@ -33,14 +33,14 @@ jobs:
           GIT_NO_REPLACE_OBJECTS: '1'
         run: |
           set -Eeuo pipefail
-          expected_parent='c2258ba78fb611a9e9b7043c0e20e9e52b325719'
+          expected_parent='9849a54fd629e37c51654b6a5dab47023308fdc0'
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
       - name: Bind the actual current run and numeric job through read-only GitHub API
         id: manual_metadata
         env:
           SS_PLATFORM_METADATA_SOURCE_SHA256: a02695bfe5292af09e7721feec14996b9e199fc1531dddf3f1609aaccf26175a
-          SS_PLATFORM_ROOT_GRANT_SHA256: cdb28294b202ac8d12b533755c3e3f46d6d68a659f229c66aa540ac6c9159ac3
+          SS_PLATFORM_ROOT_GRANT_SHA256: a6e5dfa5378f8b12cb97105804edaa17259a4133cd9facc471cf43190bf3862f
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_manual_recovery36_platform_metadata.py
       - name: Run all 36 manual recovery cases with owned evidence and cleanup

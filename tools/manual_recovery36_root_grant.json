@@ -1,8 +1,8 @@
 {
   "format": "stock-and-sleeve:manual-recovery36-root-grant:v1",
-  "execution_hold": "SOURCE_ONLY_PASSIVE_CASE_REPIN_PENDING_NEW_ROOT_MANUAL_SCOPE",
+  "execution_hold": "SOURCE_ONLY_GENUINE_LEGACY_FIXTURE_PENDING_NEW_ROOT_SCOPE",
   "host_execution_admitted": false,
-  "controls_sha256": "dd9a272e24ca04a9a6c6bda863c1a63bda44fb06721fd41cb1e1bdc587390008",
+  "controls_sha256": "04f81111e873261b089a6f71868405002e5610e8e18182116b5b840c959068af",
   "source_review_sha256": null,
   "runtime_source_review_sha256": null,
   "foundation_scope": "fresh-github-ubuntu24-manual-recovery36-functional-only"

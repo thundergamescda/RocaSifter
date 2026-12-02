@@ -483,8 +483,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 17593,
-      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
+      "bytes": 20776,
+      "sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee"
     },
     {
       "path": "test_receiving_label_plan.py",

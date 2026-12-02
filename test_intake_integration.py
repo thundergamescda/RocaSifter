@@ -208,10 +208,12 @@ class IntakeIntegrationTests(unittest.TestCase):
                         self.service.save_receipt(changed['id'],changed)
 
     def test_legacy_manual_request_retries_reuse_the_saved_item(self):
+        from station_manual_recovery import ManualRecoveryError
+
         data={'requestId':str(uuid.uuid4()),'mode':'labels','game':'magic',
               'item':{'card_name':'Legacy Manual','final_price':'4.25','qty':1}}
-        # Historical request hashes covered the validated pre-save card and
-        # contained neither of the newly retained optional metadata keys.
+        # A genuine historical Store save has no R4 request-journal entry.
+        # Its validated pre-save hash predates the optional sport/league keys.
         legacy=normalize_manual_card(dict(data['item'],game='magic',game_label='Magic: The Gathering'),
                                      game='Magic: The Gathering')
         legacy.update(row_id=uuid.uuid5(uuid.NAMESPACE_URL,'roca-manual:'+data['requestId']).hex,
@@ -220,19 +222,66 @@ class IntakeIntegrationTests(unittest.TestCase):
         legacy=self.service.validate_card(legacy)
         for key in ('sport','league'):legacy.pop(key,None)
         old_hash=hashlib.sha256(json.dumps(legacy,sort_keys=True).encode()).hexdigest()
-        receipt=self.service.add_manual_item(data)
-        receipt['cards'][0]['manual_payload_hash']=old_hash
-        for key in ('sport','league'):receipt['cards'][0].pop(key,None)
+        legacy['manual_payload_hash']=old_hash
+        preferences=self.service.preferences()
+        receipt={'id':'R-LEGACY-'+uuid.uuid4().hex[:12].upper(),
+                 'source_hash':'manual:'+data['requestId'],'source_name':'Manual entry',
+                 'title':'Legacy Manual','created':'2020-01-01T00:00:00Z','mode':'labels',
+                 'cards':[legacy],'inventory_status':'not_received','inventory_intent':None,
+                 'purchase':None,'requires_purchase':False,'customer_reference':'',
+                 'notes':'','channel':'tcgplayer','storage_strategy':'bin','storage_location':'',
+                 'prepared':False,'intake_source':'manual-item','pickup_pending':False,
+                 'cash_percent':preferences['cashPercent'],'credit_percent':preferences['creditPercent'],
+                 'pricing_game':'magic','mixed_games':False,'files':{},'error':''}
         self.service.store.save_receipt(receipt)
+
+        def saved_state():
+            with self.service.store.db() as db:
+                receipts=[dict(row) for row in db.execute('SELECT * FROM receipts ORDER BY id')]
+                journal=[dict(row) for row in db.execute('SELECT * FROM manual_item_requests ORDER BY request_id')]
+            return receipts,journal
+
+        original_receipts,empty_journal=saved_state()
+        self.assertEqual(len(original_receipts),1)
+        self.assertEqual(empty_journal,[])
+        original_receipt=self.service.store.receipt(receipt['id'])
         before=self.service.store.summaries()
+        self.assertEqual(len(before),1)
         replay=self.service.add_manual_item(data)
         self.assertEqual(replay['id'],receipt['id'])
         self.assertEqual(len(replay['cards']),1)
+        self.assertEqual(replay,original_receipt)
         self.assertEqual(self.service.store.summaries(),before)
+        correlated_receipts,journal=saved_state()
+        self.assertEqual(correlated_receipts,original_receipts)
+        self.assertEqual(len(journal),1)
+        self.assertEqual(journal[0]['request_id'],data['requestId'])
+        self.assertEqual(journal[0]['state'],'saved')
+        self.assertIsNone(journal[0]['body'])
+        self.assertEqual(journal[0]['receipt_id'],receipt['id'])
+        self.assertEqual(journal[0]['row_id'],legacy['row_id'])
+        self.assertEqual(journal[0]['payload_hash'],old_hash)
+        self.assertEqual(journal[0]['receipt_revision'],original_receipt['revision'])
+        self.assertEqual(journal[0]['receipt_hash'],
+                         hashlib.sha256(original_receipts[0]['body'].encode()).hexdigest())
+        saved_outcome=self.service.manual_recovery.status(data['requestId'])
+        self.assertEqual(saved_outcome['state'],'saved')
+        self.assertIs(saved_outcome['identityMatches'],True)
+        self.assertIs(saved_outcome['saved']['legacyPayloadHashKnown'],True)
+        self.assertEqual(saved_outcome['saved']['receipt_id'],receipt['id'])
+        correlated_state=(correlated_receipts,journal)
         for field in ('sport','league'):
             changed=dict(data,item=dict(data['item'],**{field:'New physical detail'}))
-            with self.assertRaisesRegex(StationError,'different details'):
+            with self.assertRaises(ManualRecoveryError) as caught:
                 self.service.add_manual_item(changed)
+            self.assertIsInstance(caught.exception,StationError)
+            self.assertEqual(caught.exception.code,'MANUAL_ALREADY_SAVED_REVIEW',field)
+            self.assertEqual(caught.exception.status,409,field)
+            self.assertEqual(caught.exception.outcome,saved_outcome,field)
+            self.assertEqual(saved_state(),correlated_state,field)
+            self.assertEqual(self.service.store.receipt(receipt['id']),original_receipt,field)
+            self.assertEqual(self.service.store.summaries(),before,field)
+            self.assertEqual(self.service.manual_recovery.status(data['requestId']),saved_outcome,field)
 
     def test_card_game_edits_keep_batch_scope_consistent_and_cannot_erase_identity(self):
         text = 'Name,Game,Price,Quantity\nA,Gundam,1,1\nB,Gundam,2,1\n'
