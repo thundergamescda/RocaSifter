@@ -42,6 +42,12 @@ LABEL_ROUTE_MISSING_MODULES = frozenset(LABEL_ROUTE_OWNED_MODULES + (
 MANAGED_WORKER_ADAPTER = None
 DEVICE_PASSWORD = 'fictional-device-password-001'
 STAFF_PASSWORD = 'fixture-staff-password'
+SETUP_CANCEL_SPECS = {
+    'DUI05': (('DUI05_NATIVE_LOGOUT', '/api/cloud/logout'),),
+    'ASUI01': (('ASUI01_NATIVE_SIGNIN', '/api/cloud/login'),),
+    'MRUI06': (('MRUI06_NATIVE_LOGOUT', '/api/cloud/logout'),
+               ('MRUI06_FINAL_CORRECT_SIGNIN', '/api/cloud/login')),
+}
 
 
 def asset_mimes(path):
@@ -372,13 +378,17 @@ class DesktopFixture:
         self._cancel = threading.Event()
         self.cleanup_complete = False
         self.setup_lock = threading.RLock()
-        self.setup_contract, self.setup_reads = None, {}
+        self.setup_contract, self.setup_reads, self.setup_contracts = None, {}, []
 
-    def register_setup_contract(self, nonce, page_id, auth_route):
-        require(self.case_id in ('DUI05', 'ASUI01', 'MRUI06')
-                and re.fullmatch(r'[a-f0-9]{32}', nonce)
-                and type(page_id) is int and 0 <= page_id < 4
-                and auth_route == ('/api/cloud/logout' if self.case_id in ('DUI05', 'MRUI06') else '/api/cloud/login'),
+    def _setup_contract_by_id(self, ident):
+        found = [cap for cap in self.setup_contracts if cap['id'] == ident]
+        require(len(found) == 1, 'EXACT_RETAINED_SETUP_CONTRACT_ID')
+        return found[0]
+
+    def register_setup_contract(self, nonce, page_id, auth_route, transition_name):
+        specs = SETUP_CANCEL_SPECS.get(self.case_id, ())
+        require(specs and re.fullmatch(r'[a-f0-9]{32}', nonce)
+                and type(page_id) is int and 0 <= page_id < 4,
                 'FIXED_SETUP_CANCEL_CASE_PAGE_AND_NATIVE_AUTH')
         with self.service.cloud.lock:
             saved = self.service.cloud._saved()
@@ -388,17 +398,37 @@ class DesktopFixture:
                     or auth_route == '/api/cloud/login' and saved is None,
                     'EXACT_REAL_OLD_AUTH_CONTEXT_FOR_REGISTERED_GESTURE')
         with self.setup_lock:
-            require(self.setup_contract is None and not self.setup_reads, 'ONE_SETUP_CANCEL_CONTRACT')
-            self.setup_contract = {'id': fingerprint(nonce), 'case_id': self.case_id, 'page_id': page_id,
-                'auth_route': auth_route, 'registered_at': time.monotonic(),
+            slot = len(self.setup_contracts)
+            require(slot < len(specs) and specs[slot] == (transition_name, auth_route)
+                    and (self.setup_contract is None or self.setup_contract['complete'])
+                    and not any(cap['_nonce'] == nonce for cap in self.setup_contracts),
+                    'EXACT_PRESCRIBED_SEQUENTIAL_SETUP_TRANSITION')
+            cap = {'id': fingerprint(nonce), 'case_id': self.case_id, 'page_id': page_id,
+                'transition_name': transition_name, 'transition_index': slot,
+                'auth_route': auth_route, 'registered_at': time.monotonic(), 'complete': False,
                 'old_service_context_sha256': context, 'auth_dispatches': 0,
                 'auth_body_verified': False, 'auth_status': None, 'auth_reply_sha256': None,
                 'auth_reply_delivered': False, 'auth_wait_outside_locks': False,
                 'case_released': False, 'cleanup_released': False,
                 '_nonce': nonce, '_old_session_id': saved.get('session_id', '') if saved else '',
                 '_target_ready': threading.Event(), '_auth_bound': None}
-            return self.setup_contract['id']
+            self.setup_contracts.append(cap)
+            self.setup_contract = cap
+            return cap['id']
 
+    def finish_setup_contract(self, contract_id, owner_proven_at):
+        with self.setup_lock:
+            cap = self._setup_contract_by_id(contract_id)
+            reads = [row for row in self.setup_reads.values() if row['contract_id'] == contract_id]
+            require(cap is self.setup_contract and not cap['complete']
+                    and cap['case_released'] and not cap['cleanup_released']
+                    and cap['auth_dispatches'] == 1 and cap['auth_reply_delivered']
+                    and 1 < len(reads) <= 8
+                    and all(row['wire_finished_at'] is not None
+                            and row['wire_finished_at'] <= owner_proven_at for row in reads),
+                    'REAL_SETUP_TRANSITION_FINISHED_BEFORE_NEXT_REGISTRATION')
+            cap.update(complete=True, owner_proven_at=owner_proven_at,
+                       completed_at=time.monotonic())
     @staticmethod
     def _setup_headers(original, actual):
         require(type(original) is dict and 0 < len(original) <= 64
@@ -414,11 +444,15 @@ class DesktopFixture:
             cap = self.setup_contract
             require(cap is not None and cap['id'] == contract_id and cap['page_id'] == page_id
                     and re.fullmatch(r'[a-f0-9]{32}', nonce) and nonce not in self.setup_reads
-                    and len(self.setup_reads) < 8 and type(target) is bool,
+                    and not cap['complete'] and type(target) is bool
+                    and len(self.setup_reads) < 8 * len(SETUP_CANCEL_SPECS[self.case_id]),
                     'ONE_BOUNDED_PREREGISTERED_SETUP_REQUEST')
-            require(not target or not self.setup_reads, 'ONLY_FIRST_READ_IS_CANCEL_TARGET')
+            prior = [row for row in self.setup_reads.values() if row['contract_id'] == contract_id]
+            require(len(prior) < 8 and (not target or not prior), 'ONLY_FIRST_READ_IS_CANCEL_TARGET')
             self.setup_reads[nonce] = {'sequence': len(self.setup_reads), 'contract_id': contract_id,
                 'nonce_sha256': fingerprint(nonce), 'client_request_sequence': client_sequence,
+                'request_identity_sha256': fingerprint((contract_id, page_id, client_sequence,
+                                                        'GET', '/api/cloud/setup-status')),
                 'page_id': page_id, 'target': target, 'request_started_at': started_at,
                 'registered_at': time.monotonic(), 'request_session_context_sha256':
                     fingerprint(headers['x-ss-local-session']) if headers.get('x-ss-local-session') else None,
@@ -434,11 +468,13 @@ class DesktopFixture:
         with self.setup_lock:
             row = self.setup_reads.get(nonce)
             require(row is not None and row['server_started_at'] is None, 'ONE_EXACT_REAL_SETUP_SCOPE')
+            cap = self._setup_contract_by_id(row['contract_id'])
+            require(cap is self.setup_contract and not cap['complete'], 'NO_STALE_SETUP_READ_SCOPE')
             self._setup_headers(row['_headers'], headers)
             row.update(server_started_at=time.monotonic(), original_headers_match=True,
                        server_service_context_sha256=context)
             if row['target']:
-                require(context == self.setup_contract['old_service_context_sha256'],
+                require(context == cap['old_service_context_sha256'],
                         'TARGET_READ_PRECEDES_NATIVE_AUTH_CONTEXT_CHANGE')
             return row
 
@@ -452,25 +488,27 @@ class DesktopFixture:
             require(callable(getattr(lock, '_is_owned', None)) and not lock._is_owned(),
                     'SETUP_HANDLER_RELEASED_ALL_SERVICE_CLOUD_LOCKS')
         with self.setup_lock:
-            require(row['handler_completed_at'] is None, 'SETUP_HANDLER_COMPLETES_ONCE')
+            cap = self._setup_contract_by_id(row['contract_id'])
+            require(cap is self.setup_contract and not cap['complete']
+                    and row['handler_completed_at'] is None, 'SETUP_HANDLER_COMPLETES_ONCE')
             row.update(handler_completed_at=time.monotonic(), service_cloud_locks_released=True,
                        status=status, mime=mime, bytes=len(content),
                        reply_sha256=hashlib.sha256(content).hexdigest())
             if row['target']:
-                self.setup_contract['_target_ready'].set()
+                cap['_target_ready'].set()
         if row['target']:
             deadline = time.monotonic() + MAX_HOLD_SECONDS
             while not row['_release'].wait(.05):
                 require(not self._cancel.is_set() and time.monotonic() < deadline,
                         'OWNED_SETUP_REPLY_GATE_DEADLINE')
-            require(self.setup_contract['case_released'] and not self.setup_contract['cleanup_released'],
+            require(cap['case_released'] and not cap['cleanup_released'],
                     'SETUP_REPLY_RELEASED_BY_CASE_ONLY')
 
     def bind_setup_auth(self, nonce, request_sequence, page_id, headers, data):
         with self.setup_lock:
             cap = self.setup_contract
             require(cap is not None and nonce == cap['_nonce'] and cap['page_id'] == page_id
-                    and cap['_auth_bound'] is None and type(data) is dict,
+                    and not cap['complete'] and cap['_auth_bound'] is None and type(data) is dict,
                     'ONE_PREREGISTERED_EXACT_NATIVE_AUTH_REQUEST')
             if cap['auth_route'] == '/api/cloud/login':
                 email = 'mfa-manager@example.invalid' if self.case_id == 'ASUI01' else 'manager@example.invalid'
@@ -482,6 +520,8 @@ class DesktopFixture:
             cap['_auth_bound'] = {'sequence': request_sequence, 'headers': dict(headers),
                                   'body_hash': fingerprint(data)}
             cap['auth_request_sequence'] = request_sequence
+            cap['auth_request_identity_sha256'] = fingerprint((
+                cap['id'], page_id, request_sequence, 'POST', cap['auth_route']))
             cap['auth_registered_at'] = time.monotonic()
 
     def wait_setup_before_auth(self, nonce, headers):
@@ -529,7 +569,7 @@ class DesktopFixture:
     def release_setup_reply(self, contract_id, terminal_at):
         with self.setup_lock:
             cap = self.setup_contract
-            rows = [r for r in self.setup_reads.values() if r['target']]
+            rows = [r for r in self.setup_reads.values() if r['target'] and r['contract_id'] == contract_id]
             require(cap is not None and cap['id'] == contract_id and len(rows) == 1
                     and cap['auth_reply_delivered'] and not cap['case_released'],
                     'ONE_CASE_RELEASE_AFTER_REAL_AUTH_AND_CLIENT_CANCEL')
@@ -540,7 +580,7 @@ class DesktopFixture:
     def setup_evidence(self):
         with self.setup_lock:
             clean = lambda value: {k: copy.deepcopy(v) for k, v in value.items() if not k.startswith('_')}
-            return {'contract': clean(self.setup_contract) if self.setup_contract else None,
+            return {'contracts': [clean(cap) for cap in self.setup_contracts],
                     'reads': [clean(row) for row in self.setup_reads.values()]}
 
     def record_server_error(self, code, error):
@@ -992,7 +1032,7 @@ class DesktopFixture:
             if self.setup_contract is not None:
                 for row in self.setup_reads.values():
                     if row['target'] and not row['_release'].is_set():
-                        self.setup_contract['cleanup_released'] = True
+                        self._setup_contract_by_id(row['contract_id'])['cleanup_released'] = True
                         row['_release'].set()
         if self.hold:
             self.hold.release()

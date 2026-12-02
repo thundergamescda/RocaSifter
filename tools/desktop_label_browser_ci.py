@@ -17,7 +17,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from tools.desktop_label_browser_fixture import DesktopFixture, ManualDesktopFixture, MANUAL_IDS, FixtureFailure, asset_mimes, error_type, fingerprint, require, valid_price_links_reply
+from tools.desktop_label_browser_fixture import DesktopFixture, ManualDesktopFixture, MANUAL_IDS, FixtureFailure, asset_mimes, error_type, fingerprint, require, valid_price_links_reply, SETUP_CANCEL_SPECS
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT.parent / 'evidence'
@@ -134,7 +134,7 @@ def source_snapshot():
     return result
 
 
-SETUP_CANCEL_IDS = ('DUI05', 'ASUI01', 'MRUI06')
+SETUP_CANCEL_IDS = tuple(SETUP_CANCEL_SPECS)
 SETUP_NONCE_HEADER = 'x-ss-fixture-setup-read'
 
 
@@ -159,7 +159,7 @@ class BrowserCase:
         self.fixture, self.case_id = fixture, case_id
         self.network, self.console, self.errors, self.assertions = [], [], [], []
         self._requests = {}
-        self.setup_contract = None
+        self.setup_contract, self.setup_contracts = None, []
         self.context_close_started_at = None
         self.label_requests = []
         self.captures, self.downloads = [], []
@@ -206,20 +206,26 @@ class BrowserCase:
                         self.case_id == 'ASUI01' and path == '/api/cloud/mfa-verify')))
         return path if allowed else '/[unallowlisted]', allowed, False
 
-    def arm_setup_cancellation(self, page, auth_route):
-        self.check(self.case_id in SETUP_CANCEL_IDS and page in self.pages
-                   and not page.is_closed() and self.setup_contract is None,
-                   'ONE_OWNED_NATIVE_SETUP_CANCEL_WINDOW')
+    def arm_setup_cancellation(self, page, auth_route, *, transition_name):
+        specs = SETUP_CANCEL_SPECS.get(self.case_id, ())
+        slot = len(self.setup_contracts)
+        self.check(specs and slot < len(specs) and specs[slot] == (transition_name, auth_route)
+                   and page in self.pages and not page.is_closed()
+                   and self.context_close_started_at is None
+                   and (self.setup_contract is None or self.setup_contract['complete']),
+                   'ONE_EXACT_PRESCRIBED_NATIVE_SETUP_TRANSITION_AT_A_TIME')
         nonce, registered = os.urandom(16).hex(), time.monotonic()
         context = self.fixture.session_hash()
-        ident = self.fixture.register_setup_contract(nonce, self.pages.index(page), auth_route)
-        self.setup_contract = {'id': ident, 'case_id': self.case_id, 'page_id': self.pages.index(page),
+        ident = self.fixture.register_setup_contract(nonce, self.pages.index(page), auth_route, transition_name)
+        cap = {'id': ident, 'case_id': self.case_id, 'page_id': self.pages.index(page),
+            'transition_name': transition_name, 'transition_index': slot,
             'auth_route': auth_route, 'registered_at': registered, 'gesture_started_at': time.monotonic(),
             'old_service_context_sha256': context, 'gesture_ended_at': None, 'complete': False,
             'consumed_once': False, '_nonce': nonce, '_page': page, '_target_request': None,
             '_auth_request': None, '_reads': []}
-        return self.setup_contract
-
+        self.setup_contracts.append(cap)
+        self.setup_contract = cap
+        return cap
     def _continue_setup_request(self, route):
         cap, request = self.setup_contract, route.request
         if cap is None or cap['complete'] or request.frame.page is not cap['_page']:
@@ -238,6 +244,8 @@ class BrowserCase:
             self.fixture.register_setup_read(nonce, cap['id'], row['sequence'], cap['page_id'],
                                              headers, row['request_started_at'], target)
             row.update(setup_contract_id=cap['id'], setup_nonce_sha256=fingerprint(nonce),
+                       setup_request_identity_sha256=fingerprint((cap['id'], cap['page_id'],
+                           row['sequence'], 'GET', '/api/cloud/setup-status')),
                        session_context_sha256=fingerprint(headers['x-ss-local-session'])
                            if headers.get('x-ss-local-session') else None)
             cap['_reads'].append(request)
@@ -253,6 +261,8 @@ class BrowserCase:
             cap['_auth_request'] = request
             cap['auth_request_sequence'] = row['sequence']
             row['setup_native_auth_contract'] = cap['id']
+            row['setup_auth_request_identity_sha256'] = fingerprint((
+                cap['id'], cap['page_id'], row['sequence'], 'POST', cap['auth_route']))
             route.continue_(headers={**headers, SETUP_NONCE_HEADER: cap['_nonce']})
             return True
         return False
@@ -264,16 +274,18 @@ class BrowserCase:
             target = self._requests.get(cap['_target_request'], {})
             auth = self._requests.get(cap['_auth_request'], {})
             return (target.get('terminal') is not None and auth.get('terminal') is not None
-                    and self.fixture.setup_evidence()['contract']['auth_reply_delivered'])
+                    and any(server['id'] == cap['id'] and server['auth_reply_delivered']
+                            for server in self.fixture.setup_evidence()['contracts']))
         self.wait(page, completed, 'REAL_NATIVE_AUTH_AND_SUPERSEDED_READ_BOTH_TERMINAL')
         proof = self.fixture.setup_evidence()
+        server_contract = next(server for server in proof['contracts'] if server['id'] == cap['id'])
         target = self._requests[cap['_target_request']]
         server = [r for r in proof['reads'] if r['nonce_sha256'] == target['setup_nonce_sha256']]
         self.check(len(server) == 1 and owned_setup_target(target, cap, server[0]),
                    'EXACT_PREREGISTERED_SETUP_READ_ACTUALLY_CANCELLED')
         auth = self._requests[cap['_auth_request']]
         self.check(auth['terminal'] == 'finished' and auth['status'] == 200
-                   and auth.get('setup_auth_reply_sha256') == proof['contract']['auth_reply_sha256'],
+                   and auth.get('setup_auth_reply_sha256') == server_contract['auth_reply_sha256'],
                    'ORIGINAL_NATIVE_AUTH_REQUEST_AND_REPLY_COMPLETED')
         # Negative ownership checks never issue or alter an HTTP request.
         for field, wrong in (('method', 'POST'), ('route', '/api/receipts'),
@@ -293,7 +305,7 @@ class BrowserCase:
         cap['gesture_ended_at'] = time.monotonic()
         self.fixture.release_setup_reply(cap['id'], target['terminal_at'])
         self.wait(page, lambda: all(r.get('wire_finished_at') is not None
-                  for r in self.fixture.setup_evidence()['reads'] if r['target']),
+                  for r in self.fixture.setup_evidence()['reads'] if r['target'] and r['contract_id'] == cap['id']),
                   'ORIGINAL_OLD_SETUP_REPLY_RELEASED_AND_WIRE_FINISHED')
 
     def complete_setup_cancellation(self, cap, *, signed_in):
@@ -316,10 +328,15 @@ class BrowserCase:
             saved = self.fixture.service.cloud._saved()
             self.check(saved is not None and page.locator('#cloudStoreName').text_content() == saved['store'],
                        'VISIBLE_CURRENT_STORE_MATCHES_REAL_SAVED_SESSION')
+        self.wait(page, lambda: all(row['wire_finished_at'] is not None
+                  for row in self.fixture.setup_evidence()['reads'] if row['contract_id'] == cap['id']),
+                  'EVERY_CURRENT_TRANSITION_REPLY_WIRE_FINISHED')
+        owner_proven_at = time.monotonic()
+        self.fixture.finish_setup_contract(cap['id'], owner_proven_at)
         cap.update(complete=True, replacement_request_sequence=chosen['sequence'],
                    replacement_nonce_sha256=chosen['setup_nonce_sha256'],
                    replacement_service_context_sha256=current,
-                   replacement_owner_proven_at=time.monotonic(), replacement_signed_in=signed_in,
+                   replacement_owner_proven_at=owner_proven_at, replacement_signed_in=signed_in,
                    visible_owner_verified=True)
 
     def _route(self, route):
@@ -579,46 +596,103 @@ class BrowserCase:
             'expected_download_active': self._expected_download is not None,
             'context_closed': self.context_closed,
             'context_close_started_at': self.context_close_started_at,
-            'setup_cancellation': ({k: v for k, v in self.setup_contract.items() if not k.startswith('_')}
-                                   if self.setup_contract is not None else None),
+            'setup_cancellation': [{k: v for k, v in cap.items() if not k.startswith('_')}
+                                   for cap in self.setup_contracts],
             'all_pages_closed': all(page.is_closed() for page in self.pages)})
 
     def provisional_setup_cancellation(self):
-        cap = self.setup_contract
-        self.check(self.case_id == 'MRUI06' and cap is not None and cap['complete']
-                   and not cap['consumed_once'] and self.context_close_started_at is None
-                   and cap['_page'] in self.pages and not cap['_page'].is_closed(),
-                   'MRUI06_LIVE_NONCONSUMING_SETUP_CANDIDATE_ONLY')
-        target, auth = cap['_target_request'], cap['_auth_request']
-        self.check(target is not None and auth is not None
-                   and self._requests.get(target) is self.network[cap['target_request_sequence']]
-                   and self._requests.get(auth) is self.network[cap['auth_request_sequence']]
-                   and target.frame.page is auth.frame.page is cap['_page'],
-                   'PROVISIONAL_ACTUAL_REQUEST_OBJECT_AND_PAGE_IDENTITY')
+        caps = self.setup_contracts
+        self.check(self.case_id == 'MRUI06' and len(caps) == 2
+                   and self.context_close_started_at is None,
+                   'MRUI06_TWO_EXACT_LIVE_NONCONSUMING_CANDIDATES_ONLY')
         current = self.fixture.session_hash()
-        page = cap['_page']
-        signed_in = current is not None
-        self.check(page.locator('#cloudWorkspace' if signed_in else '#cloudSignin').is_visible()
-                   and not page.locator('#cloudSignin' if signed_in else '#cloudWorkspace').is_visible(),
-                   'PROVISIONAL_CURRENT_NATIVE_OWNER_MATCHES_REAL_SERVICE')
-        if signed_in:
-            saved = self.fixture.service.cloud._saved()
-            self.check(saved is not None and page.locator('#cloudStoreName').text_content() == saved['store'],
-                       'PROVISIONAL_VISIBLE_STORE_MATCHES_CURRENT_REAL_SESSION')
+        for cap in caps:
+            self.check(cap['complete'] and not cap['consumed_once']
+                       and cap['_page'] in self.pages and not cap['_page'].is_closed(),
+                       'EACH_PROVISIONAL_CONTRACT_IS_COMPLETE_UNCONSUMED_AND_LIVE')
+            target, auth = cap['_target_request'], cap['_auth_request']
+            self.check(target is not None and auth is not None
+                       and self._requests.get(target) is self.network[cap['target_request_sequence']]
+                       and self._requests.get(auth) is self.network[cap['auth_request_sequence']]
+                       and target.frame.page is auth.frame.page is cap['_page'],
+                       'PROVISIONAL_ACTUAL_REQUEST_OBJECT_AND_PAGE_IDENTITY')
+            page, signed_in = cap['_page'], current is not None
+            self.check(page.locator('#cloudWorkspace' if signed_in else '#cloudSignin').is_visible()
+                       and not page.locator('#cloudSignin' if signed_in else '#cloudWorkspace').is_visible(),
+                       'PROVISIONAL_CURRENT_NATIVE_OWNER_MATCHES_REAL_SERVICE')
+            if signed_in:
+                saved = self.fixture.service.cloud._saved()
+                self.check(saved is not None and page.locator('#cloudStoreName').text_content() == saved['store'],
+                           'PROVISIONAL_VISIBLE_STORE_MATCHES_CURRENT_REAL_SESSION')
         candidate = {'network': copy.deepcopy(self.network),
-            'setup_cancellation': {k: copy.deepcopy(v) for k, v in cap.items() if not k.startswith('_')},
+            'setup_cancellation': [{k: copy.deepcopy(v) for k, v in cap.items() if not k.startswith('_')}
+                                   for cap in caps],
             'context_close_started_at': None, 'context_closed': False, 'all_pages_closed': False}
         allowed = self.validate_setup_cancellation(candidate, self.fixture.evidence(), consume=False)
-        self.check(allowed == {cap['target_request_sequence']} and not cap['consumed_once']
-                   and self._requests[target]['terminal'] == 'failed'
-                   and self._requests[target]['status'] is None
-                   and 'owned_setup_cancellation' not in self._requests[target],
-                   'PROVISIONAL_READ_REMAINS_RAW_FAILED_AND_UNCONSUMED')
-        cap['provisional_candidate_checked_at'] = time.monotonic()
-        cap['provisional_current_service_context_sha256'] = current
+        self.check(allowed == {cap['target_request_sequence'] for cap in caps},
+                   'ONLY_THE_TWO_EXACT_TRANSITION_READS_ARE_PROVISIONAL_CANDIDATES')
+        checked_at = time.monotonic()
+        for cap in caps:
+            row = self._requests[cap['_target_request']]
+            self.check(not cap['consumed_once'] and row['terminal'] == 'failed'
+                       and row['status'] is None and 'owned_setup_cancellation' not in row,
+                       'PROVISIONAL_READ_REMAINS_RAW_FAILED_AND_UNCONSUMED')
+            cap['provisional_candidate_checked_at'] = checked_at
+            cap['provisional_current_service_context_sha256'] = current
+        return allowed
+    def validate_setup_cancellation(self, final, owned, *, consume=True):
+        self.check(type(consume) is bool and (consume or self.case_id == 'MRUI06'),
+                   'ONLY_FINAL_OR_FIXED_MRUI06_PROVISIONAL_PROOF')
+        caps, proof = final['setup_cancellation'], owned['setup_cancellation']
+        specs = SETUP_CANCEL_SPECS.get(self.case_id, ())
+        if not specs:
+            self.check(caps == [] and proof == {'contracts': [], 'reads': []},
+                       'NO_SETUP_CANCEL_CAPABILITY_OUTSIDE_FIXED_CASES')
+            return set()
+        server_caps = proof['contracts']
+        self.check(type(caps) is list and len(caps) == len(server_caps) == len(specs)
+                   and tuple((cap['transition_name'], cap['auth_route']) for cap in caps) == specs
+                   and tuple((cap['transition_name'], cap['auth_route']) for cap in server_caps) == specs
+                   and [cap['id'] for cap in caps] == [cap['id'] for cap in server_caps]
+                   and len({cap['id'] for cap in caps}) == len(caps)
+                   and len(self.setup_contracts) == len(caps)
+                   and [cap['id'] for cap in self.setup_contracts] == [cap['id'] for cap in caps],
+                   'EXACT_PRESCRIBED_NAMED_TRANSITIONS_AND_COUNTS')
+        reads = proof['reads']
+        self.check(len(reads) <= 8 * len(caps)
+                   and {row['contract_id'] for row in reads} == {cap['id'] for cap in caps}
+                   and len({row['nonce_sha256'] for row in reads}) == len(reads)
+                   and len({row['client_request_sequence'] for row in reads}) == len(reads)
+                   and {row['sequence'] for row in reads} == set(range(len(reads)))
+                   and len({cap['target_request_sequence'] for cap in caps}) == len(caps)
+                   and len({cap['auth_request_sequence'] for cap in caps}) == len(caps)
+                   and all(row.get('setup_contract_id') in {cap['id'] for cap in caps}
+                           for row in final['network'] if row.get('setup_contract_id') is not None),
+                   'INJECTIVE_RETAINED_REQUEST_NONCE_AND_SERVER_IDENTITIES')
+        for index, (cap, server) in enumerate(zip(caps, server_caps)):
+            self.check(cap['transition_index'] == server['transition_index'] == index
+                       and server['complete'] and server['owner_proven_at'] == cap['replacement_owner_proven_at']
+                       and cap['replacement_owner_proven_at'] <= server['completed_at'],
+                       'EACH_NAMED_TRANSITION_SEALED_WITH_OWN_VISIBLE_OWNER_PROOF')
+            if index:
+                previous, previous_server = caps[index - 1], server_caps[index - 1]
+                self.check(previous['replacement_owner_proven_at'] < cap['registered_at']
+                           and previous_server['completed_at'] <= cap['registered_at']
+                           and previous_server['completed_at'] <= server['registered_at'],
+                           'PREVIOUS_TRANSITION_FINISHED_BEFORE_NEXT_NATIVE_WINDOW')
+        allowed = set()
+        for cap, server in zip(caps, server_caps):
+            single_final = dict(final, setup_cancellation=cap)
+            single_owned = dict(owned, setup_cancellation={'contract': server,
+                'reads': [row for row in reads if row['contract_id'] == cap['id']]})
+            selected = self._validate_setup_transition(single_final, single_owned, consume=consume)
+            self.check(not allowed & selected and selected == {cap['target_request_sequence']},
+                       'ONE_ABORTED_READ_MAPS_TO_ONLY_ONE_PREREGISTERED_TRANSITION')
+            allowed.update(selected)
+        self.check(len(allowed) == len(specs), 'ALL_PRESCRIBED_TRANSITIONS_PROVED_EXACTLY_ONCE')
         return allowed
 
-    def validate_setup_cancellation(self, final, owned, *, consume=True):
+    def _validate_setup_transition(self, final, owned, *, consume=True):
         self.check(type(consume) is bool and (consume or self.case_id == 'MRUI06'),
                    'ONLY_FINAL_OR_FIXED_MRUI06_PROVISIONAL_PROOF')
         cap, proof = final['setup_cancellation'], owned['setup_cancellation']
@@ -639,6 +713,9 @@ class BrowserCase:
                            and cap['provisional_candidate_checked_at'] < final['context_close_started_at'],
                            'MRUI06_PROVISIONAL_PROOF_PRECEDES_MANDATORY_POSTCLOSE_PROOF')
         upper_boundary = final['context_close_started_at'] if consume else time.monotonic()
+        original = next((item for item in self.setup_contracts if item['id'] == cap['id']), None)
+        self.check(original is not None and original['transition_name'] == cap['transition_name']
+                   and not original['consumed_once'], 'EXACT_RETAINED_PRIVATE_TRANSITION_UNCONSUMED')
         server_cap = proof['contract']
         self.check(server_cap is not None and server_cap['id'] == cap['id']
                    and server_cap['page_id'] == cap['page_id'] and server_cap['case_id'] == self.case_id
@@ -662,9 +739,14 @@ class BrowserCase:
         self.check(auth['setup_native_auth_contract'] == cap['id'] and auth['owned_page_id'] == cap['page_id']
                    and auth['method'] == 'POST' and auth['route'] == cap['auth_route']
                    and auth['terminal'] == 'finished' and auth['status'] == 200
-                   and auth['setup_auth_reply_sha256'] == server_cap['auth_reply_sha256'],
+                   and auth['setup_auth_reply_sha256'] == server_cap['auth_reply_sha256']
+                   and auth['setup_auth_request_identity_sha256'] ==
+                       server_cap['auth_request_identity_sha256'] == fingerprint((
+                           cap['id'], cap['page_id'], auth['sequence'], 'POST', cap['auth_route']))
+                   and server_cap['auth_request_sequence'] == auth['sequence'],
                    'NATIVE_MUTATION_STILL_HAS_EXACT_FINISHED_OUTCOME')
-        self.check(cap['registered_at'] <= cap['gesture_started_at'] <= target['request_started_at']
+        self.check(cap['registered_at'] <= server_cap['registered_at'] <= cap['gesture_started_at']
+                   <= target['request_started_at']
                    <= target['terminal_at'] <= cap['gesture_ended_at']
                    and cap['gesture_started_at'] <= auth['request_started_at'] <= auth['terminal_at']
                    <= cap['gesture_ended_at'] < server_cap['case_released_at']
@@ -675,11 +757,20 @@ class BrowserCase:
                    <= server_cap['auth_wait_finished_at'] <= server_cap['auth_dispatch_started_at']
                    and target['request_started_at'] <= peer[0]['server_started_at']
                    and server_cap['auth_registered_at'] <= server_cap['auth_wait_started_at']
-                   <= server_cap['auth_wait_finished_at'],
+                   <= server_cap['auth_wait_finished_at']
+                   <= server_cap['auth_dispatch_started_at'] <= server_cap['auth_reply_finished_at']
+                   <= cap['gesture_ended_at'],
                    'REAL_READ_AUTH_CANCEL_RELEASE_OWNER_CLOSE_ORDER')
         for row in actual:
             server = next(r for r in reads if r['nonce_sha256'] == row['setup_nonce_sha256'])
             self.check(server['client_request_sequence'] == row['sequence']
+                       and server['request_identity_sha256'] ==
+                           row['setup_request_identity_sha256'] == fingerprint((
+                               cap['id'], cap['page_id'], row['sequence'], 'GET', '/api/cloud/setup-status'))
+                       and cap['gesture_started_at'] <= row['request_started_at']
+                       <= server['registered_at'] <= server['server_started_at']
+                       <= server['handler_completed_at'] <= server['wire_finished_at']
+                       <= cap['replacement_owner_proven_at']
                        and server['page_id'] == row['owned_page_id'] == cap['page_id']
                        and server['request_session_context_sha256'] == row['session_context_sha256']
                        and server['original_headers_match'] and server['status'] == 200
@@ -711,13 +802,13 @@ class BrowserCase:
                    and peer[0]['wire_outcome'] in ('sent', 'client_closed'),
                    'OLD_REAL_REPLY_CANNOT_ADOPT_OVER_PROVEN_CURRENT_OWNER')
         if consume:
-            target['owned_setup_cancellation'] = {'contract_id': cap['id'],
+            target['owned_setup_cancellation'] = {'contract_id': cap['id'], 'transition_name': cap['transition_name'],
                 'server_sequence': peer[0]['sequence'], 'consumed_once': True}
             cap['consumed_once'] = True
-            self.setup_contract['consumed_once'] = True
+            original['consumed_once'] = True
             self.check(True, 'ONE_EXACT_READ_CANCEL_CONTRACT_CONSUMED')
         else:
-            self.check(not cap['consumed_once'] and not self.setup_contract['consumed_once'],
+            self.check(not cap['consumed_once'] and not original['consumed_once'],
                        'EXACT_READ_CANDIDATE_CHECKED_WITHOUT_CONSUMPTION')
         return {target['sequence']}
 
@@ -1191,6 +1282,12 @@ def _run_browser_suite(browser, runtime_identity):
         row.update(actual_static_http_probe=copy.deepcopy(fixture.asset_probe),
             actual_loopback_origin_host_probe=copy.deepcopy(fixture.origin_probe),
             server_responses=owned['responses'], broker_ledger=owned['broker'],
+            setup_cancellation_proof={'client_contracts': copy.deepcopy(final['setup_cancellation']) if final else [],
+                                      'server': copy.deepcopy(owned['setup_cancellation']),
+                                      'clock': 'same-process Python time.monotonic() seconds',
+                                      'context_close_started_at': final['context_close_started_at'] if final is not None else None,
+                                      'context_closed': final['context_closed'] if final is not None else None,
+                                      'all_pages_closed': final['all_pages_closed'] if final is not None else None},
             deferred_gate=copy.deepcopy({'kind': fixture.hold.kind, 'used': fixture.hold.used,
                 'ready': fixture.hold.ready, 'observation': fixture.hold.observation} if fixture.hold else None))
         if (row['native_flow_complete'] and 'error_code' not in row and row.get('final_validation_passed')

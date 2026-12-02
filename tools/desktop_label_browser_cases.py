@@ -164,7 +164,7 @@ def native_staff_logout(ctx):
     before_session = ctx.fixture.session_hash()
     ctx.page.locator('#labelsOnly').click()
     ctx.wait(ctx.page, lambda: hold.ready, 'REAL_PAIR_HOLD_BEFORE_NATIVE_LOGOUT')
-    setup_cancel = ctx.arm_setup_cancellation(other, '/api/cloud/logout')
+    setup_cancel = ctx.arm_setup_cancellation(other, '/api/cloud/logout', transition_name='DUI05_NATIVE_LOGOUT')
     other.locator('#cloudSignOut').click()
     expect(other.locator('#cloudSignin')).to_be_visible()
     ctx.wait(other, lambda: ctx.fixture.session_hash() is None, 'REAL_NATIVE_STAFF_SESSION_CLEARED')
@@ -333,6 +333,7 @@ def public_auth_reply(ctx, response, *, challenge):
 def mfa_verified_workspace(ctx):
     from playwright.sync_api import expect
     ctx.bootstrap(ctx.page)
+    auth_setup_quiescent(ctx)
     ctx.page.locator('#cloudNav').click()
     expect(ctx.page.locator('#cloudLoginForm')).to_be_visible()
     auth_setup_quiescent(ctx)
@@ -341,7 +342,7 @@ def mfa_verified_workspace(ctx):
     ctx.page.locator('#cloudPassword').fill(STAFF_PASSWORD)
     with ctx.page.expect_response(lambda r: r.url == ctx.fixture.origin + '/api/cloud/login'
                                   and r.request.method == 'POST') as login:
-        setup_cancel = ctx.arm_setup_cancellation(ctx.page, '/api/cloud/login')
+        setup_cancel = ctx.arm_setup_cancellation(ctx.page, '/api/cloud/login', transition_name='ASUI01_NATIVE_SIGNIN')
         ctx.page.locator('#cloudLoginForm button[type=submit]').click()
     challenge_reply_sha = public_auth_reply(ctx, login.value, challenge=True)
     expect(ctx.page.locator('#cloudPassword')).to_have_value('')
@@ -942,7 +943,7 @@ def manual_first_binding_and_reauth(ctx):
         ctx.wait(p, lambda: status.ready, 'SAME_PROFILE_PRIVATE_STATUS_REPLY_HELD')
         p.locator('#cloudNav').click()
         expect(p.locator('#cloudSignOut')).to_be_enabled()
-        setup_cancel = ctx.arm_setup_cancellation(p, '/api/cloud/logout')
+        setup_cancel = ctx.arm_setup_cancellation(p, '/api/cloud/logout', transition_name='MRUI06_NATIVE_LOGOUT')
         p.locator('#cloudSignOut').click()
         expect(p.locator('#cloudLoginForm')).to_be_visible()
         ctx.wait(p, lambda: f.session_hash() is None, 'MRUI06_REAL_SIGNOUT_CONTEXT_CLEARED')
@@ -972,8 +973,19 @@ def manual_first_binding_and_reauth(ctx):
         expect(p.locator('#cloudLoginMessage')).not_to_have_text('')
         expect(p.locator('#cloudWorkspace')).not_to_be_visible()
         ctx.check(f.session_hash() is None, 'WRONG_STORE_LOGIN_CANNOT_REBIND_OR_REVEAL_MANUAL_INPUT')
-        manual_native_login(ctx)
+        # Finish native navigation reads before arming only the final valid submit.
+        p.locator('#cloudNav').click()
+        expect(p.locator('#cloudLoginForm')).to_be_visible()
+        manual_quiet(ctx)
+        p.locator('#cloudStore').fill('fictional-store')
+        p.locator('#cloudEmail').fill('manager@example.invalid')
+        p.locator('#cloudPassword').fill(STAFF_PASSWORD)
+        final_signin = ctx.arm_setup_cancellation(p, '/api/cloud/login',
+            transition_name='MRUI06_FINAL_CORRECT_SIGNIN')
+        p.locator('#cloudLoginForm button[type=submit]').click()
         expect(p.locator('#cloudWorkspace')).to_be_visible()
+        ctx.release_setup_cancellation(final_signin)
+        ctx.complete_setup_cancellation(final_signin, signed_in=True)
         manual_finish(ctx, 'offline-first-binding-resolution-and-real-session-status-fence')
     finally:
         for hold in holds:

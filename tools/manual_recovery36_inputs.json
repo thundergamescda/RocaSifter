@@ -548,18 +548,18 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 58534,
-      "sha256": "66e080015e6ed4acd8238b26f4b5cb00eb2ee56b54af1de4368b353511368415"
+      "bytes": 59359,
+      "sha256": "ecddce48c9c36cafe0ce49e45fa7f7a04dadf4567a504e710390515bf2f50aad"
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 78948,
-      "sha256": "1682337c90f7f16aa040a02038fcddd2690b4cfd0082e1ff1a00d28e15295581"
+      "bytes": 86563,
+      "sha256": "fb9eaa549d9e92c9e9516fdd9f87563fc5a9ffbe1ff2441d60471cb94a53e500"
     },
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 95420,
-      "sha256": "f7fc073b9e8206cfa8384db1ab49f8bba24b23c53ebc931ab5e50831bab6c56e"
+      "bytes": 97998,
+      "sha256": "515399ddb63053cfaefdcb70c96dac31ea39d5f5d40cf49fce0cf9cf25b87a42"
     },
     {
       "path": "tools/hosted_browser_ci.py",
