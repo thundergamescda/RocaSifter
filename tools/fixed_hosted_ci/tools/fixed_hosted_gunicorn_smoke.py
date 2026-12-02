@@ -30,6 +30,9 @@ HOST = 'gunicorn-smoke.invalid'
 PORT = 18765
 STATE = {}
 EXPECTED_IDS = tuple('GSM' + str(number).zfill(2) for number in range(1, 10))
+RENDER_START = "    startCommand: gunicorn hosted.wsgi:app --bind 0.0.0.0:$PORT --workers 2 --threads 2 --timeout 60 --access-logfile - --access-logformat '%(m)s %(U)s %(s)s'"
+RENDER_PIN = {'bytes': 935, 'sha256': '25b26ec924638d9ee45665edbcacfa4b60a532b1bd300e60ec807cd38eaf6f47'}
+WSGI_PIN = {'bytes': 126, 'sha256': '5f07fc9bd4257ace27599c4b6ece52a628fb4b3abe00a42371ad697c2670c87d'}
 
 
 def check(value, code):
@@ -91,6 +94,16 @@ def post_worker_init(worker):
           and worker.cfg.pre_request is pre_request and worker.cfg.preload_app is False,
           'WORKER_CONFIGURATION')
     preflight = STATE['preflight']
+    application = sys.modules.get('hosted.wsgi')
+    check(application is not None and Path(application.__file__).resolve(strict=True) == ROOT / 'hosted/wsgi.py'
+          and application.app is worker.wsgi and sys.argv == STATE['launch_argv']
+          and preflight.digest(ROOT / 'hosted/wsgi.py', 1048576) == WSGI_PIN,
+          'ACTUAL_PRODUCTION_WSGI_MODULE_OBJECT')
+    check(worker.cfg.timeout == 60 and worker.cfg.keepalive == 2 and worker.cfg.graceful_timeout == 30
+          and worker.cfg.forwarded_allow_ips == ['127.0.0.1', '::1']
+          and worker.cfg.accesslog == '-' and worker.cfg.access_log_format == '%(m)s %(U)s %(s)s'
+          and worker.cfg.bind == ['127.0.0.1:' + str(PORT)] and worker.cfg.chdir == str(ROOT),
+          'ACTUAL_PRODUCTION_FLAGS_AND_DECLARED_DEFAULTS')
     imports = STATE['imported_sources'](preflight, STATE['admission'])
     snapshot = preflight.source_snapshot(STATE['admission'])
     check(snapshot == STATE['source_before'], 'WORKER_SOURCE_STABLE')
@@ -101,7 +114,16 @@ def post_worker_init(worker):
         'workers': worker.cfg.workers, 'threads': worker.cfg.threads, 'preload_app': worker.cfg.preload_app,
         'parser_dispatch_hook_verified': True,
         'actual_imports': imports, 'source_snapshot': snapshot,
-        'application': 'hosted.app:create_app()', 'application_testing': worker.wsgi.config['TESTING'],
+        'application': 'hosted.wsgi:app', 'application_testing': worker.wsgi.config['TESTING'],
+        'actual_production_wsgi_object': True, 'render_descriptor': STATE['render_descriptor'],
+        'launch_argv': list(STATE['launch_argv']),
+        'effective_settings': {'timeout': worker.cfg.timeout, 'keepalive': worker.cfg.keepalive,
+            'graceful_timeout': worker.cfg.graceful_timeout, 'forwarded_allow_ips': worker.cfg.forwarded_allow_ips,
+            'accesslog': worker.cfg.accesslog, 'access_log_format': worker.cfg.access_log_format,
+            'worker_class_setting': worker.cfg.settings['worker_class'].get()},
+        'managed_CI_adaptations': ['owned-loopback-bind', 'existing-pinned-observation-config',
+            'existing-private-isolated-Python-bootstrap', 'existing-master-hosted.app-import'],
+        'actual_Render_console_script_or_edge_accepted': False, 'active_request_drain_accepted': False,
         'provider_or_financial_request': False}
     # Publish only complete fsynced JSON; parent observation never races an
     # exclusive file that is still being written by another real worker.
@@ -128,6 +150,13 @@ def serve(preflight, admission, imported_sources):
           and os.getppid() == int(parent_pid), 'OWNED_PARENT_NONCE')
     check(any(row['name'] == 'gunicorn' and row['version'] == '27.0.1' for row in admission['wheels']),
           'EXACT_GUNICORN_ADMISSION')
+    check('FORWARDED_ALLOW_IPS' not in os.environ and 'GUNICORN_FD' not in os.environ,
+          'UNOVERRIDDEN_PRODUCTION_PROXY_AND_SOCKET_DEFAULTS')
+    check('hosted.wsgi' not in sys.modules, 'NO_EARLY_PRODUCTION_WSGI_IN_MASTER')
+    descriptor = preflight.digest(ROOT / 'render.yaml', 1048576)
+    check(descriptor == RENDER_PIN and (ROOT / 'render.yaml').read_text(encoding='utf-8').splitlines().count(RENDER_START) == 1
+          and preflight.digest(ROOT / 'render.yaml', 1048576) == descriptor,
+          'ACTUAL_PINNED_RENDER_START_DESCRIPTOR')
     # Real source import only after the full twenty-wheel/native preflight.
     import hosted.app
     import gunicorn
@@ -135,14 +164,15 @@ def serve(preflight, admission, imported_sources):
     check(gunicorn.__version__ == '27.0.1', 'ACTUAL_GUNICORN_VERSION')
     STATE.update(preflight=preflight, admission=admission, imported_sources=imported_sources,
                  source_before=preflight.source_snapshot(admission), master_pid=os.getpid(),
-                 owner_nonce_sha256=hashlib.sha256(nonce.encode()).hexdigest())
-    sys.argv = ['gunicorn', '--config', 'python:tools.fixed_hosted_gunicorn_smoke',
-                '--bind', '127.0.0.1:' + str(PORT), '--workers', '2', '--threads', '2',
-                '--worker-class', 'gthread', '--keep-alive', '2', '--timeout', '15',
-                '--graceful-timeout', '10', '--forwarded-allow-ips', '127.0.0.1',
-                '--log-level', 'warning', '--access-logfile', '-', '--error-logfile', '-',
-                '--chdir', str(ROOT), 'hosted.app:create_app()']
-    # No preload flag: the actual factory executes in each real Gunicorn worker.
+                 owner_nonce_sha256=hashlib.sha256(nonce.encode()).hexdigest(), render_descriptor=descriptor)
+    # Same real Gunicorn CLI entry function and production target/flags. Only
+    # the listener is loopback and the existing observation config is added.
+    sys.argv = ['gunicorn', 'hosted.wsgi:app', '--bind', '127.0.0.1:' + str(PORT),
+                '--workers', '2', '--threads', '2', '--timeout', '60', '--access-logfile', '-',
+                '--access-logformat', '%(m)s %(U)s %(s)s',
+                '--config', 'python:tools.fixed_hosted_gunicorn_smoke']
+    STATE['launch_argv'] = list(sys.argv)
+    # No preload: hosted.wsgi creates its real app during each worker import.
     run()
 
 
@@ -190,7 +220,8 @@ def run(preflight, admission):
     child_stdout, child_stderr = EVIDENCE / 'fixed-gunicorn.stdout.log', EVIDENCE / 'fixed-gunicorn.stderr.log'
     check(not child_stdout.exists() and not child_stderr.exists(), 'FRESH_PRIVATE_LOGS')
     environment = dict(os.environ)
-    for key in ('LD_PRELOAD', 'LD_LIBRARY_PATH', 'PYTHONPATH', 'PYTHONHOME', 'GUNICORN_CMD_ARGS'):
+    for key in ('LD_PRELOAD', 'LD_LIBRARY_PATH', 'PYTHONPATH', 'PYTHONHOME', 'GUNICORN_CMD_ARGS',
+                'FORWARDED_ALLOW_IPS', 'GUNICORN_FD'):
         check(not environment.get(key), 'AMBIENT_ENVIRONMENT')
     nonce = secrets.token_hex(16)
     environment.update(SS_FIXED_GUNICORN_OWNER_NONCE=nonce, SS_FIXED_GUNICORN_PARENT_PID=str(os.getpid()),
@@ -202,7 +233,7 @@ def run(preflight, admission):
     result = {'format': 'stock-and-sleeve:gunicorn27-real-gthread-smoke:v1', 'passed': False,
               'expected_case_ids': list(EXPECTED_IDS), 'successful_case_ids': [], 'cases': [],
               'started_utc': datetime.now(timezone.utc).isoformat(), 'provider_or_financial_requests': 0,
-              'schema_mutation': False, 'scope': 'Real Gunicorn27 workers2/threads2 and actual Flask app on owned loopback proxy hop; not a public TLS or live-provider acceptance.'}
+              'schema_mutation': False, 'scope': 'Real Gunicorn27 production hosted.wsgi:app target/flags with owned loopback and observation-config adaptations; nine original scenarios, configured timeout60/defaults and idle SIGTERM only. No public TLS, active drain, actual Render or live-provider acceptance.'}
     master, master_identity, workers, forced_cleanup = None, None, [], False
     start = time.monotonic()
     case_clock = [start, time.process_time(), result['started_utc']]
@@ -246,7 +277,10 @@ def run(preflight, admission):
             check(all(report['passed'] is True and report['parent_pid'] == master.pid
                       and report['owner_nonce_sha256'] == nonce_sha and report['workers'] == report['threads'] == 2
                       and report['application_testing'] is False
-                      and report['parser_dispatch_hook_verified'] is True for report in reports), 'TWO_REAL_WORKER_PROOFS')
+                      and report['parser_dispatch_hook_verified'] is True
+                      and report['application'] == 'hosted.wsgi:app' and report['actual_production_wsgi_object'] is True
+                      and report['effective_settings']['timeout'] == 60
+                      and report['render_descriptor'] == RENDER_PIN for report in reports), 'TWO_REAL_WORKER_PROOFS')
             workers = [process_identity(report['pid']) for report in reports]
             check(all(row and row['parent_pid'] == master.pid for row in workers)
                   and len({row['pid'] for row in workers}) == 2, 'TWO_DISTINCT_OS_WORKERS')

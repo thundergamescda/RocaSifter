@@ -65,7 +65,7 @@ def audit():
         raise ValueError('EXPECTED_CONTEXT_MANIFEST')
     manifest = json.loads(content, object_pairs_hook=unique)
     expected = manifest['files']
-    if len(expected) != 304 or len({row['path'] for row in expected}) != len(expected):
+    if len(expected) != 305 or len({row['path'] for row in expected}) != len(expected):
         raise ValueError('CONTEXT_SELECTION')
     names = set()
     for path in INPUT.rglob('*'):
@@ -89,7 +89,7 @@ def audit():
         raise ValueError('CONTEXT_ADMISSION_NAMES')
     # Complete context validation precedes any output or foreign acquisition.
     project = admission['public_project_sources']
-    if len(project) != 279 or len({row['path'] for row in project}) != 279:
+    if len(project) != 280 or len({row['path'] for row in project}) != 280:
         raise ValueError('PUBLIC279_SELECTION')
     for row in project:
         save(Path('/runtime-source') / row['path'], raw(INPUT / row['path']))
@@ -146,7 +146,7 @@ def audit():
               'source_sha': os.environ.get('SS_CI_SOURCE_SHA'),
               'expected_manifest_sha256': wanted, 'files': checked, 'successful': True,
               'foreign_install_started': False, 'application_or_foreign_import': False,
-              'public279_count': 279, 'runtime_evidence_overlay_files': 1,
+              'selected_public_count': 280, 'runtime_evidence_overlay_files': 1,
               'runtime_evidence_literal_changes': 6, 'foundation_addition_count': 6}
     save(Path('/runtime-controls/context-audit.json'),
          (json.dumps(report, sort_keys=True, separators=(',', ':')) + '\n').encode())

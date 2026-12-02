@@ -120,6 +120,7 @@ tools/fixed_hosted_ci/tools/**
 !station_intake_receiving_registry.py
 !station_intake_stock_action_codec.py
 !station_intake_stock_action_registry.py
+!station_manual_recovery.py
 !station_paths.py
 !station_pricing.py
 !station_profile.py

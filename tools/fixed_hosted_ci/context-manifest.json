@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:fixed-hosted-filtered-copy-manifest:v1",
-  "public_basis_commit": "03569ae5f9ef42469c5b8613b84c115c9b157fdc",
+  "public_basis_commit": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
   "files": [
     {
       "path": "browser_smoke.py",
@@ -440,7 +440,7 @@
     {
       "path": "requirements-hosted.txt",
       "bytes": 142,
-      "sha256": "7c0dfbdccb18b4d96ae65cea9941981f3148d13dca728c8f36dfec6f9bfb1ee1"
+      "sha256": "e32bb9efe3e28e6d34f81cf993f695bb8b2fae8b4da7438524db46e653951dd4"
     },
     {
       "path": "roca_to_square.py",
@@ -523,6 +523,11 @@
       "sha256": "1f31592c1ca0cf34825c4d52a5dcdfec1398f9ad8f0e6737bc9e8f4fdc57d2ff"
     },
     {
+      "path": "station_manual_recovery.py",
+      "bytes": 18876,
+      "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
+    },
+    {
       "path": "station_paths.py",
       "bytes": 2309,
       "sha256": "243324f62d550b0de056d36dbccca7efe22bbefd362695e38eb9638544bcf177"
@@ -534,8 +539,8 @@
     },
     {
       "path": "station_profile.py",
-      "bytes": 36644,
-      "sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2"
+      "bytes": 38945,
+      "sha256": "5e8adcfe70ddb47c40484ccca36b91ac89deb318433179f1f744730e8ffbaeee"
     },
     {
       "path": "station_receiving_action_registry.py",
@@ -579,13 +584,13 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 38206,
-      "sha256": "781d8e39f7b5e0aa22aba626a6257e1adee9a547bce0af11e0e8f09612a6f035"
+      "bytes": 39597,
+      "sha256": "bfe22efab9227a39422b9ccc65f8bb1a68b6c9fb23eb86ccb9061e68f57e7458"
     },
     {
       "path": "station_service.py",
-      "bytes": 88185,
-      "sha256": "182b53e3b9f2616898724c01a368c299d8da64ba52be49646bd709391f204826"
+      "bytes": 91474,
+      "sha256": "e6754a97e2d44993e9c1f429938833329e71f15d54a18713b59c100e3a01c4df"
     },
     {
       "path": "station_shared_trade.py",
@@ -594,8 +599,8 @@
     },
     {
       "path": "station_store.py",
-      "bytes": 31785,
-      "sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873"
+      "bytes": 33513,
+      "sha256": "abb80093549021a3f837593c7e02f3851cd75f2c4602824fbb11681892f7e8a1"
     },
     {
       "path": "station_trade_recovery.py",
@@ -964,8 +969,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 17593,
-      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
+      "bytes": 20776,
+      "sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee"
     },
     {
       "path": "test_intake_manifest.py",
@@ -1064,8 +1069,8 @@
     },
     {
       "path": "test_station.py",
-      "bytes": 39397,
-      "sha256": "9cba0bbfdd18a9dae51da90b5c75e6a65b63a8a7d4b8bc7ab8a65fdfd017ffb1"
+      "bytes": 39697,
+      "sha256": "d5afe67767de6165e3d7b13f93c3a3aa0adca74a6085cd490625104deb816595"
     },
     {
       "path": "test_station_cloud.py",
@@ -1189,13 +1194,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 510943,
-      "sha256": "0ae3acc10c6d0dbe6dcf89508d9119681cacbe393c007705f2a9682de8c983af"
+      "bytes": 519286,
+      "sha256": "28a295f4eb6ff307a9bf91b509ce91e923a2fc0dfa223b2d136399fcd79410db"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
-      "bytes": 12966,
-      "sha256": "061f7001da5344bbc2f63808f53f2d2380d9070f0ce559c1364dfecddb57a491"
+      "bytes": 12972,
+      "sha256": "e4ee4714649983bff2214e0be979a29d9e706fc765ad3119414f367f106f6481"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
@@ -1255,12 +1260,12 @@
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_ci_preflight.py",
       "bytes": 14634,
-      "sha256": "07069a8c3876225fd68e9680d8dae2975829c440e7342736938d45f37138dc03"
+      "sha256": "5234cbbb1093ec7806083a23a9e9a188ed0bee1d82f67259cbee1a87529ab665"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
-      "bytes": 22131,
-      "sha256": "219d65c6f13f07cd55d20bbdbb2f86632c551bcfbc562e5db9e5cfe75dc8cbff"
+      "bytes": 25178,
+      "sha256": "b7b418bbc99a6351a31a37c2d8f02330c6389cd4c0dfc3998c35d399a8a8c351"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_native_data.py",

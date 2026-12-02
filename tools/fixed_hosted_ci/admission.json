@@ -1,11 +1,19 @@
 {
   "format": "stock-and-sleeve:fixed-hosted-ci-admission:v1",
+  "predecessor_current_GI02_source_only_required_review": [
+    "Current GI02 project286/public280 including passive genuine legacy fixture20776/199943 plus exact six foundation additions and eighteen controls require independent source/data review before a new Root conditional managed-CI grant. Scanner79 acceptance does not admit backend20; existing production/native shipping authority is not inherited.",
+    "Preserve existing605PG/132units/nine explicit groups/sixunique integrity guards across18role invocations/nineGSM IDs and all original assertions; no discovery or vendor expansion.",
+    "Exact maintained20 distributions/658nonself assets/21native graph stays unchanged. Existing symbol/provider/advisory/OS/crypto/notice and immutable Python/PG18.7 gates remain release HOLD.",
+    "Exact reviewed hosted.wsgi:app/timeout60/default-proxy/log/keepalive source variant needs fresh execution. GSM09 remains idle SIGTERM only; actual Render edge/installer/console/import order/inflight drain remain unproved.",
+    "Original current-canonical before metadata contains historical activated authority; source-only production predecessor retains it only under a predecessor history field. Active conditional_ci_authority is null and execution_admission is held.",
+    "Root alone owns complete canonical composition, separately reviewed fresh grant/activation/ref and original run evidence acceptance. No local target/native/parser/compiler/browser execution, deployment, signing workaround, live Square, merchant data, legal/tax/hardware/Marketplace/customer-readiness claim."
+  ],
   "execution_admission": "REVIEWED_FOR_DEDICATED_CI",
   "publication_admitted": false,
   "expected_python": "3.12.16",
   "platform": "linux/amd64",
-  "project_public_basis_commit": "b156684d7f37f1207d426a9c225928550e906b7b",
-  "project_public_basis_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
+  "project_public_basis_commit": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
+  "project_public_basis_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
   "public_project_sources": [
     {
       "path": "browser_smoke.py",
@@ -430,7 +438,7 @@
     {
       "path": "requirements-hosted.txt",
       "bytes": 142,
-      "sha256": "7c0dfbdccb18b4d96ae65cea9941981f3148d13dca728c8f36dfec6f9bfb1ee1"
+      "sha256": "e32bb9efe3e28e6d34f81cf993f695bb8b2fae8b4da7438524db46e653951dd4"
     },
     {
       "path": "roca_to_square.py",
@@ -513,6 +521,11 @@
       "sha256": "1f31592c1ca0cf34825c4d52a5dcdfec1398f9ad8f0e6737bc9e8f4fdc57d2ff"
     },
     {
+      "path": "station_manual_recovery.py",
+      "bytes": 18876,
+      "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
+    },
+    {
       "path": "station_paths.py",
       "bytes": 2309,
       "sha256": "243324f62d550b0de056d36dbccca7efe22bbefd362695e38eb9638544bcf177"
@@ -524,8 +537,8 @@
     },
     {
       "path": "station_profile.py",
-      "bytes": 36644,
-      "sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2"
+      "bytes": 38945,
+      "sha256": "5e8adcfe70ddb47c40484ccca36b91ac89deb318433179f1f744730e8ffbaeee"
     },
     {
       "path": "station_receiving_action_registry.py",
@@ -569,13 +582,13 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 38206,
-      "sha256": "781d8e39f7b5e0aa22aba626a6257e1adee9a547bce0af11e0e8f09612a6f035"
+      "bytes": 39597,
+      "sha256": "bfe22efab9227a39422b9ccc65f8bb1a68b6c9fb23eb86ccb9061e68f57e7458"
     },
     {
       "path": "station_service.py",
-      "bytes": 88185,
-      "sha256": "182b53e3b9f2616898724c01a368c299d8da64ba52be49646bd709391f204826"
+      "bytes": 91474,
+      "sha256": "e6754a97e2d44993e9c1f429938833329e71f15d54a18713b59c100e3a01c4df"
     },
     {
       "path": "station_shared_trade.py",
@@ -584,8 +597,8 @@
     },
     {
       "path": "station_store.py",
-      "bytes": 31785,
-      "sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873"
+      "bytes": 33513,
+      "sha256": "abb80093549021a3f837593c7e02f3851cd75f2c4602824fbb11681892f7e8a1"
     },
     {
       "path": "station_trade_recovery.py",
@@ -949,8 +962,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 17593,
-      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
+      "bytes": 20776,
+      "sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee"
     },
     {
       "path": "test_intake_manifest.py",
@@ -1064,8 +1077,8 @@
     },
     {
       "path": "test_station.py",
-      "bytes": 39397,
-      "sha256": "9cba0bbfdd18a9dae51da90b5c75e6a65b63a8a7d4b8bc7ab8a65fdfd017ffb1"
+      "bytes": 39697,
+      "sha256": "d5afe67767de6165e3d7b13f93c3a3aa0adca74a6085cd490625104deb816595"
     },
     {
       "path": "tests/fixtures/schema12.sql",
@@ -1842,7 +1855,7 @@
     {
       "path": "requirements-hosted.txt",
       "bytes": 142,
-      "sha256": "7c0dfbdccb18b4d96ae65cea9941981f3148d13dca728c8f36dfec6f9bfb1ee1"
+      "sha256": "e32bb9efe3e28e6d34f81cf993f695bb8b2fae8b4da7438524db46e653951dd4"
     },
     {
       "path": "roca_to_square.py",
@@ -1925,6 +1938,11 @@
       "sha256": "1f31592c1ca0cf34825c4d52a5dcdfec1398f9ad8f0e6737bc9e8f4fdc57d2ff"
     },
     {
+      "path": "station_manual_recovery.py",
+      "bytes": 18876,
+      "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
+    },
+    {
       "path": "station_paths.py",
       "bytes": 2309,
       "sha256": "243324f62d550b0de056d36dbccca7efe22bbefd362695e38eb9638544bcf177"
@@ -1936,8 +1954,8 @@
     },
     {
       "path": "station_profile.py",
-      "bytes": 36644,
-      "sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2"
+      "bytes": 38945,
+      "sha256": "5e8adcfe70ddb47c40484ccca36b91ac89deb318433179f1f744730e8ffbaeee"
     },
     {
       "path": "station_receiving_action_registry.py",
@@ -1981,13 +1999,13 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 38206,
-      "sha256": "781d8e39f7b5e0aa22aba626a6257e1adee9a547bce0af11e0e8f09612a6f035"
+      "bytes": 39597,
+      "sha256": "bfe22efab9227a39422b9ccc65f8bb1a68b6c9fb23eb86ccb9061e68f57e7458"
     },
     {
       "path": "station_service.py",
-      "bytes": 88185,
-      "sha256": "182b53e3b9f2616898724c01a368c299d8da64ba52be49646bd709391f204826"
+      "bytes": 91474,
+      "sha256": "e6754a97e2d44993e9c1f429938833329e71f15d54a18713b59c100e3a01c4df"
     },
     {
       "path": "station_shared_trade.py",
@@ -1996,8 +2014,8 @@
     },
     {
       "path": "station_store.py",
-      "bytes": 31785,
-      "sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873"
+      "bytes": 33513,
+      "sha256": "abb80093549021a3f837593c7e02f3851cd75f2c4602824fbb11681892f7e8a1"
     },
     {
       "path": "station_trade_recovery.py",
@@ -2366,8 +2384,8 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 17593,
-      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
+      "bytes": 20776,
+      "sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee"
     },
     {
       "path": "test_intake_manifest.py",
@@ -2466,8 +2484,8 @@
     },
     {
       "path": "test_station.py",
-      "bytes": 39397,
-      "sha256": "9cba0bbfdd18a9dae51da90b5c75e6a65b63a8a7d4b8bc7ab8a65fdfd017ffb1"
+      "bytes": 39697,
+      "sha256": "d5afe67767de6165e3d7b13f93c3a3aa0adca74a6085cd490625104deb816595"
     },
     {
       "path": "test_station_cloud.py",
@@ -2838,13 +2856,13 @@
     },
     {
       "path": "fixed_hosted_ci_context.py",
-      "bytes": 12966,
-      "sha256": "061f7001da5344bbc2f63808f53f2d2380d9070f0ce559c1364dfecddb57a491"
+      "bytes": 12972,
+      "sha256": "e4ee4714649983bff2214e0be979a29d9e706fc765ad3119414f367f106f6481"
     },
     {
       "path": "tools/fixed_hosted_ci_preflight.py",
       "bytes": 14634,
-      "sha256": "07069a8c3876225fd68e9680d8dae2975829c440e7342736938d45f37138dc03"
+      "sha256": "5234cbbb1093ec7806083a23a9e9a188ed0bee1d82f67259cbee1a87529ab665"
     },
     {
       "path": "tools/fixed_hosted_native_data.py",
@@ -2863,8 +2881,8 @@
     },
     {
       "path": "tools/fixed_hosted_gunicorn_smoke.py",
-      "bytes": 22131,
-      "sha256": "219d65c6f13f07cd55d20bbdbb2f86632c551bcfbc562e5db9e5cfe75dc8cbff"
+      "bytes": 25178,
+      "sha256": "b7b418bbc99a6351a31a37c2d8f02330c6389cd4c0dfc3998c35d399a8a8c351"
     },
     {
       "path": "Dockerfile",
@@ -3027,6 +3045,7 @@
     "station_intake_receiving_registry.py",
     "station_intake_stock_action_codec.py",
     "station_intake_stock_action_registry.py",
+    "station_manual_recovery.py",
     "station_paths.py",
     "station_pricing.py",
     "station_profile.py",
@@ -10819,14 +10838,12 @@
     "native_os_crypto_provenance_admission": "UNPROVEN_NO_EXECUTION"
   },
   "required_review": [
-    "Reviewed source Rootc02 plus reviewed scanner79 fixturecb70 is bound to actual Root grant ROOT_COHERENT_BACKEND605132_CONDITIONAL_CI_GRANT_20261130_r1.json SHA256 02b122336f49f78839d05fb2799643494739ccfc92d14549110322ea3cbf1d5c.",
-    "Independent activation review, complete merged source/canonical sole-parent verification and one new exact-head run remain mandatory; prior8e6 actual acceptance is historical.",
-    "Independent full maintained20 graph/658 nonselfassets/21native/84notice-metadata/18activeedges source/data/advisory review.",
-    "Individual GNU dynamic symbol/provider closure and OpenSSL3.5.9/4.0.3 Low-advisory component/build/API facts remain release HOLD.",
-    "Same immutablePython5e2/config789, exactPG18.7rootfs/OS/crypto/gosu/notice/advisory/native source+data admission required.",
-    "Fresh unchanged605PG/132unit plus six unique integrity guards in three existing roles and nine realGunicorn27 default/gthread cases, with exact child preflight/import/runtime/source/TLS/cleanup proofs.",
-    "Production requirements still contain oldGunicorn23 range. Review exact locked overlay and Render/install provenance before release; CI alone does not publish/deploy it.",
-    "Only Root may publish the separately authorized preview and create its isolated ref after final review. The exact conditional CI grant admits only one initial fresh605/132/6/9 managed job; no production, deployment or feature admission."
+    "Exact current70d3 source/backend7R2 de31 and independent6071 review are bound to Root conditional grant ROOT_CURRENT_GI02_PRODUCTION_BACKEND605132_CONDITIONAL_CI_GRANT_20261201_r1.json SHA256 534a2ab9845b404fefa54dce341258ae3a22bf233275cd1f9e25e6ef9a75ba10. Independent activation review, actual full674 canonical soleparent70d3 and one fresh initial maintained-commerce ref remain mandatory before execution; current runtime remains UNRUN.",
+    "Preserve existing605PG/132units/nine explicit groups/sixunique integrity guards across18role invocations/nineGSM IDs and all original assertions; no discovery or vendor expansion.",
+    "Exact maintained20 distributions/658nonself assets/21native graph stays unchanged. Existing symbol/provider/advisory/OS/crypto/notice and immutable Python/PG18.7 gates remain release HOLD.",
+    "Exact reviewed hosted.wsgi:app/timeout60/default-proxy/log/keepalive source variant needs fresh execution. GSM09 remains idle SIGTERM only; actual Render edge/installer/console/import order/inflight drain remain unproved.",
+    "Historical CI authorities remain only in predecessor history. Active conditional_ci_authority is the fresh Root-issued conditional20 grant534a2ab9, pending activation peer/canonical/freshref. publication_admitted remains false; no production/native shipping authority is inherited.",
+    "Root alone owns complete canonical composition, separately reviewed fresh grant/activation/ref and original run evidence acceptance. No local target/native/parser/compiler/browser execution, deployment, signing workaround, live Square, merchant data, legal/tax/hardware/Marketplace/customer-readiness claim."
   ],
   "maintained_gunicorn": {
     "version": "27.0.1",
@@ -11377,6 +11394,131 @@
     "retained_limits": "All previous source/provider/import/TLS/network/token-read-only/resource/capture/delivery/ownedcleanup constraints remain. No main/deploy/originalproject/installedPC/liveSquare/merchant mutation, newpaidservice, localWindows app/Python/native/parser/compiler/browser/Docker/security-policy workaround, newdata-sale implementation or UI/Windows/hardware/live/tax/legal/Marketplace/ABI/license/security/shipping/customer-ready claim."
   },
   "conditional_ci_authority": {
+    "format": "stock-sleeve:Root-current-GI02-production-backend605132-conditional-CI-grant:v1",
+    "issuer": "/root",
+    "status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE674_CANONICAL_AND_FRESH_REF",
+    "source_package": {
+      "path": "backend-current-GI02-production-source-candidate-20261201-r2/SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 5077,
+      "sha256": "de31a2657232675ade7da5bca2d9db70024cb5d3345211829d2c850d2a83b093"
+    },
+    "source_reviews": {
+      "original7": {
+        "path": "backend-current-GI02-production-independent-review-20261201-r1/review.json",
+        "sha256": "664d0208c0e2bd3164ca7f3df1ad8db378a033406d2df9d08936dfb929b72df5"
+      },
+      "current_rebase": {
+        "path": "backend-current-GI02-production-independent-review-20261201-r2/review.json",
+        "bytes": 3352,
+        "sha256": "60713244da7735ffb6c2874674691344fd1d1b0e20a33670e7ff586686b117e3"
+      },
+      "rebase_proof": "5e91ca1340718a3d622ab4103d566fb3b6a0838177564f697cff80cf2fbda3c1",
+      "real_hosted_wsgi_source": "5abad3fe9d64b1e008b6b1f2fe5ce1f4dff19904979bb66b1384968c2a86f046",
+      "exact_Gunicorn27_pin_source": "d607831dc018e08bbe349664e2e9fc371cbaaa6209ff2de3e96dee490dd5e9fc"
+    },
+    "expected_parent": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
+    "expected_parent_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
+    "source_projection": "Reviewed current-GI02 fiveR4project replacements+manualhelper32fb+requirements27.0.1 and passivefixture199943; exact approved real hosted.wsgi launch smoke and context count/helper-copy adaptations. All other source/controls/6runtime overlay/foundation bytes retained. No UI/scanner source permission inherited.",
+    "supplemental_fixture_sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee",
+    "execution_scope": {
+      "fresh_jobs": 1,
+      "rerun_old_job": false,
+      "managed_platform": "GitHub-hosted ubuntu-24.04 x86_64 initial push attempt1, existing reviewed Docker/managed-container path only; never localWindows/selfhosted/alternate-runtime or policy workaround",
+      "branch_pattern": "stock-sleeve-maintained-commerce-*",
+      "PG": 605,
+      "units": 132,
+      "unit_groups": 9,
+      "PG_module_pins": 40,
+      "unique_integrity": 6,
+      "integrity_role_invocations": 18,
+      "GSM": 9,
+      "raw_sources": 286,
+      "public_sources": 280,
+      "foundation_additions": 6,
+      "control_rows": 18,
+      "context_rows": 305,
+      "COPY": 306,
+      "dependencies": "Existing maintained backend20distributions/658assets/21native records only. Desktop18/manual36 nevermerged or added. No newinventory/vendor/framework or app/provider-network capability.",
+      "timeouts": {
+        "workflow_minutes": 35,
+        "build_seconds": 600,
+        "test_seconds": 1800
+      }
+    },
+    "activation_allowlist": [
+      "tools/fixed_hosted_ci/admission.json",
+      "tools/fixed_hosted_ci/context-manifest.json",
+      ".github/workflows/maintained-commerce.yml"
+    ],
+    "final_public_delta": "Exactly8existingpaths: reviewed7source plusexistingmanagedworkflow.674leaves8modified666same0add/delete. Actualfullleaf tuples andsoleparent70d3 must be checked beforeone distinct initialref.",
+    "admission_contract": "Existing context --host-admission and containerentry enforce execution_admission==REVIEWED_FOR_DEDICATED_CI. conditional_ci_authority is Root provenance, not an extra executable signature/expiry reader. Fresh workflow must retainrepo+push checks, add run_attempt1 and exactsoleparent70d3. Context execution_admitted:false remains asactualaccepted manifest; it confers no permission. No newgrantreader/harness/callerhash.",
+    "no_self_hash_cycle": "This external privategrant binds immutableheld package/reviews andconditions. Admission mayembed thisalreadyfinal grant filename/SHA; onlythen repin its actualbyte/hash contextrow. Neverembed finaladmission/context/futurecommit hashintotheir own dependentmetadata.",
+    "retained_limits": [
+      "Sameexistinghostfc0, entry69ef, master-receiptwriter/driver/runners/Git/current-source/import/RECORD/native/provider/kernel/TLS/readonly/resource/ownedprocess/cleanup/capture/delivery guards. Reviewed context/preflight count adaptations and GSM actualmodule/defaultlaunch are the only declared executable deltas.",
+      "Exactly605PG/132unit/9groups/40module/6uniqueguards in3roles/18invocations/9GSM IDs and assertions; no skipped/adverse/partial case or missing receipt can earn acceptance.",
+      "GSM09 is idle SIGTERM only. No active-request drain/generated console-script/production installer/pip26/actualRender edge/live Square/provider/tax/legal/Marketplace/Windows/hardware/customerreadiness acceptance.",
+      "Onlyowned fictional temporaryPG/SQLite/service fixtures. No Render/merchant/customer/production credentials orlive data, installedPC/main/original/WORK/deployment changes, OneDrive deletion ornewpaidservice.",
+      "Fullsource andactivationindependentreview, complete674canonicalsoleparent proof andfreshinitialref mandatory before invocation. Actual logs mustindependently reconcile cases/roles/source/native/TLS/masterworkers/ownedcleanup/bookends. Historical16e acceptance is not this cohort.",
+      "OnlyRoot integratesuser-authorizedpublic source/config/test preview. Thisexecutiongrant itself doesnot confer publicationauthority."
+    ],
+    "execution_granted": true,
+    "publication_granted": false,
+    "acceptance": "UNRUN",
+    "native_shipping_production_legal_or_feature_admission": false,
+    "grant_file": "ROOT_CURRENT_GI02_PRODUCTION_BACKEND605132_CONDITIONAL_CI_GRANT_20261201_r1.json",
+    "grant_sha256": "534a2ab9845b404fefa54dce341258ae3a22bf233275cd1f9e25e6ef9a75ba10"
+  },
+  "project_public_basis_mean": "Parent binding only. Exact current70d3 canonical project bytes including the passive genuine legacy integration fixture199943 plus the reviewed requirements27.0.1 pin; raw copy286 and runtime286 differ only by the unchanged verified six-literal hosted_ci_evidence overlay.",
+  "coherent_source_selection": {
+    "baseline_parent": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
+    "baseline_parent_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
+    "selected_current_raw_count": 286,
+    "selected_public_count": 280,
+    "foundation_additions": 6,
+    "current_existing_project_replacements": [
+      "station_profile.py",
+      "station_server.py",
+      "station_service.py",
+      "station_store.py",
+      "test_station.py",
+      "requirements-hosted.txt",
+      "test_intake_integration.py"
+    ],
+    "new_selected_existing_repository_helper": "station_manual_recovery.py",
+    "no_new_repository_path": true,
+    "runtime_overlay_target": "tools/hosted_ci_evidence.py",
+    "runtime_overlay_literal_changes": 6,
+    "proposal_sha256": "392742a2d463033a07d02c4d350b3aae360ac8a00145cb0b3f15b3e58b669e5d",
+    "projection_delta_sha256": "bbc8ea9f1004be42c489d29aaa799f61f22c7353628b90126b17590764518071",
+    "production_requirements_source_package": "5b2962921c23488c912e4dd41712d6d0d28eaf7b28148c9e554e44addfacc81a",
+    "production_launch_source_package": "c76738c3c2d3d9feed4e7cc30a80b7395b558b09cdd83e18b22a4ef8f1c37ac6",
+    "new_cohort_runtime": "UNRUN",
+    "passive_fixture_source_review_sha256": "c179b8759899e464389811aca4491d136f16bf91038568b05b9ae563eed2335a",
+    "passive_fixture_scanner_acceptance_sha256": "fb56a600c3d72eeff3ea892a075d66c4e322b70ebc9484725e724c2e404a2d2e",
+    "Root_owns_final_combined_product_tree": true
+  },
+  "predecessor_coherent_R2_source_only_authority": {
+    "publication_granted": false,
+    "expected_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
+    "prior_verified_backend_source": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
+    "execution_granted": false,
+    "new_runtime": "UNRUN",
+    "expected_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
+    "status": "PENDING_NEW_COHORT_ROOT_GRANT",
+    "source_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
+    "supplemental_fixture_sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
+  },
+  "historical_pre_activation_required_review": [
+    "Rootc02 base plus supplemental scanner79 fixturecb70/peer230964 requires new coherent grant; original R1 e7aba and prior actual8e6 acceptance remain historical.",
+    "New coherent-source grant/merged/canonical review required; all previous actual acceptance is historical and not rebound to the scanner change.",
+    "Independent full maintained20 graph/658 nonselfassets/21native/84notice-metadata/18activeedges source/data/advisory review.",
+    "Individual GNU dynamic symbol/provider closure and OpenSSL3.5.9/4.0.3 Low-advisory component/build/API facts remain release HOLD.",
+    "Same immutablePython5e2/config789, exactPG18.7rootfs/OS/crypto/gosu/notice/advisory/native source+data admission required.",
+    "Fresh unchanged549PG/99unit plus nine realGunicorn27 default/gthread cases and exact child preflight/import/runtime/source/cleanup proofs.",
+    "Production requirements still contain oldGunicorn23 range. Review exact locked overlay and Render/install provenance before release; CI alone does not publish/deploy it.",
+    "Only Root may publish/admit/dispatch; SOURCE_ONLY_UNADMITTED deliberately grants no runtime."
+  ],
+  "predecessor_production_launch_conditional_ci_authority": {
     "issuer": "/root",
     "status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
     "grant_status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE_MERGED_SOURCE_AND_CANONICAL_REVIEW",
@@ -11428,70 +11570,29 @@
     "acceptance": "UNRUN",
     "native_shipping_production_legal_or_feature_admission": false
   },
-  "project_public_basis_mean": "Parent binding only; exact current bytes are selected mixed8e6/scanner2436 plus reviewed scanner79 fixturecb70, not all canonicalb156 preimages.",
-  "coherent_source_selection": {
-    "root_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
-    "baseline_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
-    "baseline_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
-    "backend_source_commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
-    "backend_source_tree": "e8688922a30412aed01de63fee8a401b01ed9f50",
-    "scanner_source_commit": "24363768f2ee4e70517a6494b613d15a31d09b70",
-    "scanner_source_tree": "8dfc6309350e8d50ce2e7cf1d50f28d4e71dc576",
-    "selected_current_raw_count": 285,
-    "only_application_delta": "scanner_adapters.py",
-    "mixed_origin_selection_not_all_from_parent": true,
-    "Root_owns_final_combined_product_tree": true,
-    "new_cohort_runtime": "UNRUN",
-    "supplemental_reviewed_test_fixture": {
-      "path": "test_intake_integration.py",
-      "source_artifact": "scanner-intake79-source-candidate-20261130-r1/fixture/candidate.py",
-      "source_pin": {
-        "path": "test_intake_integration.py",
-        "bytes": 17593,
-        "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
-        "git_blob_sha1": "50295c5926a7c0487831b1996cafe0e145ce9c1b"
-      },
-      "source_peer": {
-        "path": "review/fixture-independent-review-r1.json",
-        "bytes": 10961,
-        "sha256": "23096459928e9c1d67e93721ae1c1f41960b59de05df5467838b8b83b10f36de",
-        "git_blob_sha1": "20e7d83733477f52770e22131d12f339c0fb8dff"
-      },
-      "integration_inverse": {
-        "path": "INTEGRATION_FORWARD_INVERSE.json",
-        "bytes": 12501,
-        "sha256": "8b3b4c7e2de50820b0c758574d6ef20d661389c210cae8aae9a0f118ab74eda7",
-        "git_blob_sha1": "62fd51f10932350ea681286846fedd01df46a68a"
-      },
-      "handoff": {
-        "path": "HANDOFF.json",
-        "bytes": 8008,
-        "sha256": "1315cc525d0776a22508d0e64ec3ede2f513dc96b75953b0615013ce10429147",
-        "git_blob_sha1": "a868b00cd69c2627fc7139ee17a9a3af170847f3"
-      },
-      "not_from_a_published_commit": true,
-      "scope": "Existing15 private-derived intake methods, owned fixture/legacy/review behavior; independently reviewed source. Not selected by backend605PG or132unit groups. RuntimeUNRUN."
-    }
-  },
-  "predecessor_coherent_R2_source_only_authority": {
-    "publication_granted": false,
-    "expected_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
-    "prior_verified_backend_source": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
-    "execution_granted": false,
-    "new_runtime": "UNRUN",
-    "expected_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
-    "status": "PENDING_NEW_COHORT_ROOT_GRANT",
-    "source_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
-    "supplemental_fixture_sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17"
-  },
-  "historical_pre_activation_required_review": [
-    "Rootc02 base plus supplemental scanner79 fixturecb70/peer230964 requires new coherent grant; original R1 e7aba and prior actual8e6 acceptance remain historical.",
-    "New coherent-source grant/merged/canonical review required; all previous actual acceptance is historical and not rebound to the scanner change.",
-    "Independent full maintained20 graph/658 nonselfassets/21native/84notice-metadata/18activeedges source/data/advisory review.",
-    "Individual GNU dynamic symbol/provider closure and OpenSSL3.5.9/4.0.3 Low-advisory component/build/API facts remain release HOLD.",
-    "Same immutablePython5e2/config789, exactPG18.7rootfs/OS/crypto/gosu/notice/advisory/native source+data admission required.",
-    "Fresh unchanged549PG/99unit plus nine realGunicorn27 default/gthread cases and exact child preflight/import/runtime/source/cleanup proofs.",
-    "Production requirements still contain oldGunicorn23 range. Review exact locked overlay and Render/install provenance before release; CI alone does not publish/deploy it.",
-    "Only Root may publish/admit/dispatch; SOURCE_ONLY_UNADMITTED deliberately grants no runtime."
-  ]
+  "production_launch_source_variant": {
+    "status": "CONDITIONAL_CI_ADMISSION_PENDING_ACTIVATION_CANONICAL_REVIEW_AND_FRESH_EXECUTION_UNRUN",
+    "target": "hosted.wsgi:app",
+    "source_file": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
+    "source_bytes": 25178,
+    "source_sha256": "b7b418bbc99a6351a31a37c2d8f02330c6389cd4c0dfc3998c35d399a8a8c351",
+    "timeout": 60,
+    "keepalive": 2,
+    "graceful_timeout": 30,
+    "workers": 2,
+    "threads": 2,
+    "bound_render": {
+      "path": "render.yaml",
+      "bytes": 935,
+      "sha256": "25b26ec924638d9ee45665edbcacfa4b60a532b1bd300e60ec807cd38eaf6f47"
+    },
+    "bound_wsgi": {
+      "path": "hosted/wsgi.py",
+      "bytes": 126,
+      "sha256": "5f07fc9bd4257ace27599c4b6ece52a628fb4b3abe00a42371ad697c2670c87d"
+    },
+    "new_package_or_project_source_count": 0,
+    "active_drain_accepted": false,
+    "actual_Render_accepted": false
+  }
 }
