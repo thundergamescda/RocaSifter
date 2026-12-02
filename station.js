@@ -1004,7 +1004,7 @@ function bindManualRecovery(){
  const controls=manualNode('section',undefined,'manual-recovery-controls'),status=manualNode('p',undefined,'inline-message');status.id='manualRecoveryMessage';status.setAttribute('role','status');controls.append(status);
  const actions={check:['Check saved outcome',async op=>{await manualShow(op)}],retry:['Retry original save',manualExecute],reconcile:['Resolve this request',manualReconcile],open:['Open original batch',manualOpenSaved],correct:['Correct as new draft',manualCorrect],done:['Done — acknowledge',manualAcknowledge],discard:['Discard unsent draft',manualDiscardDraft]};
  for(const [name,[label,action]]of Object.entries(actions)){const button=manualNode('button',label,'button secondary small');button.type='button';button.id='manualRecovery-'+name;button.hidden=true;button.onclick=()=>{const operation=manualCurrent;if(operation)manualRunOwned(operation,()=>action(operation),error=>manualMessage(error.message))};controls.append(button)}
- $('manualItemDialog').append(controls);
+ $('manualItemBody').append(controls);
  $('manualItemDialog').addEventListener('close',()=>{if($('manualItemDialog').open)return;const operation=manualCurrent;if(operation&&!operation.sent&&operation.originSession===drawerSession())operation.draft=manualReadForm(operation.draft);++manualSelection;if(operation)operation.presentation=null;manualPaint()});
  for(const type of ['input','change'])$('manualItemForm').addEventListener(type,event=>{if(event.isTrusted&&manualCurrent?.phase==='draft'){manualCurrent.dirty=true;manualCurrent.draft=manualReadForm(manualCurrent.draft)}});
 }

@@ -164,9 +164,12 @@ def native_staff_logout(ctx):
     before_session = ctx.fixture.session_hash()
     ctx.page.locator('#labelsOnly').click()
     ctx.wait(ctx.page, lambda: hold.ready, 'REAL_PAIR_HOLD_BEFORE_NATIVE_LOGOUT')
+    setup_cancel = ctx.arm_setup_cancellation(other, '/api/cloud/logout')
     other.locator('#cloudSignOut').click()
     expect(other.locator('#cloudSignin')).to_be_visible()
     ctx.wait(other, lambda: ctx.fixture.session_hash() is None, 'REAL_NATIVE_STAFF_SESSION_CLEARED')
+    ctx.release_setup_cancellation(setup_cancel)
+    ctx.complete_setup_cancellation(setup_cancel, signed_in=False)
     hold.release()
     first = ctx.label_terminal(0, 409)
     no_adoption_after_error(ctx, before_reads, 'workspace changed')
@@ -338,12 +341,14 @@ def mfa_verified_workspace(ctx):
     ctx.page.locator('#cloudPassword').fill(STAFF_PASSWORD)
     with ctx.page.expect_response(lambda r: r.url == ctx.fixture.origin + '/api/cloud/login'
                                   and r.request.method == 'POST') as login:
+        setup_cancel = ctx.arm_setup_cancellation(ctx.page, '/api/cloud/login')
         ctx.page.locator('#cloudLoginForm button[type=submit]').click()
     challenge_reply_sha = public_auth_reply(ctx, login.value, challenge=True)
     expect(ctx.page.locator('#cloudPassword')).to_have_value('')
     expect(ctx.page.locator('#cloudMfa')).to_be_visible()
     expect(ctx.page.locator('#cloudWorkspace')).not_to_be_visible()
     ctx.check(ctx.fixture.session_hash() is None, 'MFA_CHALLENGE_HAS_NO_SAVED_AUTHENTICATED_SESSION')
+    ctx.release_setup_cancellation(setup_cancel)
     auth_setup_quiescent(ctx)
     ctx.capture(ctx.page, 'ASUI01_challenge')
     ctx.page.locator('#cloudMfaMethod').select_option('totp')
@@ -371,6 +376,7 @@ def mfa_verified_workspace(ctx):
     pair = ctx.fixture.durable()
     ctx.check(pair['jobs'] == pair['published_events'] == pair['renders'] == 0
               and facts['financial_unchanged'], 'AUTH_SETUP_NO_LABEL_WORKER_OR_FINANCIAL_CHANGE')
+    ctx.complete_setup_cancellation(setup_cancel, signed_in=True)
     ctx.capture(ctx.page, 'ASUI01_workspace')
     ctx.auth_setup = {'journey': 'fictional-MFA-protocol-native-UI', 'setup_refreshes_after_verify': 1,
         'challenge_reply_sha256': challenge_reply_sha, 'verified_reply_sha256': verified_reply_sha,
@@ -551,10 +557,12 @@ def manual_submit_counts(ctx):
 
 def manual_finish(ctx, journey):
     manual_quiet(ctx)
-    ctx.check(not any(row['terminal'] == 'failed' for row in ctx.network),
-              'ALL_MANUAL_ACTUAL_REQUESTS_TERMINAL_WITH_ZERO_FAILED_EVENTS')
-    ctx.check(all(row['terminal'] == 'finished' and row['status'] is not None for row in ctx.network),
-              'NO_MANUAL_STATUS_NULL_OR_TERMINAL_ALLOWANCE')
+    candidate = ctx.provisional_setup_cancellation() if ctx.case_id == 'MRUI06' else set()
+    ctx.check(not any(row['terminal'] == 'failed' and row['sequence'] not in candidate for row in ctx.network),
+              'ALL_MANUAL_FAILURES_REQUIRE_EXACT_PROVISIONAL_READ_OWNERSHIP')
+    ctx.check(all(row['terminal'] == 'finished' and row['status'] is not None
+                  or row['sequence'] in candidate for row in ctx.network),
+              'NO_UNCLASSIFIED_MANUAL_STATUS_NULL_OR_TERMINAL_ALLOWANCE')
     ctx.check(all(row['delivered'] for row in ctx.fixture.manual_requests()),
               'ALL_COMPLETED_MANUAL_FIXTURE_REPLIES_DELIVERED')
     pair = ctx.fixture.durable()
@@ -934,8 +942,12 @@ def manual_first_binding_and_reauth(ctx):
         ctx.wait(p, lambda: status.ready, 'SAME_PROFILE_PRIVATE_STATUS_REPLY_HELD')
         p.locator('#cloudNav').click()
         expect(p.locator('#cloudSignOut')).to_be_enabled()
+        setup_cancel = ctx.arm_setup_cancellation(p, '/api/cloud/logout')
         p.locator('#cloudSignOut').click()
         expect(p.locator('#cloudLoginForm')).to_be_visible()
+        ctx.wait(p, lambda: f.session_hash() is None, 'MRUI06_REAL_SIGNOUT_CONTEXT_CLEARED')
+        ctx.release_setup_cancellation(setup_cancel)
+        ctx.complete_setup_cancellation(setup_cancel, signed_in=False)
         manual_native_login(ctx)
         expect(p.locator('#cloudWorkspace')).to_be_visible()
         ctx.check(f.session_hash() not in (None, before_session), 'NATIVE_REAUTH_HAS_NEW_SESSION')

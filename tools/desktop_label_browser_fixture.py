@@ -72,6 +72,46 @@ def error_type(error):
         'KeyboardInterrupt', 'SystemExit') else 'OtherException'
 
 
+def valid_price_links_reply(body):
+    if (type(body) is not dict or set(body) != {'links', 'title', 'details', 'gradeNeedsReview', 'livePricesFetched'}
+            or type(body['title']) is not str or len(body['title']) > 500
+            or type(body['details']) is not str or len(body['details']) > 2600
+            or type(body['gradeNeedsReview']) is not bool or body['livePricesFetched'] is not False
+            or type(body['links']) is not dict
+            or set(body['links']) != {'ebay_sold', 'ebay_listings', 'pricecharting', 'tcgplayer', 'tcgplayer_role'}):
+        return False
+    hosts = {'ebay_sold': 'www.ebay.com', 'ebay_listings': 'www.ebay.com',
+             'pricecharting': 'www.pricecharting.com', 'tcgplayer': 'www.tcgplayer.com'}
+    for name, host in hosts.items():
+        value = body['links'][name]
+        if type(value) is not str or not 1 <= len(value) <= 20000:
+            return False
+        url = urlsplit(value)
+        if (url.scheme != 'https' or url.netloc != host or url.username is not None
+                or url.password is not None or url.fragment):
+            return False
+    return body['links']['tcgplayer_role'] in (
+        'raw_card_reference', 'manual_marketplace_search', 'condition_specific_comparison')
+
+
+class PriceWireInput:
+    """Observe the original parser's actual price-only body read; never reserialize or replace bytes."""
+    def __init__(self, original):
+        self.original, self.hashed, self.count, self.reads = original, hashlib.sha256(), 0, 0
+
+    def read(self, size):
+        require(type(size) is int and 0 < size <= 20_000_000 and self.reads == 0,
+                'ONE_BOUNDED_ORIGINAL_PRICE_BODY_READ')
+        value = self.original.read(size)
+        require(type(value) is bytes and len(value) == size, 'COMPLETE_ORIGINAL_PRICE_BODY_READ')
+        self.hashed.update(value)
+        self.count, self.reads = len(value), 1
+        return value
+
+    def __getattr__(self, name):
+        return getattr(self.original, name)
+
+
 class ReplyHold:
     def __init__(self, kind):
         require(kind in ('pair_read', 'completed_reply', 'completed_download'), 'UNKNOWN_HOLD_KIND')
@@ -331,6 +371,177 @@ class DesktopFixture:
         self._patches = []
         self._cancel = threading.Event()
         self.cleanup_complete = False
+        self.setup_lock = threading.RLock()
+        self.setup_contract, self.setup_reads = None, {}
+
+    def register_setup_contract(self, nonce, page_id, auth_route):
+        require(self.case_id in ('DUI05', 'ASUI01', 'MRUI06')
+                and re.fullmatch(r'[a-f0-9]{32}', nonce)
+                and type(page_id) is int and 0 <= page_id < 4
+                and auth_route == ('/api/cloud/logout' if self.case_id in ('DUI05', 'MRUI06') else '/api/cloud/login'),
+                'FIXED_SETUP_CANCEL_CASE_PAGE_AND_NATIVE_AUTH')
+        with self.service.cloud.lock:
+            saved = self.service.cloud._saved()
+            context = fingerprint(saved['session_id']) if saved else None
+            require((auth_route == '/api/cloud/logout' and saved is not None
+                     and re.fullmatch(r'[a-f0-9]{32}', saved.get('session_id', '')))
+                    or auth_route == '/api/cloud/login' and saved is None,
+                    'EXACT_REAL_OLD_AUTH_CONTEXT_FOR_REGISTERED_GESTURE')
+        with self.setup_lock:
+            require(self.setup_contract is None and not self.setup_reads, 'ONE_SETUP_CANCEL_CONTRACT')
+            self.setup_contract = {'id': fingerprint(nonce), 'case_id': self.case_id, 'page_id': page_id,
+                'auth_route': auth_route, 'registered_at': time.monotonic(),
+                'old_service_context_sha256': context, 'auth_dispatches': 0,
+                'auth_body_verified': False, 'auth_status': None, 'auth_reply_sha256': None,
+                'auth_reply_delivered': False, 'auth_wait_outside_locks': False,
+                'case_released': False, 'cleanup_released': False,
+                '_nonce': nonce, '_old_session_id': saved.get('session_id', '') if saved else '',
+                '_target_ready': threading.Event(), '_auth_bound': None}
+            return self.setup_contract['id']
+
+    @staticmethod
+    def _setup_headers(original, actual):
+        require(type(original) is dict and 0 < len(original) <= 64
+                and all(type(k) is str and type(v) is str and len(v) <= 8192 for k, v in original.items())
+                and 'x-ss-fixture-setup-read' not in original,
+                'BOUNDED_UNMODIFIED_ORIGINAL_SETUP_HEADERS')
+        require(all(actual.get(k) == v for k, v in original.items()),
+                'EVERY_ORIGINAL_SETUP_AUTH_SESSION_HEADER_PRESERVED')
+
+    def register_setup_read(self, nonce, contract_id, client_sequence, page_id, headers, started_at, target):
+        context = self.session_hash()
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and cap['id'] == contract_id and cap['page_id'] == page_id
+                    and re.fullmatch(r'[a-f0-9]{32}', nonce) and nonce not in self.setup_reads
+                    and len(self.setup_reads) < 8 and type(target) is bool,
+                    'ONE_BOUNDED_PREREGISTERED_SETUP_REQUEST')
+            require(not target or not self.setup_reads, 'ONLY_FIRST_READ_IS_CANCEL_TARGET')
+            self.setup_reads[nonce] = {'sequence': len(self.setup_reads), 'contract_id': contract_id,
+                'nonce_sha256': fingerprint(nonce), 'client_request_sequence': client_sequence,
+                'page_id': page_id, 'target': target, 'request_started_at': started_at,
+                'registered_at': time.monotonic(), 'request_session_context_sha256':
+                    fingerprint(headers['x-ss-local-session']) if headers.get('x-ss-local-session') else None,
+                'registered_service_context_sha256': context, 'server_started_at': None,
+                'handler_completed_at': None, 'service_cloud_locks_released': False,
+                'status': None, 'mime': None, 'bytes': None, 'reply_sha256': None,
+                'original_headers_match': False, 'wire_outcome': None, 'wire_finished_at': None,
+                'security_headers': {}, '_headers': dict(headers), '_done': threading.Event(),
+                '_release': threading.Event()}
+
+    def begin_setup_read(self, nonce, headers):
+        context = self.session_hash()
+        with self.setup_lock:
+            row = self.setup_reads.get(nonce)
+            require(row is not None and row['server_started_at'] is None, 'ONE_EXACT_REAL_SETUP_SCOPE')
+            self._setup_headers(row['_headers'], headers)
+            row.update(server_started_at=time.monotonic(), original_headers_match=True,
+                       server_service_context_sha256=context)
+            if row['target']:
+                require(context == self.setup_contract['old_service_context_sha256'],
+                        'TARGET_READ_PRECEDES_NATIVE_AUTH_CONTEXT_CHANGE')
+            return row
+
+    def complete_setup_read(self, row, content, status, mime, service):
+        require(type(content) is bytes and 0 < len(content) <= 131072 and status == 200
+                and mime == 'application/json', 'ORIGINAL_COMPLETED_SETUP_JSON_200')
+        body = json.loads(content.decode('utf-8'))
+        require(type(body) is dict and type(body.get('profile')) is dict
+                and body['profile'].get('profileMode') == 'hosted', 'REAL_HOSTED_SETUP_REPLY')
+        for lock in (service.lock, service.cloud.lock):
+            require(callable(getattr(lock, '_is_owned', None)) and not lock._is_owned(),
+                    'SETUP_HANDLER_RELEASED_ALL_SERVICE_CLOUD_LOCKS')
+        with self.setup_lock:
+            require(row['handler_completed_at'] is None, 'SETUP_HANDLER_COMPLETES_ONCE')
+            row.update(handler_completed_at=time.monotonic(), service_cloud_locks_released=True,
+                       status=status, mime=mime, bytes=len(content),
+                       reply_sha256=hashlib.sha256(content).hexdigest())
+            if row['target']:
+                self.setup_contract['_target_ready'].set()
+        if row['target']:
+            deadline = time.monotonic() + MAX_HOLD_SECONDS
+            while not row['_release'].wait(.05):
+                require(not self._cancel.is_set() and time.monotonic() < deadline,
+                        'OWNED_SETUP_REPLY_GATE_DEADLINE')
+            require(self.setup_contract['case_released'] and not self.setup_contract['cleanup_released'],
+                    'SETUP_REPLY_RELEASED_BY_CASE_ONLY')
+
+    def bind_setup_auth(self, nonce, request_sequence, page_id, headers, data):
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['page_id'] == page_id
+                    and cap['_auth_bound'] is None and type(data) is dict,
+                    'ONE_PREREGISTERED_EXACT_NATIVE_AUTH_REQUEST')
+            if cap['auth_route'] == '/api/cloud/login':
+                email = 'mfa-manager@example.invalid' if self.case_id == 'ASUI01' else 'manager@example.invalid'
+                require(data == {'storeSlug': 'fictional-store', 'email': email, 'password': STAFF_PASSWORD},
+                        'EXACT_FICTIONAL_NATIVE_SIGNIN_BODY')
+            else:
+                require(set(data) <= {'sessionId', 'challengeId'} and data.get('sessionId') == cap['_old_session_id']
+                        and data.get('challengeId') in (None, ''), 'EXACT_OWNED_NATIVE_SIGNOUT_BODY')
+            cap['_auth_bound'] = {'sequence': request_sequence, 'headers': dict(headers),
+                                  'body_hash': fingerprint(data)}
+            cap['auth_request_sequence'] = request_sequence
+            cap['auth_registered_at'] = time.monotonic()
+
+    def wait_setup_before_auth(self, nonce, headers):
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['_auth_bound'] is not None,
+                    'EXACT_BOUND_AUTH_REQUEST_BEFORE_DISPATCH')
+            self._setup_headers(cap['_auth_bound']['headers'], headers)
+            cap['auth_original_headers_match'] = True
+            cap['auth_wait_started_at'] = time.monotonic()
+        for lock in (self.service.lock, self.service.cloud.lock):
+            require(callable(getattr(lock, '_is_owned', None)) and not lock._is_owned(),
+                    'AUTH_SCHEDULING_WAIT_OUTSIDE_ALL_APP_LOCKS')
+        deadline = time.monotonic() + MAX_HOLD_SECONDS
+        while not cap['_target_ready'].wait(.05):
+            require(not self._cancel.is_set() and time.monotonic() < deadline,
+                    'REAL_SETUP_COMPLETION_BEFORE_NATIVE_AUTH_DEADLINE')
+        require(self.session_hash() == cap['old_service_context_sha256'],
+                'OLD_REAL_CONTEXT_UNCHANGED_BEFORE_AUTH_DISPATCH')
+        with self.setup_lock:
+            require(not cap['auth_wait_outside_locks'], 'AUTH_GATE_SCHEDULED_ONCE')
+            cap['auth_wait_outside_locks'] = True
+            cap['auth_wait_finished_at'] = time.monotonic()
+
+    def dispatch_setup_auth(self, nonce, data):
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['auth_wait_outside_locks']
+                    and cap['auth_dispatches'] == 0
+                    and fingerprint(data) == cap['_auth_bound']['body_hash'],
+                    'BOUND_NATIVE_AUTH_BODY_AND_ONE_REAL_DISPATCH')
+            cap['auth_dispatches'] = 1
+            cap['auth_body_verified'] = True
+            cap['auth_dispatch_started_at'] = time.monotonic()
+
+    def setup_auth_reply(self, nonce, content, status, delivered):
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['auth_dispatches'] == 1
+                    and cap['auth_status'] is None and status == 200 and delivered is True,
+                    'ORIGINAL_NATIVE_AUTH_REPLY_FINISHES_200')
+            cap.update(auth_status=status, auth_reply_sha256=hashlib.sha256(content).hexdigest(),
+                       auth_reply_delivered=True, auth_reply_finished_at=time.monotonic())
+
+    def release_setup_reply(self, contract_id, terminal_at):
+        with self.setup_lock:
+            cap = self.setup_contract
+            rows = [r for r in self.setup_reads.values() if r['target']]
+            require(cap is not None and cap['id'] == contract_id and len(rows) == 1
+                    and cap['auth_reply_delivered'] and not cap['case_released'],
+                    'ONE_CASE_RELEASE_AFTER_REAL_AUTH_AND_CLIENT_CANCEL')
+            cap.update(case_released=True, client_cancel_observed_at=terminal_at,
+                       case_released_at=time.monotonic())
+            rows[0]['_release'].set()
+
+    def setup_evidence(self):
+        with self.setup_lock:
+            clean = lambda value: {k: copy.deepcopy(v) for k, v in value.items() if not k.startswith('_')}
+            return {'contract': clean(self.setup_contract) if self.setup_contract else None,
+                    'reads': [clean(row) for row in self.setup_reads.values()]}
 
     def record_server_error(self, code, error):
         require(code in ('HTTP_REQUEST_EXCEPTION', 'HTTP_THREAD_EXCEPTION',
@@ -388,6 +599,7 @@ class DesktopFixture:
                 result['label_route_failures'] = copy.deepcopy(self.label_route_failures)
         result['server_thread_alive'] = bool(self.thread and self.thread.is_alive())
         result['broker'] = self.broker.evidence() if hasattr(self, 'broker') else None
+        result['setup_cancellation'] = self.setup_evidence()
         return result
 
     def __enter__(self):
@@ -454,7 +666,50 @@ class DesktopFixture:
             base = make_handler(core)
 
             class ObservedHandler(base):
+                def send_header(self, keyword, value):
+                    row = getattr(self, '_setup_read_scope', None)
+                    if row is not None:
+                        checks = {'cache-control': ('no_store', value == 'no-store'),
+                            'x-content-type-options': ('nosniff', value == 'nosniff'),
+                            'x-frame-options': ('frame_deny', value == 'DENY'),
+                            'referrer-policy': ('referrer_none', value == 'no-referrer'),
+                            'content-security-policy': ('self_csp',
+                                value.startswith("default-src 'self';") and "script-src 'self';" in value)}
+                        if keyword.lower() in checks:
+                            name, matched = checks[keyword.lower()]
+                            row['security_headers'][name] = matched
+                    return super().send_header(keyword, value)
+
                 def do_GET(self):
+                    self._setup_auth_nonce = None
+                    nonce = self.headers.get('X-SS-Fixture-Setup-Read')
+                    if nonce is not None:
+                        require(self.path == '/api/cloud/setup-status' and self.command == 'GET',
+                                'SETUP_NONCE_IS_ONLY_ONE_EXACT_READ_ROUTE')
+                        row = owner.begin_setup_read(nonce, self.headers)
+                        self._setup_read_scope, self._setup_delivery = row, None
+                        self._setup_read_capture = True
+                        service = self.server.station
+                        try:
+                            super().do_GET()
+                            self._setup_read_capture = False
+                            require(self._setup_delivery is not None, 'ONE_ORIGINAL_SETUP_HANDLER_REPLY')
+                            content, status, mime, cookie, disposition = self._setup_delivery
+                            owner.complete_setup_read(row, content, status, mime, service)
+                            delivered = self.send_bytes(content, status, mime, cookie=cookie, disposition=disposition)
+                            require(delivered is True or row['target'] and delivered is False,
+                                    'NO_UNOWNED_SETUP_WIRE_FAILURE')
+                            with owner.setup_lock:
+                                require(set(row['security_headers']) == {
+                                    'no_store', 'nosniff', 'frame_deny', 'referrer_none', 'self_csp'}
+                                    and all(row['security_headers'].values()), 'REAL_SETUP_WIRE_SECURITY_HEADERS')
+                                row['wire_outcome'] = 'sent' if delivered else 'client_closed'
+                                row['wire_finished_at'] = time.monotonic()
+                            return delivered
+                        finally:
+                            self._setup_read_capture = False
+                            self._setup_read_scope, self._setup_delivery = None, None
+                            row['_done'].set()
                     if owner.case_id != 'ASUI02' or self.command != 'GET' or self.path != '/api/cloud/setup-status':
                         return super().do_GET()
                     sequence = owner.broker.begin_setup(self.headers.get('X-SS-Local-Session', ''))
@@ -463,7 +718,21 @@ class DesktopFixture:
                     finally:
                         owner.broker.end_setup(sequence)
 
+                def do_POST(self):
+                    self._setup_auth_nonce = None
+                    nonce = self.headers.get('X-SS-Fixture-Setup-Read')
+                    if nonce is not None:
+                        cap = owner.setup_contract
+                        require(cap is not None and self.path == cap['auth_route'] and self.command == 'POST',
+                                'SETUP_NONCE_IS_ONLY_BOUND_NATIVE_AUTH_REQUEST')
+                        owner.wait_setup_before_auth(nonce, self.headers)
+                        self._setup_auth_nonce = nonce
+                    return super().do_POST()
+
                 def dispatch_post(self, data):
+                    nonce = getattr(self, '_setup_auth_nonce', None)
+                    if nonce is not None:
+                        owner.dispatch_setup_auth(nonce, data)
                     if self.command != 'POST' or self.path != owner.label_path:
                         return super().dispatch_post(data)
                     try:
@@ -489,6 +758,11 @@ class DesktopFixture:
                     return super().send_json(data, status, cookie)
 
                 def send_bytes(self, content, status=200, content_type='application/octet-stream', *, cookie=None, disposition=None):
+                    if getattr(self, '_setup_read_capture', False):
+                        require(self._setup_delivery is None and type(content) is bytes
+                                and len(content) <= 131072, 'ONE_REAL_BOUNDED_SETUP_DELIVERY')
+                        self._setup_delivery = (content, status, content_type, cookie, disposition)
+                        return True
                     route = owner.route(self.path)
                     if (self.command == 'GET' and status == 200
                             and route == '/api/receipt-label-publications/{receipt}/{job}/pdf'
@@ -514,8 +788,17 @@ class DesktopFixture:
                                        'status': status, 'bytes': len(content)}
                         if owner.case_id == 'ASUI02' and self.command == 'GET' and self.path == '/api/cloud/setup-status':
                             observation['setup_request_sequence'] = owner.broker.setup_response(status)
+                        scope = getattr(self, '_setup_read_scope', None)
+                        if scope is not None:
+                            observation['setup_request_sequence'] = scope['sequence']
+                            observation['setup_nonce_sha256'] = scope['nonce_sha256']
                         owner.responses.append(observation)
-                    return super().send_bytes(content, status, content_type, cookie=cookie, disposition=disposition)
+                    delivered = super().send_bytes(content, status, content_type, cookie=cookie, disposition=disposition)
+                    nonce = getattr(self, '_setup_auth_nonce', None)
+                    if nonce is not None:
+                        owner.setup_auth_reply(nonce, content, status, delivered)
+                        self._setup_auth_nonce = None
+                    return delivered
 
             class ObservedServer(ThreadingHTTPServer):
                 def process_request(self, request, client_address):
@@ -705,6 +988,12 @@ class DesktopFixture:
         if self.cleanup_complete:
             return
         self._cancel.set()
+        with self.setup_lock:
+            if self.setup_contract is not None:
+                for row in self.setup_reads.values():
+                    if row['target'] and not row['_release'].is_set():
+                        self.setup_contract['cleanup_released'] = True
+                        row['_release'].set()
         if self.hold:
             self.hold.release()
         if self.server:
@@ -1094,6 +1383,8 @@ class ManualDesktopFixture(DesktopFixture):
             kinds = {'/api/manual-items/register': 'register', '/api/manual-items': 'save',
                      '/api/manual-items/reconcile': 'reconcile', '/api/manual-items/acknowledge': 'ack',
                      '/api/cloud/login': 'cloudlogin', '/api/pricing/research': 'price'}
+            if self.case_id == 'MRUI07':
+                kinds['/api/pricing/links'] = 'price_links'
             if path in kinds:
                 return kinds[path], path, None
             if path.startswith('/api/receipts/'):
@@ -1147,8 +1438,8 @@ class ManualDesktopFixture(DesktopFixture):
             row['body_hash'] = self.manual_terms[ident]['body_hash']
         elif kind == 'autosave':
             row['body_hash'] = fingerprint(data)
-        elif kind == 'price':
-            # No successful fictional price or provider response is manufactured.
+        elif kind in ('price', 'price_links'):
+            # Links are navigation only; the real paused research error remains mandatory.
             require(self.case_id == 'MRUI07', 'PRICE_PAUSED_RESPONSE_CASE_ONLY')
             row['body_hash'] = fingerprint(data)
         row['request_body_hash'] = row['body_hash']
@@ -1206,6 +1497,11 @@ class ManualDesktopFixture(DesktopFixture):
             require(type(receipt) is dict and receipt['id'] == row['_receipt_id']
                     and fingerprint(receipt) == fingerprint(row['_service'].store.receipt(receipt['id'])),
                     'GENUINE_AUTOSAVE_COMPLETES_BEFORE_DELIVERY_HOLD')
+        if row['kind'] == 'price_links':
+            require(status == 200 and valid_price_links_reply(body)
+                    and row['_service'].preferences()['pricingEnabled'] is False,
+                    'GENUINE_NAVIGATION_LINKS_WITHOUT_LIVE_PRICE_FETCH')
+            row['price_links_shape_valid'] = True
         if row['kind'] == 'status' and status == 200:
             eligible = body.get('state') in ('pending', 'retired') and body.get('acknowledged') is False
             require(row['has_input'] == row['has_raw'] == row['has_display'] == eligible,
@@ -1290,6 +1586,12 @@ class ManualDesktopFixture(DesktopFixture):
                     found = owner.manual_kind(self.command, self.path)
                     if found is not None and self._manual_capture:
                         self._manual_scope = owner.manual_begin(self.command, self.path, data)
+                        if self._manual_scope['kind'] in ('price', 'price_links'):
+                            wire = getattr(self, '_price_wire', None)
+                            require(wire is not None and wire.reads == 1 and wire.count > 0,
+                                    'REAL_PRICE_WIRE_READ_PRECEDES_PARSED_DISPATCH')
+                            self._manual_scope['wire_sha256'] = wire.hashed.hexdigest()
+                            self._manual_scope['wire_bytes'] = wire.count
                     return super().dispatch_post(data)
 
                 def security_headers(self):
@@ -1345,7 +1647,18 @@ class ManualDesktopFixture(DesktopFixture):
                     return self._deliver_after_real_handler(super().do_GET)
 
                 def do_POST(self):
-                    return self._deliver_after_real_handler(super().do_POST)
+                    found = owner.manual_kind(self.command, self.path)
+                    wire = (PriceWireInput(self.rfile) if found is not None
+                            and found[0] in ('price', 'price_links') else None)
+                    original = self.rfile
+                    self._price_wire = wire
+                    if wire is not None:
+                        self.rfile = wire
+                    try:
+                        return self._deliver_after_real_handler(super().do_POST)
+                    finally:
+                        self.rfile = original
+                        self._price_wire = None
 
             self.server.RequestHandlerClass = ManualHandler
             self.manual_ready = True

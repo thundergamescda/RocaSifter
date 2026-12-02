@@ -8,13 +8,13 @@
   "native_image_flags_inherited": false,
   "browser_path": "/opt/google/chrome/chrome",
   "browser_version_pattern": "(?:157\\.[0-9]+\\.[0-9]+\\.[0-9]+|158\\.0\\.8127\\.(?:36|88))",
-  "source_inputs_sha256": "06b30d0a08860d103271c51df043182cd7c6712749a87d75a793260aecc5fe52",
+  "source_inputs_sha256": "5d20cbb4d2a310d7d39a5af15f57fe36804fade4ca8736bc29380bac8d10cdcd",
   "installed_files_sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96",
   "runtime_source_files": [
     {
       "name": "desktop_label_browser_platform_runtime.py",
-      "bytes": 88433,
-      "sha256": "87e40814b6ee7f9f4affbc215099d319a4ac26ebb7827b18a68f59896d298cc9"
+      "bytes": 88598,
+      "sha256": "c6c90ed4c642bd202de254bcef0375d3d4d9ede88a4e3c47f8761422c308025c"
     },
     {
       "name": "desktop_label_browser_platform_sandbox.py",
@@ -29,7 +29,7 @@
     {
       "name": "desktop_label_browser_admission.json",
       "bytes": 1388,
-      "sha256": "dfc3826aaf5760a073f2b37a3b1ee6a47842dd7aed3ca5a8dd629e7b44e15173"
+      "sha256": "ad82c91792337fca13d187521a5f4079b05248b949f9ed54fc87a02dcd911e57"
     }
   ],
   "observations_are_not_immutable_shipping_graph": true,

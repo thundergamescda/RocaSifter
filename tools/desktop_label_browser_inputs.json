@@ -35,8 +35,8 @@
     },
     {
       "path": "roca_square_label_app.html",
-      "bytes": 39668,
-      "sha256": "fe67922465b7d6bb75bdb0360207c97e5e520c498d36a3a910df35624a66e51c"
+      "bytes": 39724,
+      "sha256": "aa8b2c61cd38452ae635a3b3dad326a1c3db81cfd550d26195d2c6feaa9324e4"
     },
     {
       "path": "test_receiving_label_worker.py",
@@ -145,8 +145,8 @@
     },
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 75891,
-      "sha256": "469b02be8b6ba57a0adcb32b7054451bd68a2487fc5c79e3e9f6c2942d2e1898"
+      "bytes": 95420,
+      "sha256": "f7fc073b9e8206cfa8384db1ab49f8bba24b23c53ebc931ab5e50831bab6c56e"
     },
     {
       "path": "tools/hosted_browser_ci.py",
@@ -165,13 +165,13 @@
     },
     {
       "path": "station.js",
-      "bytes": 184853,
-      "sha256": "5e5cd2702ffd424afd4f2bc393f2d591fd88ab1a6c831f0d0e4e96a15ab8db0b"
+      "bytes": 184851,
+      "sha256": "7ba12f53079f633f2e13499dadb90c091273ec1fcc86a2031ed71f050bb69182"
     },
     {
       "path": "station.css",
-      "bytes": 47375,
-      "sha256": "8b75de470828a3ee604fcdf0c8f68ed3d1b6a0095344c601ce9674fc2bd13adb"
+      "bytes": 47539,
+      "sha256": "7cdb98c5d8233538f3c0d243a850de1571ccb9c0c1d35029b67040216ca5a387"
     },
     {
       "path": "shared-trade.js",
@@ -265,8 +265,8 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 57666,
-      "sha256": "06b1bfa820b58b1120aed92a8732c75bf5c4579e376759d214f86d4ddd2444e2"
+      "bytes": 58534,
+      "sha256": "66e080015e6ed4acd8238b26f4b5cb00eb2ee56b54af1de4368b353511368415"
     },
     {
       "path": "station_receiving_reference_retirement.py",
@@ -535,8 +535,8 @@
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 55358,
-      "sha256": "68f6d0ad2099f20d0b320427083e3308b0fcc3fe1e9bf7de52be9e061861792a"
+      "bytes": 78948,
+      "sha256": "1682337c90f7f16aa040a02038fcddd2690b4cfd0082e1ff1a00d28e15295581"
     },
     {
       "path": "test_station_mfa.py",

@@ -17,7 +17,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from tools.desktop_label_browser_fixture import DesktopFixture, ManualDesktopFixture, MANUAL_IDS, FixtureFailure, asset_mimes, error_type, fingerprint, require
+from tools.desktop_label_browser_fixture import DesktopFixture, ManualDesktopFixture, MANUAL_IDS, FixtureFailure, asset_mimes, error_type, fingerprint, require, valid_price_links_reply
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT.parent / 'evidence'
@@ -134,11 +134,33 @@ def source_snapshot():
     return result
 
 
+SETUP_CANCEL_IDS = ('DUI05', 'ASUI01', 'MRUI06')
+SETUP_NONCE_HEADER = 'x-ss-fixture-setup-read'
+
+
+def owned_setup_target(row, cap, server):
+    return (cap['case_id'] in SETUP_CANCEL_IDS and row.get('allowed') is True
+        and row.get('method') == 'GET' and row.get('route') == '/api/cloud/setup-status'
+        and row.get('resource_type') == 'fetch' and row.get('query_present') is False
+        and row.get('owned_blob') is False and row.get('terminal') == 'failed' and row.get('status') is None
+        and row.get('failure_class') == 'Aborted'
+        and row.get('failure_sha256') == hashlib.sha256(b'net::ERR_ABORTED').hexdigest()
+        and row.get('owned_page_id') == cap['page_id'] == server['page_id']
+        and row.get('sequence') == cap['target_request_sequence'] == server['client_request_sequence']
+        and row.get('setup_contract_id') == cap['id'] == server['contract_id']
+        and row.get('setup_nonce_sha256') == server['nonce_sha256']
+        and row.get('session_context_sha256') == server['request_session_context_sha256']
+        and server['target'] is True and server['original_headers_match'] is True
+        and server['server_service_context_sha256'] == cap['old_service_context_sha256'])
+
+
 class BrowserCase:
     def __init__(self, browser, fixture, case_id, total_capture_bytes):
         self.fixture, self.case_id = fixture, case_id
         self.network, self.console, self.errors, self.assertions = [], [], [], []
         self._requests = {}
+        self.setup_contract = None
+        self.context_close_started_at = None
         self.label_requests = []
         self.captures, self.downloads = [], []
         self.download_events, self._download_objects = [], {}
@@ -184,19 +206,141 @@ class BrowserCase:
                         self.case_id == 'ASUI01' and path == '/api/cloud/mfa-verify')))
         return path if allowed else '/[unallowlisted]', allowed, False
 
+    def arm_setup_cancellation(self, page, auth_route):
+        self.check(self.case_id in SETUP_CANCEL_IDS and page in self.pages
+                   and not page.is_closed() and self.setup_contract is None,
+                   'ONE_OWNED_NATIVE_SETUP_CANCEL_WINDOW')
+        nonce, registered = os.urandom(16).hex(), time.monotonic()
+        context = self.fixture.session_hash()
+        ident = self.fixture.register_setup_contract(nonce, self.pages.index(page), auth_route)
+        self.setup_contract = {'id': ident, 'case_id': self.case_id, 'page_id': self.pages.index(page),
+            'auth_route': auth_route, 'registered_at': registered, 'gesture_started_at': time.monotonic(),
+            'old_service_context_sha256': context, 'gesture_ended_at': None, 'complete': False,
+            'consumed_once': False, '_nonce': nonce, '_page': page, '_target_request': None,
+            '_auth_request': None, '_reads': []}
+        return self.setup_contract
+
+    def _continue_setup_request(self, route):
+        cap, request = self.setup_contract, route.request
+        if cap is None or cap['complete'] or request.frame.page is not cap['_page']:
+            return False
+        row = self._requests.get(request)
+        require(row is not None and row['owned_page_id'] == cap['page_id'],
+                'EXACT_OBSERVED_SETUP_REQUEST_PAGE')
+        path = self.fixture.route(request.url)
+        headers = request.all_headers()
+        require(SETUP_NONCE_HEADER not in headers, 'NO_PREEXISTING_SETUP_CORRELATION_HEADER')
+        if request.method == 'GET' and path == '/api/cloud/setup-status':
+            require(len(cap['_reads']) < 8 and row['resource_type'] == 'fetch',
+                    'BOUNDED_EXACT_SETUP_READS_IN_NATIVE_WINDOW')
+            target = cap['_target_request'] is None
+            nonce = os.urandom(16).hex()
+            self.fixture.register_setup_read(nonce, cap['id'], row['sequence'], cap['page_id'],
+                                             headers, row['request_started_at'], target)
+            row.update(setup_contract_id=cap['id'], setup_nonce_sha256=fingerprint(nonce),
+                       session_context_sha256=fingerprint(headers['x-ss-local-session'])
+                           if headers.get('x-ss-local-session') else None)
+            cap['_reads'].append(request)
+            if target:
+                cap['_target_request'] = request
+                cap['target_request_sequence'] = row['sequence']
+            route.continue_(headers={**headers, SETUP_NONCE_HEADER: nonce})
+            return True
+        if request.method == 'POST' and path == cap['auth_route']:
+            require(cap['_auth_request'] is None, 'ONE_EXACT_NATIVE_AUTH_REQUEST_IN_WINDOW')
+            self.fixture.bind_setup_auth(cap['_nonce'], row['sequence'], cap['page_id'],
+                                         headers, request.post_data_json)
+            cap['_auth_request'] = request
+            cap['auth_request_sequence'] = row['sequence']
+            row['setup_native_auth_contract'] = cap['id']
+            route.continue_(headers={**headers, SETUP_NONCE_HEADER: cap['_nonce']})
+            return True
+        return False
+
+    def release_setup_cancellation(self, cap):
+        self.check(cap is self.setup_contract and not cap['complete'], 'OWNED_SETUP_CANCEL_WINDOW_ACTIVE')
+        page = cap['_page']
+        def completed():
+            target = self._requests.get(cap['_target_request'], {})
+            auth = self._requests.get(cap['_auth_request'], {})
+            return (target.get('terminal') is not None and auth.get('terminal') is not None
+                    and self.fixture.setup_evidence()['contract']['auth_reply_delivered'])
+        self.wait(page, completed, 'REAL_NATIVE_AUTH_AND_SUPERSEDED_READ_BOTH_TERMINAL')
+        proof = self.fixture.setup_evidence()
+        target = self._requests[cap['_target_request']]
+        server = [r for r in proof['reads'] if r['nonce_sha256'] == target['setup_nonce_sha256']]
+        self.check(len(server) == 1 and owned_setup_target(target, cap, server[0]),
+                   'EXACT_PREREGISTERED_SETUP_READ_ACTUALLY_CANCELLED')
+        auth = self._requests[cap['_auth_request']]
+        self.check(auth['terminal'] == 'finished' and auth['status'] == 200
+                   and auth.get('setup_auth_reply_sha256') == proof['contract']['auth_reply_sha256'],
+                   'ORIGINAL_NATIVE_AUTH_REQUEST_AND_REPLY_COMPLETED')
+        # Negative ownership checks never issue or alter an HTTP request.
+        for field, wrong in (('method', 'POST'), ('route', '/api/receipts'),
+                ('owned_page_id', cap['page_id'] + 1), ('sequence', target['sequence'] + 1),
+                ('setup_nonce_sha256', '0' * 64), ('session_context_sha256', 'wrong-context'),
+                ('status', 200), ('failure_class', 'Other')):
+            self.check(not owned_setup_target(dict(target, **{field: wrong}), cap, server[0]),
+                       'WRONG_SETUP_CANCEL_OWNERSHIP_IS_REJECTED')
+        self.check(not owned_setup_target(target, dict(cap, case_id='ASUI02'), server[0])
+                   and not owned_setup_target(target, dict(cap, id='wrong-contract'), server[0])
+                   and not owned_setup_target(target, cap,
+                       dict(server[0], server_service_context_sha256='wrong-generation')),
+                   'WRONG_CASE_CONTRACT_OR_REAL_CONTEXT_IS_REJECTED')
+        self.check(cap['gesture_started_at'] <= target['request_started_at'] <= target['terminal_at']
+                   and cap['gesture_started_at'] <= auth['request_started_at'] <= auth['terminal_at'],
+                   'CANCEL_AND_AUTH_OCCUR_INSIDE_REGISTERED_NATIVE_WINDOW')
+        cap['gesture_ended_at'] = time.monotonic()
+        self.fixture.release_setup_reply(cap['id'], target['terminal_at'])
+        self.wait(page, lambda: all(r.get('wire_finished_at') is not None
+                  for r in self.fixture.setup_evidence()['reads'] if r['target']),
+                  'ORIGINAL_OLD_SETUP_REPLY_RELEASED_AND_WIRE_FINISHED')
+
+    def complete_setup_cancellation(self, cap, *, signed_in):
+        self.check(cap is self.setup_contract and cap['gesture_ended_at'] is not None
+                   and not cap['complete'], 'OWNED_SETUP_OWNER_PROOF_ONCE')
+        page, current = cap['_page'], self.fixture.session_hash()
+        self.check((current is not None) == signed_in, 'REAL_REPLACEMENT_SERVICE_SESSION_CONTEXT')
+        auth = self._requests[cap['_auth_request']]
+        def replacements():
+            return [r for r in self.network if r.get('setup_contract_id') == cap['id']
+                and r['sequence'] != cap['target_request_sequence']
+                and r['session_context_sha256'] == current and r['status'] == 200
+                and r['terminal'] == 'finished' and r['request_started_at'] >= auth['request_started_at']]
+        self.wait(page, lambda: len(replacements()) == 1, 'ONE_COMPLETED_CURRENT_OWNER_SETUP_READ')
+        chosen = replacements()[0]
+        self.check(page.locator('#cloudWorkspace' if signed_in else '#cloudSignin').is_visible()
+                   and not page.locator('#cloudSignin' if signed_in else '#cloudWorkspace').is_visible(),
+                   'LATE_OLD_SETUP_REPLY_CANNOT_REPLACE_VISIBLE_NATIVE_OWNER')
+        if signed_in:
+            saved = self.fixture.service.cloud._saved()
+            self.check(saved is not None and page.locator('#cloudStoreName').text_content() == saved['store'],
+                       'VISIBLE_CURRENT_STORE_MATCHES_REAL_SAVED_SESSION')
+        cap.update(complete=True, replacement_request_sequence=chosen['sequence'],
+                   replacement_nonce_sha256=chosen['setup_nonce_sha256'],
+                   replacement_service_context_sha256=current,
+                   replacement_owner_proven_at=time.monotonic(), replacement_signed_in=signed_in,
+                   visible_owner_verified=True)
+
     def _route(self, route):
         _, allowed, _ = self._classify(route.request)
         if allowed:
-            route.continue_()
+            if not self._continue_setup_request(route):
+                route.continue_()
         else:
             route.abort('blockedbyclient')
 
     def _request(self, request):
         path, allowed, blob = self._classify(request)
-        row = {'sequence': len(self.network), 'method': request.method if request.method in ('GET', 'POST') else 'OTHER',
+        try:
+            page_id = self.pages.index(request.frame.page)
+        except Exception:
+            page_id = None
+        row = {'request_started_at': time.monotonic(), 'owned_page_id': page_id,
+               'sequence': len(self.network), 'method': request.method if request.method in ('GET', 'POST') else 'OTHER',
                'route': path, 'allowed': allowed, 'owned_blob': blob, 'status': None, 'terminal': None,
                'resource_type': request.resource_type, 'query_present': bool(urlsplit(request.url).query)}
-        if self.case_id in AUTH_SETUP_IDS and path == '/api/cloud/setup-status':
+        if self.case_id in AUTH_SETUP_IDS + SETUP_CANCEL_IDS and path == '/api/cloud/setup-status':
             nonce = request.headers.get('x-ss-local-session', '')
             require(nonce == '' or re.fullmatch(r'[a-f0-9]{32}', nonce), 'BOUNDED_CURRENT_SETUP_SESSION_HEADER')
             row['session_context_sha256'] = fingerprint(nonce) if nonce else None
@@ -242,6 +386,15 @@ class BrowserCase:
             self.overflow = True
             return
         row['terminal'] = terminal
+        row['terminal_at'] = time.monotonic()
+        cap = self.setup_contract
+        if cap is not None and request is cap['_auth_request'] and terminal == 'finished':
+            response = request.response()
+            require(response is not None and row['status'] == 200,
+                    'REAL_NATIVE_AUTH_RESPONSE_BEFORE_OWNER_PROOF')
+            raw = response.body()
+            require(0 < len(raw) <= 65536, 'BOUNDED_ORIGINAL_PUBLIC_AUTH_REPLY')
+            row['setup_auth_reply_sha256'] = hashlib.sha256(raw).hexdigest()
         if terminal == 'failed':
             failure = request.failure or ''
             # Blob handoff may abort a navigation only when a real matching
@@ -425,9 +578,151 @@ class BrowserCase:
             'downloads': self.downloads, 'download_events': self.download_events,
             'expected_download_active': self._expected_download is not None,
             'context_closed': self.context_closed,
+            'context_close_started_at': self.context_close_started_at,
+            'setup_cancellation': ({k: v for k, v in self.setup_contract.items() if not k.startswith('_')}
+                                   if self.setup_contract is not None else None),
             'all_pages_closed': all(page.is_closed() for page in self.pages)})
 
+    def provisional_setup_cancellation(self):
+        cap = self.setup_contract
+        self.check(self.case_id == 'MRUI06' and cap is not None and cap['complete']
+                   and not cap['consumed_once'] and self.context_close_started_at is None
+                   and cap['_page'] in self.pages and not cap['_page'].is_closed(),
+                   'MRUI06_LIVE_NONCONSUMING_SETUP_CANDIDATE_ONLY')
+        target, auth = cap['_target_request'], cap['_auth_request']
+        self.check(target is not None and auth is not None
+                   and self._requests.get(target) is self.network[cap['target_request_sequence']]
+                   and self._requests.get(auth) is self.network[cap['auth_request_sequence']]
+                   and target.frame.page is auth.frame.page is cap['_page'],
+                   'PROVISIONAL_ACTUAL_REQUEST_OBJECT_AND_PAGE_IDENTITY')
+        current = self.fixture.session_hash()
+        page = cap['_page']
+        signed_in = current is not None
+        self.check(page.locator('#cloudWorkspace' if signed_in else '#cloudSignin').is_visible()
+                   and not page.locator('#cloudSignin' if signed_in else '#cloudWorkspace').is_visible(),
+                   'PROVISIONAL_CURRENT_NATIVE_OWNER_MATCHES_REAL_SERVICE')
+        if signed_in:
+            saved = self.fixture.service.cloud._saved()
+            self.check(saved is not None and page.locator('#cloudStoreName').text_content() == saved['store'],
+                       'PROVISIONAL_VISIBLE_STORE_MATCHES_CURRENT_REAL_SESSION')
+        candidate = {'network': copy.deepcopy(self.network),
+            'setup_cancellation': {k: copy.deepcopy(v) for k, v in cap.items() if not k.startswith('_')},
+            'context_close_started_at': None, 'context_closed': False, 'all_pages_closed': False}
+        allowed = self.validate_setup_cancellation(candidate, self.fixture.evidence(), consume=False)
+        self.check(allowed == {cap['target_request_sequence']} and not cap['consumed_once']
+                   and self._requests[target]['terminal'] == 'failed'
+                   and self._requests[target]['status'] is None
+                   and 'owned_setup_cancellation' not in self._requests[target],
+                   'PROVISIONAL_READ_REMAINS_RAW_FAILED_AND_UNCONSUMED')
+        cap['provisional_candidate_checked_at'] = time.monotonic()
+        cap['provisional_current_service_context_sha256'] = current
+        return allowed
+
+    def validate_setup_cancellation(self, final, owned, *, consume=True):
+        self.check(type(consume) is bool and (consume or self.case_id == 'MRUI06'),
+                   'ONLY_FINAL_OR_FIXED_MRUI06_PROVISIONAL_PROOF')
+        cap, proof = final['setup_cancellation'], owned['setup_cancellation']
+        if self.case_id not in SETUP_CANCEL_IDS:
+            self.check(cap is None and proof == {'contract': None, 'reads': []},
+                       'NO_SETUP_CANCEL_CAPABILITY_OUTSIDE_FIXED_CASES')
+            return set()
+        self.check(cap is not None and cap['complete'] and not cap['consumed_once']
+                   and cap['visible_owner_verified'], 'REQUIRED_ONE_REAL_SETUP_CANCEL_POSITIVE')
+        if consume:
+            self.check(final['context_closed'] and final['all_pages_closed']
+                       and final['context_close_started_at'] is not None
+                       and owned['cleanup_complete'] and not owned['active_threads']
+                       and not owned['pending_threads'] and not owned['server_thread_alive'],
+                       'SETUP_CANCEL_CONSUMPTION_REQUIRES_ACTUAL_POSTCLOSE_SNAPSHOT')
+            if self.case_id == 'MRUI06':
+                self.check(cap.get('provisional_candidate_checked_at') is not None
+                           and cap['provisional_candidate_checked_at'] < final['context_close_started_at'],
+                           'MRUI06_PROVISIONAL_PROOF_PRECEDES_MANDATORY_POSTCLOSE_PROOF')
+        upper_boundary = final['context_close_started_at'] if consume else time.monotonic()
+        server_cap = proof['contract']
+        self.check(server_cap is not None and server_cap['id'] == cap['id']
+                   and server_cap['page_id'] == cap['page_id'] and server_cap['case_id'] == self.case_id
+                   and server_cap['old_service_context_sha256'] == cap['old_service_context_sha256']
+                   and server_cap['auth_dispatches'] == 1 and server_cap['auth_body_verified']
+                   and server_cap['auth_status'] == 200 and server_cap['auth_reply_delivered']
+                   and server_cap['auth_wait_outside_locks'] and server_cap['auth_original_headers_match']
+                   and server_cap['case_released']
+                   and not server_cap['cleanup_released'], 'EXACT_ONE_USE_REAL_FIXTURE_AUTH_CONTEXT')
+        actual = [r for r in final['network'] if r.get('setup_contract_id') == cap['id']]
+        reads = proof['reads']
+        self.check(1 < len(actual) == len(reads) <= 8
+                   and len({r['setup_nonce_sha256'] for r in actual}) == len(actual)
+                   and {r['setup_nonce_sha256'] for r in actual} == {r['nonce_sha256'] for r in reads},
+                   'SETUP_REQUEST_OBJECT_NONCE_SERVER_SCOPE_BIJECTION')
+        target = next((r for r in actual if r['sequence'] == cap['target_request_sequence']), None)
+        peer = [r for r in reads if r['target']]
+        self.check(target is not None and len(peer) == 1 and owned_setup_target(target, cap, peer[0]),
+                   'ONLY_EXACT_OWNED_FAILED_READ_IS_A_CANCEL_CANDIDATE')
+        auth = final['network'][cap['auth_request_sequence']]
+        self.check(auth['setup_native_auth_contract'] == cap['id'] and auth['owned_page_id'] == cap['page_id']
+                   and auth['method'] == 'POST' and auth['route'] == cap['auth_route']
+                   and auth['terminal'] == 'finished' and auth['status'] == 200
+                   and auth['setup_auth_reply_sha256'] == server_cap['auth_reply_sha256'],
+                   'NATIVE_MUTATION_STILL_HAS_EXACT_FINISHED_OUTCOME')
+        self.check(cap['registered_at'] <= cap['gesture_started_at'] <= target['request_started_at']
+                   <= target['terminal_at'] <= cap['gesture_ended_at']
+                   and cap['gesture_started_at'] <= auth['request_started_at'] <= auth['terminal_at']
+                   <= cap['gesture_ended_at'] < server_cap['case_released_at']
+                   <= peer[0]['wire_finished_at'] <= cap['replacement_owner_proven_at']
+                   < upper_boundary
+                   and server_cap['registered_at'] <= peer[0]['registered_at']
+                   <= peer[0]['server_started_at'] <= peer[0]['handler_completed_at']
+                   <= server_cap['auth_wait_finished_at'] <= server_cap['auth_dispatch_started_at']
+                   and target['request_started_at'] <= peer[0]['server_started_at']
+                   and server_cap['auth_registered_at'] <= server_cap['auth_wait_started_at']
+                   <= server_cap['auth_wait_finished_at'],
+                   'REAL_READ_AUTH_CANCEL_RELEASE_OWNER_CLOSE_ORDER')
+        for row in actual:
+            server = next(r for r in reads if r['nonce_sha256'] == row['setup_nonce_sha256'])
+            self.check(server['client_request_sequence'] == row['sequence']
+                       and server['page_id'] == row['owned_page_id'] == cap['page_id']
+                       and server['request_session_context_sha256'] == row['session_context_sha256']
+                       and server['original_headers_match'] and server['status'] == 200
+                       and server['mime'] == 'application/json' and server['service_cloud_locks_released']
+                       and server['wire_finished_at'] is not None
+                       and set(server['security_headers']) == {'no_store', 'nosniff', 'frame_deny',
+                                                               'referrer_none', 'self_csp'}
+                       and all(server['security_headers'].values())
+                       and any(s.get('setup_nonce_sha256') == row['setup_nonce_sha256']
+                               and s.get('setup_request_sequence') == server['sequence']
+                               and s['method'] == 'GET' and s['route'] == '/api/cloud/setup-status'
+                               and s['status'] == 200 and s['bytes'] == server['bytes']
+                               for s in owned['responses']),
+                       'EACH_OWNED_SETUP_READ_HAS_REAL_COMPLETED_SERVER_REPLY')
+            if row is not target:
+                self.check(row['terminal'] == 'finished' and row['status'] == 200
+                           and server['wire_outcome'] == 'sent',
+                           'EVERY_NON_TARGET_SETUP_READ_REMAINS_STRICT_FINISHED_200')
+        replacement = [r for r in actual if r['sequence'] == cap['replacement_request_sequence']]
+        replacement_peer = [r for r in reads if r['nonce_sha256'] == cap['replacement_nonce_sha256']]
+        self.check(len(replacement) == len(replacement_peer) == 1
+                   and replacement_peer[0]['server_service_context_sha256'] ==
+                       cap['replacement_service_context_sha256']
+                   and replacement_peer[0]['registered_service_context_sha256'] ==
+                       cap['replacement_service_context_sha256']
+                   and replacement[0]['setup_nonce_sha256'] ==
+                   cap['replacement_nonce_sha256'] and replacement[0]['session_context_sha256'] ==
+                   cap['replacement_service_context_sha256']
+                   and peer[0]['wire_outcome'] in ('sent', 'client_closed'),
+                   'OLD_REAL_REPLY_CANNOT_ADOPT_OVER_PROVEN_CURRENT_OWNER')
+        if consume:
+            target['owned_setup_cancellation'] = {'contract_id': cap['id'],
+                'server_sequence': peer[0]['sequence'], 'consumed_once': True}
+            cap['consumed_once'] = True
+            self.setup_contract['consumed_once'] = True
+            self.check(True, 'ONE_EXACT_READ_CANCEL_CONTRACT_CONSUMED')
+        else:
+            self.check(not cap['consumed_once'] and not self.setup_contract['consumed_once'],
+                       'EXACT_READ_CANDIDATE_CHECKED_WITHOUT_CONSUMPTION')
+        return {target['sequence']}
+
     def validate(self, final, owned):
+        cancelled = self.validate_setup_cancellation(final, owned)
         self.check(final['context_closed'] and final['all_pages_closed'], 'REAL_CONTEXT_AND_PAGES_CLOSED')
         self.check(owned['cleanup_complete'] and not owned['active_threads'] and not owned['pending_threads']
                    and not owned['server_thread_alive'], 'REAL_HTTP_FIXTURE_QUIESCED')
@@ -451,8 +746,8 @@ class BrowserCase:
                    'EVERY_FINAL_DOWNLOAD_EVENT_HAS_ONE_VERIFIED_DISK_JOURNAL_ARTIFACT')
         self.check(all(r['allowed'] and not r['query_present'] for r in final['network']), 'NO_UNALLOWLISTED_NETWORK')
         self.check(all(r['terminal'] == 'finished' or r.get('owned_blob_abort') and bool(final['downloads'])
-                       for r in final['network']), 'ALL_ACTUAL_REQUESTS_TERMINAL')
-        http = [r for r in final['network'] if not r['owned_blob']]
+                       or r['sequence'] in cancelled for r in final['network']), 'ALL_ACTUAL_REQUESTS_TERMINAL')
+        http = [r for r in final['network'] if not r['owned_blob'] and r['sequence'] not in cancelled]
         self.check(all(r.get('no_store') and r.get('nosniff') and r.get('frame_deny') and r.get('referrer_none')
                        and r.get('self_csp') for r in http), 'REAL_RESPONSE_SECURITY_HEADERS')
         self.check(all(r['mime'] in asset_mimes(r['route']) if r['route'] in STATIC_ASSETS else
@@ -499,6 +794,7 @@ class BrowserCase:
                            for s in owned['responses']) for r in http), 'BROWSER_HTTP_MATCHES_REAL_SERVER_LEDGER')
 
     def close(self):
+        self.context_close_started_at = time.monotonic()
         self.context.close()
         self.context_closed = True
 
@@ -564,7 +860,7 @@ class ManualBrowserCase(BrowserCase):
                 kind, path, _ = found
                 allowed = (request.method == 'GET' and kind in ('pending', 'status', 'history', 'record', 'pricing')
                     or request.method == 'POST' and kind in ('register', 'save', 'reconcile', 'ack', 'autosave', 'cloudlogin')
-                    or request.method == 'POST' and kind == 'price' and self.case_id == 'MRUI07')
+                    or request.method == 'POST' and kind in ('price', 'price_links') and self.case_id == 'MRUI07')
                 return path if allowed else '/[unallowlisted]', allowed, False
         return super()._classify(request)
 
@@ -601,6 +897,7 @@ class ManualBrowserCase(BrowserCase):
             require(type(raw) is str and len(raw.encode('utf-8')) <= 20_000_000,
                     'BOUNDED_NATIVE_MANUAL_POST')
             row['wire_sha256'] = hashlib.sha256(raw.encode('utf-8')).hexdigest()
+            row['wire_bytes'] = len(raw.encode('utf-8'))
             data = json.loads(raw)
             if kind in ('register', 'save', 'reconcile'):
                 from station_manual_recovery import prepare_request
@@ -613,7 +910,7 @@ class ManualBrowserCase(BrowserCase):
                         'EXACT_NATIVE_ACK_KEY_ONLY')
                 row.update(request_id=data['requestId'],
                            body_hash=self.fixture.manual_terms[data['requestId']]['body_hash'])
-            elif kind in ('autosave', 'price'):
+            elif kind in ('autosave', 'price', 'price_links'):
                 row['body_hash'] = fingerprint(data)
             else:
                 require(False, 'NO_OTHER_MANUAL_POST_BODY_READER')
@@ -630,6 +927,27 @@ class ManualBrowserCase(BrowserCase):
             row['manual_server_sequence'] = int(value)
         else:
             row['manual_shape_error'] = True
+
+    def _terminal(self, request, terminal):
+        super()._terminal(request, terminal)
+        row = self._requests.get(request)
+        if (row is None or row.get('manual_kind') not in ('price', 'price_links')
+                or terminal != 'finished'):
+            return
+        response = request.response()
+        require(response is not None, 'COMPLETED_PRICE_REQUEST_HAS_REAL_RESPONSE')
+        length = response.headers.get('content-length', '')
+        require(re.fullmatch(r'[1-9][0-9]{0,5}', length) and int(length) <= 131072,
+                'BOUNDED_REAL_PRICE_RESPONSE_BODY')
+        raw = response.body()
+        require(len(raw) == int(length), 'EXACT_COMPLETED_PRICE_RESPONSE_BYTES')
+        body = json.loads(raw.decode('utf-8'))
+        require(type(body) is dict, 'REAL_PRICE_RESPONSE_OBJECT')
+        row['manual_reply_sha256'] = hashlib.sha256(raw).hexdigest()
+        if row['manual_kind'] == 'price_links':
+            require(self.case_id == 'MRUI07' and row['status'] == 200
+                    and valid_price_links_reply(body), 'ACTUAL_PRICE_LINKS_NAVIGATION_ONLY')
+            row['price_links_shape_valid'] = True
 
     def _console(self, message):
         super()._console(message)
@@ -677,10 +995,17 @@ class ManualBrowserCase(BrowserCase):
                 and peer['kind'] == row['manual_kind'] and peer['status'] == row['status']
                 and (peer['kind'] not in ('register', 'save', 'reconcile', 'ack', 'status')
                      or peer['request_id'] == row['request_id'] and peer['body_hash'] == row['body_hash'])
-                and (peer['kind'] not in ('autosave', 'price') or peer['request_body_hash'] == row['body_hash'])
+                and (peer['kind'] not in ('autosave', 'price', 'price_links') or peer['request_body_hash'] == row['body_hash'])
                 and peer['session_context_sha256'] == row.get('session_context_sha256')
                 and peer['delivered'] and peer['service_lock_released'] and row['terminal'] == 'finished',
                 'MANUAL_CASE_METHOD_UUID_BODY_SESSION_REPLY_BIJECTION')
+            if peer['kind'] in ('price', 'price_links'):
+                self.check(peer.get('wire_sha256') == row.get('wire_sha256')
+                    and peer.get('wire_bytes') == row.get('wire_bytes')
+                    and peer.get('reply_sha256') == row.get('manual_reply_sha256')
+                    and (peer['kind'] != 'price_links' or peer.get('price_links_shape_valid')
+                         and row.get('price_links_shape_valid') and row['status'] == 200),
+                    'PRICE_ORIGINAL_WIRE_PARSED_SESSION_REPLY_IDENTITY')
             key = row['request_id']
             if key in facts['raw_replay_expected'] and row['manual_kind'] in ('save', 'reconcile'):
                 self.check(row.get('wire_sha256') == facts['raw_replay_expected'][key],
@@ -689,6 +1014,21 @@ class ManualBrowserCase(BrowserCase):
                         and peer['has_raw'])
             self.check(peer['has_input'] == peer['has_raw'] == peer['has_display']
                 and (not peer['has_input'] or eligible), 'REAL_STATUS_ONLY_RETAINED_INPUT_PRIVACY')
+        prices = [row for row in server if row['kind'] == 'price']
+        links = [row for row in server if row['kind'] == 'price_links']
+        if self.case_id == 'MRUI07':
+            paired = {}
+            for row in prices + links:
+                key = (row['request_body_hash'], row['wire_sha256'], row['session_context_sha256'])
+                pair = paired.setdefault(key, {'price': 0, 'price_links': 0})
+                pair[row['kind']] += 1
+            self.check(0 < len(prices) == len(links) <= MAX_ROWS // 2
+                and all(pair['price'] == pair['price_links'] for pair in paired.values())
+                and all(row['status'] == 400 and row['expected_error'] == 'pricing_paused' for row in prices)
+                and all(row['status'] == 200 and row.get('price_links_shape_valid') for row in links),
+                'EACH_BOUNDED_NATIVE_RESEARCH_RENDER_HAS_ONE_REAL_LINKS_PAIR')
+        else:
+            self.check(not prices and not links, 'PRICE_LINKS_SCOPE_IS_MRUI07_ONLY')
         expected = [row for row in server if row['expected_error'] is not None]
         self.check(len(negative) == len(expected)
             and {row.get('manual_server_sequence') for row in negative} == {row['sequence'] for row in expected},

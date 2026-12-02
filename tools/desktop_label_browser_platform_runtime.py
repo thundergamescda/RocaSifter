@@ -1553,6 +1553,7 @@ def main():
     manager, playwright, chromium = sync_playwright(), None, None
     successful, driver_cleanup, cleanup_errors = False, False, []
     providers = None
+    observed_version = None
     try:
         playwright = manager.start()
         initial = guard.bind(manager)
@@ -1602,6 +1603,7 @@ def main():
         save('desktop-label-workers.json', workers.report())
         save('desktop-runtime-driver.json', {'successful': successful and driver_cleanup and not cleanup_errors,
             'source_sha': environment['SS_CI_SOURCE_SHA'], 'platform_admission': platform_pin,
+            'observed_browser_version': observed_version if isinstance(observed_version, str) and len(observed_version) <= 64 else None,
             'spawn_audit': guard.spawns, 'observations': guard.observations,
             'driver_process_reaped_and_gone': driver_cleanup, 'cleanup_errors': cleanup_errors,
             'separate_outer_owned_process_group_cleanup_required': True})

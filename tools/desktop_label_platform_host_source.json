@@ -4,23 +4,23 @@
   "files": [
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 75891,
-      "sha256": "469b02be8b6ba57a0adcb32b7054451bd68a2487fc5c79e3e9f6c2942d2e1898"
+      "bytes": 95420,
+      "sha256": "f7fc073b9e8206cfa8384db1ab49f8bba24b23c53ebc931ab5e50831bab6c56e"
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 57666,
-      "sha256": "06b1bfa820b58b1120aed92a8732c75bf5c4579e376759d214f86d4ddd2444e2"
+      "bytes": 58534,
+      "sha256": "66e080015e6ed4acd8238b26f4b5cb00eb2ee56b54af1de4368b353511368415"
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 55358,
-      "sha256": "68f6d0ad2099f20d0b320427083e3308b0fcc3fe1e9bf7de52be9e061861792a"
+      "bytes": 78948,
+      "sha256": "1682337c90f7f16aa040a02038fcddd2690b4cfd0082e1ff1a00d28e15295581"
     },
     {
       "path": "tools/desktop_label_browser_platform_runtime.py",
-      "bytes": 88433,
-      "sha256": "87e40814b6ee7f9f4affbc215099d319a4ac26ebb7827b18a68f59896d298cc9"
+      "bytes": 88598,
+      "sha256": "c6c90ed4c642bd202de254bcef0375d3d4d9ede88a4e3c47f8761422c308025c"
     },
     {
       "path": "tools/desktop_label_browser_platform_sandbox.py",
@@ -35,17 +35,17 @@
     {
       "path": "tools/desktop_label_browser_inputs.json",
       "bytes": 18303,
-      "sha256": "06b30d0a08860d103271c51df043182cd7c6712749a87d75a793260aecc5fe52"
+      "sha256": "5d20cbb4d2a310d7d39a5af15f57fe36804fade4ca8736bc29380bac8d10cdcd"
     },
     {
       "path": "tools/desktop_label_browser_admission.json",
       "bytes": 1388,
-      "sha256": "dfc3826aaf5760a073f2b37a3b1ee6a47842dd7aed3ca5a8dd629e7b44e15173"
+      "sha256": "ad82c91792337fca13d187521a5f4079b05248b949f9ed54fc87a02dcd911e57"
     },
     {
       "path": "tools/desktop_label_browser_platform.json",
       "bytes": 1890,
-      "sha256": "82bdbc56aa6453e58cc99776da55a461d06263fd8ec8404bfc2c6374b6cfbede"
+      "sha256": "4b7e74e220d9351d417fcba3db0893189433c924828331f76599a4c1d2c218bb"
     },
     {
       "path": "tools/desktop_label_platform_host.py",
