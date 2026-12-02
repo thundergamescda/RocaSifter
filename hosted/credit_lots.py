@@ -161,6 +161,8 @@ def debit_available_lots(db, tenant_id, customer_id, entry_id):
 
 
 def reserve_lots(db, tenant_id, customer_id, reservation_id, amount_cents, binding):
+    from .pos_credit import reserve_order
+    reserve_order(db,tenant_id,binding,reservation_id,customer_id)
     customer = _customer(db, tenant_id, customer_id)
     if db.execute('SELECT 1 FROM ss_credit_lot_reservations WHERE tenant_id=%s AND reservation_id=%s',
                   (tenant_id, reservation_id)).fetchone():
@@ -175,6 +177,8 @@ def reserve_lots(db, tenant_id, customer_id, reservation_id, amount_cents, bindi
 
 
 def consume_lots(db, tenant_id, customer_id, reservation_id, entry_id, allocations):
+    from .pos_credit import fence_reserved
+    fence_reserved(db,tenant_id,reservation_id)
     customer = _customer(db, tenant_id, customer_id)
     entry = _entry(db, tenant_id, customer_id, entry_id)
     value = -entry['amount_cents']
@@ -216,6 +220,8 @@ def consume_lots(db, tenant_id, customer_id, reservation_id, entry_id, allocatio
 
 
 def restore_lots(db, tenant_id, customer_id, reservation_id, entry_id, consumed_allocations):
+    from .pos_credit import fence_reserved
+    fence_reserved(db,tenant_id,reservation_id)
     customer = _customer(db, tenant_id, customer_id)
     entry = _entry(db, tenant_id, customer_id, entry_id)
     value = entry['amount_cents']
@@ -247,3 +253,83 @@ def restore_lots(db, tenant_id, customer_id, reservation_id, entry_id, consumed_
         if not remaining:
             return result
     raise ServiceError('Restoration exceeds the remaining consumed credit origins.', 409)
+
+
+def choose_pos_allocations(db, tenant_id, customer_id, amount_cents, financial):
+    """Plan only approved unheld origins; never clamp an external sale to funds."""
+    customer = _customer(db, tenant_id, customer_id)
+    lots = _lots(db, tenant_id, customer_id)
+    _coverage(lots, customer['balance_cents'])
+    held = int(db.execute("""SELECT COALESCE(SUM(amount_cents),0) AS amount
+        FROM ss_reservations WHERE tenant_id=%s AND customer_id=%s AND state IN ('reserved','exception')""",
+        (tenant_id, customer_id)).fetchone()['amount'])
+    if customer['balance_cents'] - held < amount_cents:
+        raise ServiceError('Available unheld credit is insufficient.', 409)
+    return choose_allocations(lots, amount_cents, financial)
+
+
+def consume_pos_lots(db, tenant_id, customer_id, effect_id, entry_id, allocations):
+    """Called in the same transaction after the exact negative POS ledger entry."""
+    customer = _customer(db, tenant_id, customer_id)
+    entry = _entry(db, tenant_id, customer_id, entry_id)
+    value = -entry['amount_cents']
+    if not _positive(value) or entry['kind'] != 'pos_discount_redeem':
+        raise ServiceError('A matching negative POS entry is required.', 409)
+    if sum(item['amount_cents'] for item in allocations) != value:
+        raise ServiceError('POS allocations do not cover the complete entry.', 409)
+    lots = _lots(db, tenant_id, customer_id)
+    _coverage(lots, customer['balance_cents'] + value)
+    by_id = {str(lot['id']): lot for lot in lots}
+    if len({item['lot_id'] for item in allocations}) != len(allocations):
+        raise ServiceError('Duplicate POS lot allocations are not permitted.', 409)
+    for allocation in allocations:
+        lot = by_id.get(allocation['lot_id']); used = allocation['amount_cents']
+        if (not lot or not _positive(used) or used > lot['available_cents']
+                or str(lot['source_entry_id']) != allocation['source_entry_id']
+                or lot['origin_code'] != allocation['origin_code']
+                or lot['policy_id'] != allocation['policy_id']
+                or lot['policy_version'] != allocation['policy_version']
+                or lot['policy_reference'] != allocation['policy_reference']):
+            raise ServiceError('Approved POS lot provenance changed.', 409)
+        db.execute('UPDATE ss_credit_lots SET remaining_cents=remaining_cents-%s WHERE tenant_id=%s AND id=%s',
+                   (used, tenant_id, lot['id']))
+        db.execute("""INSERT INTO ss_credit_lot_mutations(tenant_id,entry_id,lot_id,amount_cents,kind)
+                      VALUES (%s,%s,%s,%s,'pos_discount_redeem')""", (tenant_id, entry_id, lot['id'], -used))
+        db.execute('''INSERT INTO ss_pos_credit_allocations(tenant_id,effect_id,customer_id,lot_id,amount_cents)
+                      VALUES (%s,%s,%s,%s,%s)''', (tenant_id, effect_id, customer_id, lot['id'], used))
+
+
+def restore_pos_lots(db, tenant_id, customer_id, effect_id, entry_id, amount_cents):
+    """Restore only original consumed amounts, retaining origin and policy lineage."""
+    customer = _customer(db, tenant_id, customer_id)
+    entry = _entry(db, tenant_id, customer_id, entry_id)
+    if entry['kind'] != 'pos_discount_return' or entry['amount_cents'] != amount_cents or not _positive(amount_cents):
+        raise ServiceError('A matching positive POS restoration entry is required.', 409)
+    lots = _lots(db, tenant_id, customer_id)
+    _coverage(lots, customer['balance_cents'] - amount_cents)
+    by_id = {lot['id']: lot for lot in lots}
+    rows = db.execute('''SELECT * FROM ss_pos_credit_allocations
+        WHERE tenant_id=%s AND effect_id=%s AND customer_id=%s ORDER BY lot_id FOR UPDATE''',
+        (tenant_id, effect_id, customer_id)).fetchall()
+    remaining = amount_cents; result = []
+    for row in rows:
+        lot = by_id.get(row['lot_id'])
+        if not lot:
+            raise ServiceError('Original POS allocation history is inconsistent.', 409)
+        used = min(remaining, row['amount_cents'] - row['restored_cents'])
+        if used:
+            ident = uuid.uuid4()
+            db.execute('''INSERT INTO ss_credit_lots(id,tenant_id,customer_id,source_entry_id,lot_index,origin_code,
+                policy_id,policy_version,issued_cents,remaining_cents,parent_lot_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                (ident, tenant_id, customer_id, entry_id, len(result), lot['origin_code'],
+                 lot['policy_id'], lot['policy_version'], used, used, lot['id']))
+            db.execute('''UPDATE ss_pos_credit_allocations SET restored_cents=restored_cents+%s
+                          WHERE tenant_id=%s AND effect_id=%s AND lot_id=%s''', (used, tenant_id, effect_id, lot['id']))
+            db.execute("""INSERT INTO ss_credit_lot_mutations(tenant_id,entry_id,lot_id,amount_cents,kind)
+                          VALUES (%s,%s,%s,%s,'pos_discount_return')""", (tenant_id, entry_id, ident, used))
+            result.append({'lot_id': str(ident), 'parent_lot_id': str(lot['id']), 'amount_cents': used})
+            remaining -= used
+        if remaining == 0:
+            return result
+    raise ServiceError('The return exceeds original un-restored POS origins.', 409)

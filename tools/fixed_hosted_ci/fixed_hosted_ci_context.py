@@ -65,7 +65,7 @@ def audit():
         raise ValueError('EXPECTED_CONTEXT_MANIFEST')
     manifest = json.loads(content, object_pairs_hook=unique)
     expected = manifest['files']
-    if len(expected) != 305 or len({row['path'] for row in expected}) != len(expected):
+    if len(expected) != 310 or len({row['path'] for row in expected}) != len(expected):
         raise ValueError('CONTEXT_SELECTION')
     names = set()
     for path in INPUT.rglob('*'):
@@ -89,11 +89,11 @@ def audit():
         raise ValueError('CONTEXT_ADMISSION_NAMES')
     # Complete context validation precedes any output or foreign acquisition.
     project = admission['public_project_sources']
-    if len(project) != 280 or len({row['path'] for row in project}) != 280:
-        raise ValueError('PUBLIC279_SELECTION')
+    if len(project) != 285 or len({row['path'] for row in project}) != 285:
+        raise ValueError('PUBLIC285_SELECTION')
     for row in project:
         save(Path('/runtime-source') / row['path'], raw(INPUT / row['path']))
-    # Six reviewed foundation/test paths extend the selected279 project paths.
+    # Six preserved foundation/test paths extend the selected285 current public paths.
     # Four selected source files carry the separately reviewed ledger16 correction;
     # all pins above bind exact proposed bytes, not an unchanged279 claim.
     foundations = admission['foundation_sources']
@@ -127,7 +127,25 @@ def audit():
         if proposed.count(before) != 1:
             raise ValueError('EXACT_SIX_EVIDENCE_BEFORE')
         proposed = proposed.replace(before, after)
+    base_overlay = proposed
+    # Keep all six historical transforms above exact; POS is a separate delta.
+    pos_changes = (
+        (b"Nine\ncompanion unit modules run all 132 approved cases (the original99 plus33 label-catalog guards)", b"Ten\ncompanion unit modules run all 151 approved cases (the retained132 plus19 POS-credit contracts)"),
+        (b"POSTGRES_EXPECTED_COUNT = 605", b"POSTGRES_EXPECTED_COUNT = 669"),
+        (b"UNIT_GROUPS = (", b"POS_CREDIT_UNIT_MODULE = 'test_hosted_pos_credit'\nPOS_CREDIT_UNIT_IDS = (\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS01_POS_flag_is_explicit_boolean_not_truthy_input',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS01_default_service_and_master_OFF_do_not_open_database',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS01_disabled_policy_never_readies_money',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_cash_requires_cash_tender_not_fabricated_card_payment',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_completed_linked_card_uses_actual_applied_cents',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_split_tender_is_one_order_amount',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_zero_total_is_explicit_review_without_payment_id',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_completed_payment_with_refunded_money_needs_original_history',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_each_nonfinal_payment_produces_no_ready_effect',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_missing_partial_duplicate_or_contradictory_payment_is_not_final',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_open_canceled_or_unproven_closed_time_never_debits',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS06_new_versions_metadata_and_equivalent_allocation_order_share_financial_identity',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS07_distinct_original_sale_ids_are_distinct_effects',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS07_real_amount_customer_uid_and_allocation_change_financial_identity',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS12_unknown_and_trade_unreviewed_origins_cannot_be_blessed_by_approval_flags',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS13_order_payment_customer_disagreement_never_readies',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_exact_catalog_identity_version_type_tax_and_currency_are_required',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_line_rollup_is_checked_once_not_added_twice',\n    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_missing_catalog_is_pending_and_name_match_is_not_identity',\n)\nUNIT_GROUPS = ("),
+        (b"     'Thirty-three exact label-schema catalog and installer guards using fictional catalog rows; no SQL, consent or feature acceptance.'),\n)", b"     'Thirty-three exact label-schema catalog and installer guards using fictional catalog rows; no SQL, consent or feature acceptance.'),\n    ('unit_pos_credit', POS_CREDIT_UNIT_MODULE, POS_CREDIT_UNIT_IDS, 'unit-pos-credit',\n     'Nineteen POS-credit planner/domain contract units with fictional inputs; not SQL, device, provider, funding or tax acceptance.'),\n)"),
+    )
+    for before, after in pos_changes:
+        if proposed.count(before) != 1:
+            raise ValueError('EXACT_POS_EVIDENCE_BEFORE')
+        proposed = proposed.replace(before, after)
     restored = overlay
+    for before, after in reversed(pos_changes):
+        if restored.count(after) != 1:
+            raise ValueError('EXACT_POS_EVIDENCE_AFTER')
+        restored = restored.replace(after, before)
+    if restored != base_overlay:
+        raise ValueError('EXACT_POS_EVIDENCE_BASE_INVERSE')
     for before, after in reversed(changes):
         if restored.count(after) != 1:
             raise ValueError('EXACT_SIX_EVIDENCE_AFTER')
@@ -146,8 +164,9 @@ def audit():
               'source_sha': os.environ.get('SS_CI_SOURCE_SHA'),
               'expected_manifest_sha256': wanted, 'files': checked, 'successful': True,
               'foreign_install_started': False, 'application_or_foreign_import': False,
-              'selected_public_count': 280, 'runtime_evidence_overlay_files': 1,
-              'runtime_evidence_literal_changes': 6, 'foundation_addition_count': 6}
+              'selected_public_count': 285, 'runtime_evidence_overlay_files': 1,
+              'runtime_evidence_literal_changes': 10, 'base_evidence_literal_changes': 6,
+              'pos_evidence_literal_changes': 4, 'foundation_addition_count': 6}
     save(Path('/runtime-controls/context-audit.json'),
          (json.dumps(report, sort_keys=True, separators=(',', ':')) + '\n').encode())
 

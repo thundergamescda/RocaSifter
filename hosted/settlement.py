@@ -139,6 +139,8 @@ def record_reservation_terms(db, tenant_id, reservation_id, checkout_binding, *,
             type(binding.get('discount_catalog_version')) is not int or binding['discount_catalog_version'] < 1 or
             binding.get('discount_tax_basis') not in TAX_BASES or not _cents(reserved_cents, positive=True)):
         raise ServiceError('The checkout binding has an unsupported currency, version or tax basis.', 409)
+    from .pos_credit import reserve_order
+    reserve_order(db,tenant_id,binding,reservation_id,customer_id)
     existing = db.execute('SELECT * FROM ss_reservation_terms WHERE tenant_id=%s AND reservation_id=%s',
                           (tenant_id, reservation_id)).fetchone()
     if existing:
@@ -382,6 +384,8 @@ class Settlement:
         if terms is not None and not isinstance(terms, ReservationTerms):
             raise TypeError('Immutable reservation terms are required.')
         with self.database.transaction() as db:
+            from .pos_credit import fence_reserved
+            fence_reserved(db,tenant_id,reservation_id)
             reservation = db.execute('SELECT * FROM ss_reservations WHERE tenant_id=%s AND id=%s',
                                      (tenant_id, reservation_id)).fetchone()
             if not reservation:
@@ -502,6 +506,8 @@ class Settlement:
                                     WHERE s.tenant_id=%s AND s.source_order_id=%s''', (tenant_id, source_order_id)).fetchone()
             if not settled:
                 raise ServiceError('Original immutable settlement is not available for this return.', 409)
+            from .pos_credit import fence_reserved
+            fence_reserved(db,tenant_id,settled['reservation_id'])
             customer = db.execute('SELECT * FROM ss_customers WHERE tenant_id=%s AND id=%s FOR UPDATE',
                                   (tenant_id, settled['customer_id'])).fetchone()
             reservation = db.execute('SELECT * FROM ss_reservations WHERE tenant_id=%s AND id=%s FOR UPDATE',

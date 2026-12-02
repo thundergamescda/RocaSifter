@@ -12,8 +12,8 @@
   "publication_admitted": false,
   "expected_python": "3.12.16",
   "platform": "linux/amd64",
-  "project_public_basis_commit": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
-  "project_public_basis_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
+  "project_public_basis_commit": "b9ea4b57be5cf6470f869bcacd3f159dd2bbe102",
+  "project_public_basis_tree": "57d592c9eb8c3b091a762a48f48754b31346a1ed",
   "public_project_sources": [
     {
       "path": "browser_smoke.py",
@@ -92,13 +92,13 @@
     },
     {
       "path": "hosted/credit_lots.py",
-      "bytes": 15553,
-      "sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25"
+      "bytes": 21071,
+      "sha256": "b51ab774d107fbd15e11278e7c229594a857d33e20e3900050e491005143eae8"
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5533,
-      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
+      "bytes": 5524,
+      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -147,8 +147,8 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10170,
-      "sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6"
+      "bytes": 10916,
+      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a"
     },
     {
       "path": "hosted/manage.py",
@@ -166,14 +166,29 @@
       "sha256": "1a3d6d78457fb9a73952f90dcb6b686d282d28832f336952f143d1bbaca72c25"
     },
     {
+      "path": "hosted/pos_credit_schema.py",
+      "bytes": 14327,
+      "sha256": "0eee7bace104f1bf7f569b9157698f9703551c0d8b6db07b99d4453b6a93db51"
+    },
+    {
+      "path": "hosted/pos_credit_schema.sql",
+      "bytes": 13058,
+      "sha256": "707d6a2b3dea5a1fa41ee6bc1eeea2909860c4676a9c4675ebac769089eda0ad"
+    },
+    {
+      "path": "hosted/pos_credit.py",
+      "bytes": 39811,
+      "sha256": "393f0de561ffe012c83750981f176d53a6b4279d1b67da0cbf860bf596a4dc3c"
+    },
+    {
       "path": "hosted/privacy_test_fixtures.py",
       "bytes": 10263,
       "sha256": "62f302f21342a86f7a0f8f504169a7d08934311d0547db2f17c9348d3e0f3dba"
     },
     {
       "path": "hosted/privacy.py",
-      "bytes": 47381,
-      "sha256": "fe63b22f03e5881105830770c4ba696f7b910cf0122600166f4b54bc9aad4ab3"
+      "bytes": 52472,
+      "sha256": "5e3b4f575d876689fa20cd5349efe051a9f6f4ba5df6258391a81dd72b193867"
     },
     {
       "path": "hosted/README.md",
@@ -212,8 +227,8 @@
     },
     {
       "path": "hosted/reconciliation.py",
-      "bytes": 15917,
-      "sha256": "99bf416b8f65bb8e3c1ca96bf28f93a687e993b65809057078515de250c7007c"
+      "bytes": 21925,
+      "sha256": "4d6bee0e210ebf6fe92ca90ed0a51389a8f3aa2906d5ccf63eb107c285e4a134"
     },
     {
       "path": "hosted/runtime_acceptance.py",
@@ -232,8 +247,8 @@
     },
     {
       "path": "hosted/settlement.py",
-      "bytes": 45258,
-      "sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b"
+      "bytes": 45592,
+      "sha256": "1ea86da3e1f733dc239ebf8512dba556ef7825e4fc95010b21093b88d3a6a370"
     },
     {
       "path": "hosted/square_renewal.py",
@@ -751,9 +766,19 @@
       "sha256": "65754da1312308b4c23c61fad3a45c9c0a1fcc36360ea2bb6643c3f8538a3be8"
     },
     {
+      "path": "test_hosted_pos_credit_postgres.py",
+      "bytes": 83782,
+      "sha256": "2c28ca689c2ffcc78f675b9d4c8b4e2d688b4f10a0e0ec318010618a685c1c27"
+    },
+    {
+      "path": "test_hosted_pos_credit.py",
+      "bytes": 14395,
+      "sha256": "e3570165ed08836aba8f53611e7b523af62a9be532b2d268db770a7dda7fd65f"
+    },
+    {
       "path": "test_hosted_privacy_postgres.py",
-      "bytes": 37773,
-      "sha256": "d977df9f8d9aa04eeb5680180aa1b3a9fc4b2832a517b961044c4907e87a5662"
+      "bytes": 53281,
+      "sha256": "87a2837614f3e72ce5220629bf2350d401913ecf6a1aa9f14638f93a58b79979"
     },
     {
       "path": "test_hosted_privacy.py",
@@ -1443,9 +1468,14 @@
       "sha256": "1b10bc1d0da1bc9e3517ff68a0caba906e6cd715215b7aeb3eaf30de7b66e091"
     },
     {
-      "path": "hosted/README.md",
-      "bytes": 3742,
-      "sha256": "568520cab8e42d9e35f08c20571f8fb14df8deca4042f2f80595de2d47805104"
+      "path": "hosted_labels.py",
+      "bytes": 12556,
+      "sha256": "354eeb4549f97d1d4809b5087db72328ba508843259b931d7615642ce5fc5374"
+    },
+    {
+      "path": "hosted_square_oauth.py",
+      "bytes": 5752,
+      "sha256": "859a620c7d4a7f8d0656e6dc7541ee2d37c14ddbfb9779e012c6c17c3081a25b"
     },
     {
       "path": "hosted/__init__.py",
@@ -1489,18 +1519,13 @@
     },
     {
       "path": "hosted/credit_lots.py",
-      "bytes": 15553,
-      "sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25"
+      "bytes": 21071,
+      "sha256": "b51ab774d107fbd15e11278e7c229594a857d33e20e3900050e491005143eae8"
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5533,
-      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
-    },
-    {
-      "path": "hosted/intake.py",
-      "bytes": 13404,
-      "sha256": "e70f83bae5bc40f48ac56a258d6e2197da8587a25c4cabd414f59e7498eb9313"
+      "bytes": 5524,
+      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -1538,6 +1563,11 @@
       "sha256": "9b3dd4eaac08e3af014ea0a7ea5da4279ab30d3e76488c7b73f2e10765368462"
     },
     {
+      "path": "hosted/intake.py",
+      "bytes": 13404,
+      "sha256": "e70f83bae5bc40f48ac56a258d6e2197da8587a25c4cabd414f59e7498eb9313"
+    },
+    {
       "path": "hosted/integration.py",
       "bytes": 11257,
       "sha256": "40178bd752085f1d5f5f4c88a42f65e245c590161c4974fc83cb9144f14912cd"
@@ -1554,8 +1584,8 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10170,
-      "sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6"
+      "bytes": 10916,
+      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a"
     },
     {
       "path": "hosted/manage.py",
@@ -1573,9 +1603,19 @@
       "sha256": "1a3d6d78457fb9a73952f90dcb6b686d282d28832f336952f143d1bbaca72c25"
     },
     {
-      "path": "hosted/privacy.py",
-      "bytes": 47381,
-      "sha256": "fe63b22f03e5881105830770c4ba696f7b910cf0122600166f4b54bc9aad4ab3"
+      "path": "hosted/pos_credit_schema.py",
+      "bytes": 14327,
+      "sha256": "0eee7bace104f1bf7f569b9157698f9703551c0d8b6db07b99d4453b6a93db51"
+    },
+    {
+      "path": "hosted/pos_credit_schema.sql",
+      "bytes": 13058,
+      "sha256": "707d6a2b3dea5a1fa41ee6bc1eeea2909860c4676a9c4675ebac769089eda0ad"
+    },
+    {
+      "path": "hosted/pos_credit.py",
+      "bytes": 39811,
+      "sha256": "393f0de561ffe012c83750981f176d53a6b4279d1b67da0cbf860bf596a4dc3c"
     },
     {
       "path": "hosted/privacy_test_fixtures.py",
@@ -1583,9 +1623,14 @@
       "sha256": "62f302f21342a86f7a0f8f504169a7d08934311d0547db2f17c9348d3e0f3dba"
     },
     {
-      "path": "hosted/receiving.py",
-      "bytes": 97319,
-      "sha256": "227b9b89ef97bc6143eb777fc773187b91a8d83e6e84e79a65e46d61c48f82a1"
+      "path": "hosted/privacy.py",
+      "bytes": 52472,
+      "sha256": "5e3b4f575d876689fa20cd5349efe051a9f6f4ba5df6258391a81dd72b193867"
+    },
+    {
+      "path": "hosted/README.md",
+      "bytes": 3742,
+      "sha256": "568520cab8e42d9e35f08c20571f8fb14df8deca4042f2f80595de2d47805104"
     },
     {
       "path": "hosted/receiving_catalog.py",
@@ -1613,9 +1658,14 @@
       "sha256": "9f91abbf18762c226cc50ebf40b372a32a06235208f42843e2ae2e76c2c5ffa4"
     },
     {
+      "path": "hosted/receiving.py",
+      "bytes": 97319,
+      "sha256": "227b9b89ef97bc6143eb777fc773187b91a8d83e6e84e79a65e46d61c48f82a1"
+    },
+    {
       "path": "hosted/reconciliation.py",
-      "bytes": 15917,
-      "sha256": "99bf416b8f65bb8e3c1ca96bf28f93a687e993b65809057078515de250c7007c"
+      "bytes": 21925,
+      "sha256": "4d6bee0e210ebf6fe92ca90ed0a51389a8f3aa2906d5ccf63eb107c285e4a134"
     },
     {
       "path": "hosted/runtime_acceptance.py",
@@ -1634,18 +1684,18 @@
     },
     {
       "path": "hosted/settlement.py",
-      "bytes": 45258,
-      "sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b"
-    },
-    {
-      "path": "hosted/square.py",
-      "bytes": 41411,
-      "sha256": "9b19d641661f894d4e477ea8664063a6ff52f9a588613bfaa1ce33a43d49ed59"
+      "bytes": 45592,
+      "sha256": "1ea86da3e1f733dc239ebf8512dba556ef7825e4fc95010b21093b88d3a6a370"
     },
     {
       "path": "hosted/square_renewal.py",
       "bytes": 4502,
       "sha256": "e7860b26626765450de68b300e66380e233340ffc003bd1dba2c824fb7a415f5"
+    },
+    {
+      "path": "hosted/square.py",
+      "bytes": 41411,
+      "sha256": "9b19d641661f894d4e477ea8664063a6ff52f9a588613bfaa1ce33a43d49ed59"
     },
     {
       "path": "hosted/staff_authority.py",
@@ -1803,16 +1853,6 @@
       "sha256": "5f07fc9bd4257ace27599c4b6ece52a628fb4b3abe00a42371ad697c2670c87d"
     },
     {
-      "path": "hosted_labels.py",
-      "bytes": 12556,
-      "sha256": "354eeb4549f97d1d4809b5087db72328ba508843259b931d7615642ce5fc5374"
-    },
-    {
-      "path": "hosted_square_oauth.py",
-      "bytes": 5752,
-      "sha256": "859a620c7d4a7f8d0656e6dc7541ee2d37c14ddbfb9779e012c6c17c3081a25b"
-    },
-    {
       "path": "intake_label_contract.py",
       "bytes": 28092,
       "sha256": "14bcc58c24a3c4239ddeb45ea23ee1e18b098724f2a2044e9410d7afdd75d647"
@@ -1878,14 +1918,14 @@
       "sha256": "05b7d2d3878786f9880918bf2bf0d93b802eaa44b267e44608dadf6695dd764f"
     },
     {
-      "path": "station_cloud.py",
-      "bytes": 71634,
-      "sha256": "f749659130ca1c2fb571e47d3f3fa1ad0a0fdeb86068f6b399267efceaa97396"
-    },
-    {
       "path": "station_cloud_journal_cas.py",
       "bytes": 12833,
       "sha256": "67f48a368df0cd332cc40f5cf88c1b440a996c1988cfe9805dda67553f762df0"
+    },
+    {
+      "path": "station_cloud.py",
+      "bytes": 71634,
+      "sha256": "f749659130ca1c2fb571e47d3f3fa1ad0a0fdeb86068f6b399267efceaa97396"
     },
     {
       "path": "station_desktop.py",
@@ -2118,11 +2158,6 @@
       "sha256": "9adcaff2239088155d180d3ab69451f485e41c46736e1561544a6d715ff57583"
     },
     {
-      "path": "test_hosted_intake.py",
-      "bytes": 5736,
-      "sha256": "4524bd30ee2d79f71ff83a06fa97ddfc340e921f14528ead92c700896dcdefe8"
-    },
-    {
       "path": "test_hosted_intake_label_schema.py",
       "bytes": 38784,
       "sha256": "41014570c5794cfad15a3bd3db891e93e75624e1e124ae5778ef81d35f898be5"
@@ -2131,6 +2166,11 @@
       "path": "test_hosted_intake_postgres.py",
       "bytes": 25601,
       "sha256": "83b8f55356b6e82ba2f31105caa6dde4c0ef90210a3911321ef095ead3f9af36"
+    },
+    {
+      "path": "test_hosted_intake.py",
+      "bytes": 5736,
+      "sha256": "4524bd30ee2d79f71ff83a06fa97ddfc340e921f14528ead92c700896dcdefe8"
     },
     {
       "path": "test_hosted_inventory_label_workflow_postgres.py",
@@ -2143,14 +2183,14 @@
       "sha256": "99cb54dfc516bc0d4bcc826bac63b57302f642426fcfd0cbe7e0972c6aff9087"
     },
     {
-      "path": "test_hosted_mfa.py",
-      "bytes": 10710,
-      "sha256": "3b660560ac9a63661a8eeb04395d9b214b6f19cb88132780567f34eddc0c964e"
-    },
-    {
       "path": "test_hosted_mfa_postgres.py",
       "bytes": 23757,
       "sha256": "b87f463f0d4f71434b6da65565885d0bdcdecdcc16a56988eaa1a3813497f1bb"
+    },
+    {
+      "path": "test_hosted_mfa.py",
+      "bytes": 10710,
+      "sha256": "3b660560ac9a63661a8eeb04395d9b214b6f19cb88132780567f34eddc0c964e"
     },
     {
       "path": "test_hosted_owner_onboarding_adversarial_postgres.py",
@@ -2173,14 +2213,24 @@
       "sha256": "65754da1312308b4c23c61fad3a45c9c0a1fcc36360ea2bb6643c3f8538a3be8"
     },
     {
-      "path": "test_hosted_privacy.py",
-      "bytes": 23668,
-      "sha256": "4638f7bd1b9168ba32df4b6a8a733e6979d8cd00c92803f3e62864d65dcee9f6"
+      "path": "test_hosted_pos_credit_postgres.py",
+      "bytes": 83782,
+      "sha256": "2c28ca689c2ffcc78f675b9d4c8b4e2d688b4f10a0e0ec318010618a685c1c27"
+    },
+    {
+      "path": "test_hosted_pos_credit.py",
+      "bytes": 14395,
+      "sha256": "e3570165ed08836aba8f53611e7b523af62a9be532b2d268db770a7dda7fd65f"
     },
     {
       "path": "test_hosted_privacy_postgres.py",
-      "bytes": 37773,
-      "sha256": "d977df9f8d9aa04eeb5680180aa1b3a9fc4b2832a517b961044c4907e87a5662"
+      "bytes": 53281,
+      "sha256": "87a2837614f3e72ce5220629bf2350d401913ecf6a1aa9f14638f93a58b79979"
+    },
+    {
+      "path": "test_hosted_privacy.py",
+      "bytes": 23668,
+      "sha256": "4638f7bd1b9168ba32df4b6a8a733e6979d8cd00c92803f3e62864d65dcee9f6"
     },
     {
       "path": "test_hosted_provider_ids.py",
@@ -2193,19 +2243,14 @@
       "sha256": "59ba9339e63f0457267c652dbafa0ae1b61fd39841f8c639f3437173699c00dd"
     },
     {
-      "path": "test_hosted_receiving.py",
-      "bytes": 12731,
-      "sha256": "9d0b749bb3ffedcbf66aba184ce59e50f2981dafd5a9e8fc7427155f2efff84c"
+      "path": "test_hosted_receiving_adversarial_postgres.py",
+      "bytes": 14101,
+      "sha256": "fcc8f40d53244f07c59efe00bfa75cfef1528e9f2152e170fdc694c3ad765d0f"
     },
     {
       "path": "test_hosted_receiving_adversarial.py",
       "bytes": 15198,
       "sha256": "cd86df260186bc007e0f611c67d7be75e360fd564391cd7a39f213638c0cdccc"
-    },
-    {
-      "path": "test_hosted_receiving_adversarial_postgres.py",
-      "bytes": 14101,
-      "sha256": "fcc8f40d53244f07c59efe00bfa75cfef1528e9f2152e170fdc694c3ad765d0f"
     },
     {
       "path": "test_hosted_receiving_catalog.py",
@@ -2218,14 +2263,14 @@
       "sha256": "07959dce66507ab9785e9231dec474f30cfaafa2a4b65c9e3ac80702c49fe2e8"
     },
     {
-      "path": "test_hosted_receiving_oauth.py",
-      "bytes": 2829,
-      "sha256": "04ded02cde10596630715a321d7586148e022a8ad53351dccd37a4ba3e61c015"
-    },
-    {
       "path": "test_hosted_receiving_oauth_postgres.py",
       "bytes": 16484,
       "sha256": "830c70b48034a04f34365c4b8149ed7306740ae4dc9e3587a55c05c15017ed8c"
+    },
+    {
+      "path": "test_hosted_receiving_oauth.py",
+      "bytes": 2829,
+      "sha256": "04ded02cde10596630715a321d7586148e022a8ad53351dccd37a4ba3e61c015"
     },
     {
       "path": "test_hosted_receiving_pending_commit_postgres.py",
@@ -2273,19 +2318,19 @@
       "sha256": "caba300338fead00178d1771b821a762b5bcb602851480e3f6c7cf7752415289"
     },
     {
-      "path": "test_hosted_receiving_templates.py",
-      "bytes": 11682,
-      "sha256": "17b7895637171fcf47a64cc7f6dbad5e9a9ff13ec88a921af6d1d5cc712d7190"
-    },
-    {
       "path": "test_hosted_receiving_templates_postgres.py",
       "bytes": 13061,
       "sha256": "cc0ef03d018e47e9f98123b8351f505d53c7667c0fdd9ba8691f5dde1a32e59b"
     },
     {
-      "path": "test_hosted_reconciliation.py",
-      "bytes": 9092,
-      "sha256": "9618f68cd1a91d59f3764474d4ba11297b9a66ed17cd90777a5b162ddce0366d"
+      "path": "test_hosted_receiving_templates.py",
+      "bytes": 11682,
+      "sha256": "17b7895637171fcf47a64cc7f6dbad5e9a9ff13ec88a921af6d1d5cc712d7190"
+    },
+    {
+      "path": "test_hosted_receiving.py",
+      "bytes": 12731,
+      "sha256": "9d0b749bb3ffedcbf66aba184ce59e50f2981dafd5a9e8fc7427155f2efff84c"
     },
     {
       "path": "test_hosted_reconciliation_postgres.py",
@@ -2293,14 +2338,19 @@
       "sha256": "ff5eee7203d8b14841a9622499c1ae3b7018aa4ec773b98b8a12c037862a7d36"
     },
     {
-      "path": "test_hosted_settlement.py",
-      "bytes": 16365,
-      "sha256": "aad71f9e216db66857154c79d108a7afdc3d4fa4375452bf903b8e0e650e4d6e"
+      "path": "test_hosted_reconciliation.py",
+      "bytes": 9092,
+      "sha256": "9618f68cd1a91d59f3764474d4ba11297b9a66ed17cd90777a5b162ddce0366d"
     },
     {
       "path": "test_hosted_settlement_postgres.py",
       "bytes": 26218,
       "sha256": "a7dfe7c158e777eedcfe6b6a26ecbc9a48b0937ae8f874ed817f143da8103b7c"
+    },
+    {
+      "path": "test_hosted_settlement.py",
+      "bytes": 16365,
+      "sha256": "aad71f9e216db66857154c79d108a7afdc3d4fa4375452bf903b8e0e650e4d6e"
     },
     {
       "path": "test_hosted_square_authority.py",
@@ -2333,14 +2383,14 @@
       "sha256": "3801d5f730eaf567e91b44bedcbcfbf49a09e734641f7188efefd55e3ea08460"
     },
     {
-      "path": "test_hosted_staff_password_recovery.py",
-      "bytes": 1894,
-      "sha256": "f4cd234d06dd6168f545d40e73c3c1c4b795f9dfed70ed931b4535e9efda38b2"
-    },
-    {
       "path": "test_hosted_staff_password_recovery_postgres.py",
       "bytes": 28093,
       "sha256": "beb6b7696a6814f8a50003dbebbe1d9bcd5e384eef4e603aaa7d57334e165653"
+    },
+    {
+      "path": "test_hosted_staff_password_recovery.py",
+      "bytes": 1894,
+      "sha256": "f4cd234d06dd6168f545d40e73c3c1c4b795f9dfed70ed931b4535e9efda38b2"
     },
     {
       "path": "test_hosted_stock_lookup_postgres.py",
@@ -2348,24 +2398,24 @@
       "sha256": "2a21cfc6eac0facb4e6de91ec816aa3489fab5ac4441d80f44e79a9f315e8fe4"
     },
     {
-      "path": "test_hosted_store_identity.py",
-      "bytes": 4550,
-      "sha256": "d26a00169fa6a4d5e046d8d4af37e31a61b79accfb04c80dd10f32f1794af526"
-    },
-    {
       "path": "test_hosted_store_identity_postgres.py",
       "bytes": 4887,
       "sha256": "bca33810377b7a06d254307f5cccd31b165b5b1e1b0c2e7ed679c08153da66f1"
     },
     {
-      "path": "test_hosted_trades.py",
-      "bytes": 16250,
-      "sha256": "54cdf07d483f50b5ce1560ede23170c1a90e098fb68d32c382128e4a02dda5f1"
+      "path": "test_hosted_store_identity.py",
+      "bytes": 4550,
+      "sha256": "d26a00169fa6a4d5e046d8d4af37e31a61b79accfb04c80dd10f32f1794af526"
     },
     {
       "path": "test_hosted_trades_postgres.py",
       "bytes": 30341,
       "sha256": "9ff76fee6db971da437dab18cadbb408396b42eacc3f55e7033512fd77a699c1"
+    },
+    {
+      "path": "test_hosted_trades.py",
+      "bytes": 16250,
+      "sha256": "54cdf07d483f50b5ce1560ede23170c1a90e098fb68d32c382128e4a02dda5f1"
     },
     {
       "path": "test_import_preview.py",
@@ -2483,11 +2533,6 @@
       "sha256": "5470ebc5ead888b789541a090d6d9a643ea001c307de847600223f1a68a6f3c0"
     },
     {
-      "path": "test_station.py",
-      "bytes": 39697,
-      "sha256": "d5afe67767de6165e3d7b13f93c3a3aa0adca74a6085cd490625104deb816595"
-    },
-    {
       "path": "test_station_cloud.py",
       "bytes": 20986,
       "sha256": "f1b62e930c12ff81031ee89fb280f4221ea4eac51bdaf7ebf63bf93c7bd7c5c4"
@@ -2513,6 +2558,11 @@
       "sha256": "49d580400aa2ca9ffd4a7f1d6c8e1ade0cccd12420561c73f14640edaa773f7c"
     },
     {
+      "path": "test_station.py",
+      "bytes": 39697,
+      "sha256": "d5afe67767de6165e3d7b13f93c3a3aa0adca74a6085cd490625104deb816595"
+    },
+    {
       "path": "tests/fixtures/schema12.sql",
       "bytes": 81310,
       "sha256": "c4cb1e6139798d0d193f03a4cf15799dfe6f2e75566b22db087d8d933354aab4"
@@ -2526,16 +2576,6 @@
       "path": "tests/fixtures/schema7.sql",
       "bytes": 53793,
       "sha256": "c5a10046808fe3a3b8ba7c668dafd4b01af3165e4b523143f219b23dfe82e903"
-    },
-    {
-      "path": "tools/HOSTED_BROWSER_SECCOMP_PROVENANCE.txt",
-      "bytes": 2551,
-      "sha256": "213a6e8251cbfe5d28f4330df89aaa58d495fd2cdb70ef10d449287662bd2ba3"
-    },
-    {
-      "path": "tools/PLAYWRIGHT-LICENSE.txt",
-      "bytes": 11399,
-      "sha256": "7fab1461b41970ff376f1c9303a637076bfaaeb71cd12dd3a1c44aaf59a1a2b9"
     },
     {
       "path": "tools/audit_dependencies.py",
@@ -2578,11 +2618,6 @@
       "sha256": "b2001426030afb9857557afb3c4dbf52c009dd60cef0ad67feac6d2af6796c80"
     },
     {
-      "path": "tools/chroot-contract-seccomp.json",
-      "bytes": 13195,
-      "sha256": "95221e255acfee0a4727c3cdfd266bde20b3117d548b0c8a809b3978366c4953"
-    },
-    {
       "path": "tools/chroot_contract_cases.sh",
       "bytes": 1865,
       "sha256": "0bfe8f45394fa39198e2f10d7f3abc0a1a4fb66b5f1511571700c96ce0d5c602"
@@ -2593,6 +2628,11 @@
       "sha256": "186d9874840575e9667b6c1694507cf860949cbb7d8f079c46a271180db0c56a"
     },
     {
+      "path": "tools/chroot-contract-seccomp.json",
+      "bytes": 13195,
+      "sha256": "95221e255acfee0a4727c3cdfd266bde20b3117d548b0c8a809b3978366c4953"
+    },
+    {
       "path": "tools/ci_evidence_transport.sh",
       "bytes": 5686,
       "sha256": "870c8d0ef39bc5f80d9ebfdd5f02ecc41a587d431f0fadaf52d0cf0adf250206"
@@ -2601,21 +2641,6 @@
       "path": "tools/export_fictional_receiving_contract.py",
       "bytes": 8190,
       "sha256": "df3d5d2838abc39c3b79e881436dde2f8ae943ddc26094d874aa48c329b1a1cf"
-    },
-    {
-      "path": "tools/hosted_browser-seccomp.json",
-      "bytes": 13195,
-      "sha256": "95221e255acfee0a4727c3cdfd266bde20b3117d548b0c8a809b3978366c4953"
-    },
-    {
-      "path": "tools/hosted_browser.Dockerfile",
-      "bytes": 1794,
-      "sha256": "127152c41f5d68b811a449a40f4f5fc27d2f7b07a96b9102a63211ff28410932"
-    },
-    {
-      "path": "tools/hosted_browser.Dockerfile.dockerignore",
-      "bytes": 877,
-      "sha256": "4b671ad62e795a3a70c91c4cef1103d1589cc3501767a49e905f2c73567212b3"
     },
     {
       "path": "tools/hosted_browser_cases.py",
@@ -2643,6 +2668,31 @@
       "sha256": "edd2d34b71090fb40d468408cc32a6bbe2a9945394a166b531d64db03bcfb6fd"
     },
     {
+      "path": "tools/HOSTED_BROWSER_SECCOMP_PROVENANCE.txt",
+      "bytes": 2551,
+      "sha256": "213a6e8251cbfe5d28f4330df89aaa58d495fd2cdb70ef10d449287662bd2ba3"
+    },
+    {
+      "path": "tools/hosted_browser-seccomp.json",
+      "bytes": 13195,
+      "sha256": "95221e255acfee0a4727c3cdfd266bde20b3117d548b0c8a809b3978366c4953"
+    },
+    {
+      "path": "tools/hosted_browser.Dockerfile",
+      "bytes": 1794,
+      "sha256": "127152c41f5d68b811a449a40f4f5fc27d2f7b07a96b9102a63211ff28410932"
+    },
+    {
+      "path": "tools/hosted_browser.Dockerfile.dockerignore",
+      "bytes": 877,
+      "sha256": "4b671ad62e795a3a70c91c4cef1103d1589cc3501767a49e905f2c73567212b3"
+    },
+    {
+      "path": "tools/hosted_ci_evidence.py",
+      "bytes": 38894,
+      "sha256": "1a283a08d5e868ea096b1a664a964a85556db7c87c10a9c8a1598df6956788cf"
+    },
+    {
       "path": "tools/hosted_ci.Dockerfile",
       "bytes": 996,
       "sha256": "67fccead8746cc16a08a5c1b5c4e8b24814470f257d2af9aea353186f796b3c5"
@@ -2651,11 +2701,6 @@
       "path": "tools/hosted_ci.Dockerfile.dockerignore",
       "bytes": 573,
       "sha256": "33ab80fa43fbecd3646f377ca0718409942bf7545344fa0b1a066305f4d8a5e9"
-    },
-    {
-      "path": "tools/hosted_ci_evidence.py",
-      "bytes": 36201,
-      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
     },
     {
       "path": "tools/install_hosted_dependencies.py",
@@ -2686,6 +2731,11 @@
       "path": "tools/playwright-1.64.1-seccomp.json",
       "bytes": 12997,
       "sha256": "cc3e61cabda6bbc1e53e54d27ba4d55a9d3be829b6dd1a596f4a7b31b1cc7849"
+    },
+    {
+      "path": "tools/PLAYWRIGHT-LICENSE.txt",
+      "bytes": 11399,
+      "sha256": "7fab1461b41970ff376f1c9303a637076bfaaeb71cd12dd3a1c44aaf59a1a2b9"
     },
     {
       "path": "tools/reconstruct_ci_evidence.ps1",
@@ -2783,24 +2833,19 @@
       "sha256": "43d04ef2b532e35b7f3c0c9ab1fb96dfb0c56a8725fb427a668f79f77e5fbe09"
     },
     {
-      "path": "tools/user_acceptance.py",
-      "bytes": 5316,
-      "sha256": "d0ba966278e832e01010f4805c566d4469796a49f4523b079470569da8bb67d4"
-    },
-    {
       "path": "tools/user_acceptance_cloud.py",
       "bytes": 8196,
       "sha256": "ddbc3b2624e52172a9b711dfdeb297e1a9239be967507785f599019b4dc263ae"
     },
     {
-      "path": "tools/user_acceptance_desktop.py",
-      "bytes": 9381,
-      "sha256": "1b591009668ba6482147697b26f1aa41c75e3c8c31bc1e19b7a9260c6cf6a6fb"
-    },
-    {
       "path": "tools/user_acceptance_desktop_hosted_postgres.py",
       "bytes": 17299,
       "sha256": "0a35190f568a3d4d34b4b7ea7e7ff1b9ea3356b92e7b197bbbebb2c2d9b4131c"
+    },
+    {
+      "path": "tools/user_acceptance_desktop.py",
+      "bytes": 9381,
+      "sha256": "1b591009668ba6482147697b26f1aa41c75e3c8c31bc1e19b7a9260c6cf6a6fb"
     },
     {
       "path": "tools/user_acceptance_import.py",
@@ -2823,9 +2868,9 @@
       "sha256": "3531be0fd280f6963d517667ff7e4f5eb98a53bf06ed413f86428cecb03193b2"
     },
     {
-      "path": "tools/user_acceptance_receiving.py",
-      "bytes": 27466,
-      "sha256": "1d1313f203a5a34d125cfd8c4c4018234739d471a67c80e90ff6b3f696d5e707"
+      "path": "tools/user_acceptance_receiving_templates_postgres.py",
+      "bytes": 12008,
+      "sha256": "a80ab4790b268b5dddd24dd8251a8a7b5541437c66ee3ac03f12fc93405e90bb"
     },
     {
       "path": "tools/user_acceptance_receiving_templates.py",
@@ -2833,14 +2878,19 @@
       "sha256": "ae2407dd07be6b5ef1c8f0a25e2e6d3f6022cde2bc44839fcbac18caeef6efbb"
     },
     {
-      "path": "tools/user_acceptance_receiving_templates_postgres.py",
-      "bytes": 12008,
-      "sha256": "a80ab4790b268b5dddd24dd8251a8a7b5541437c66ee3ac03f12fc93405e90bb"
+      "path": "tools/user_acceptance_receiving.py",
+      "bytes": 27466,
+      "sha256": "1d1313f203a5a34d125cfd8c4c4018234739d471a67c80e90ff6b3f696d5e707"
     },
     {
       "path": "tools/user_acceptance_shared_trade.py",
       "bytes": 30597,
       "sha256": "0a2b080112e9b88cf57ee748a024e79193a09aed98a557ed62765c04f5c95de5"
+    },
+    {
+      "path": "tools/user_acceptance.py",
+      "bytes": 5316,
+      "sha256": "d0ba966278e832e01010f4805c566d4469796a49f4523b079470569da8bb67d4"
     },
     {
       "path": "tools/verify_hosted_labels.py",
@@ -2851,18 +2901,18 @@
   "control_sources": [
     {
       "path": "fixed_hosted_ci_entry.py",
-      "bytes": 10630,
-      "sha256": "69effdf8b573cabb0fbf190832493edb0bb704d49e26649f7ecd8e89cd370207"
+      "bytes": 10622,
+      "sha256": "03b0e854d6bbe1b6148ba1118c65802c526493dd605290efddf911290c6441dc"
     },
     {
       "path": "fixed_hosted_ci_context.py",
-      "bytes": 12972,
-      "sha256": "e4ee4714649983bff2214e0be979a29d9e706fc765ad3119414f367f106f6481"
+      "bytes": 17041,
+      "sha256": "57a0141e47912c83daef39875cdbd60ad8fada23fc311a908862e708ece5db26"
     },
     {
       "path": "tools/fixed_hosted_ci_preflight.py",
       "bytes": 14634,
-      "sha256": "5234cbbb1093ec7806083a23a9e9a188ed0bee1d82f67259cbee1a87529ab665"
+      "sha256": "dc6bffcb74c11f9bcf5f7c83a7a4c388391724be765cdac79261e5b9bca044ac"
     },
     {
       "path": "tools/fixed_hosted_native_data.py",
@@ -2891,18 +2941,18 @@
     },
     {
       "path": "runtime-overlay/hosted_ci_evidence.py",
-      "bytes": 36201,
-      "sha256": "390874fcaa1f38acf73e2502a0de9d17e0d26451cae383b753076f09d07e3482"
+      "bytes": 38894,
+      "sha256": "1a283a08d5e868ea096b1a664a964a85556db7c87c10a9c8a1598df6956788cf"
     },
     {
       "path": "regression-contract.json",
-      "bytes": 274009,
-      "sha256": "98ce54fb5635376ce3a4335965c864cd58ce981377ea12787911944c38b229b4"
+      "bytes": 413159,
+      "sha256": "1cc94ba45e81bb7d8bc5517a6524e37a52660b8cf49eb9c77eaacb44744d591e"
     },
     {
       "path": "public-source-pins.json",
-      "bytes": 128871,
-      "sha256": "98ced1a0ca6f467e9b663cda8aa7b99da850b9c2533c77942419a046892be0fc"
+      "bytes": 137616,
+      "sha256": "a34af99cf57a8ef02ed57b58e2e8ab0c6fd19cd5f9d56d272bfa1012c2be4bde"
     },
     {
       "path": "fixed_hosted_requirements.txt",
@@ -2946,7 +2996,8 @@
     "catalog_physical_ownership.py",
     "credit_tracker.py",
     "distribution_notices.py",
-    "hosted/README.md",
+    "hosted_labels.py",
+    "hosted_square_oauth.py",
     "hosted/__init__.py",
     "hosted/app.py",
     "hosted/auth.py",
@@ -2957,7 +3008,6 @@
     "hosted/credit_authority.py",
     "hosted/credit_lots.py",
     "hosted/database.py",
-    "hosted/intake.py",
     "hosted/intake_label_context.py",
     "hosted/intake_label_inputs.py",
     "hosted/intake_label_policy_records.py",
@@ -2965,6 +3015,7 @@
     "hosted/intake_label_registry.py",
     "hosted/intake_label_schema.py",
     "hosted/intake_label_schema.sql",
+    "hosted/intake.py",
     "hosted/integration.py",
     "hosted/label_object_store.py",
     "hosted/label_postgres_store.py",
@@ -2972,21 +3023,25 @@
     "hosted/manage.py",
     "hosted/mfa.py",
     "hosted/owner_onboarding.py",
-    "hosted/privacy.py",
+    "hosted/pos_credit_schema.py",
+    "hosted/pos_credit_schema.sql",
+    "hosted/pos_credit.py",
     "hosted/privacy_test_fixtures.py",
-    "hosted/receiving.py",
+    "hosted/privacy.py",
+    "hosted/README.md",
     "hosted/receiving_catalog.py",
     "hosted/receiving_pipeline.py",
     "hosted/receiving_plan.py",
     "hosted/receiving_square.py",
     "hosted/receiving_templates.py",
+    "hosted/receiving.py",
     "hosted/reconciliation.py",
     "hosted/runtime_acceptance.py",
     "hosted/schema.sql",
     "hosted/security.py",
     "hosted/settlement.py",
-    "hosted/square.py",
     "hosted/square_renewal.py",
+    "hosted/square.py",
     "hosted/staff_authority.py",
     "hosted/staff_password_recovery.py",
     "hosted/static/brand-icon.png",
@@ -3018,8 +3073,6 @@
     "hosted/test_fixtures.py",
     "hosted/trades.py",
     "hosted/wsgi.py",
-    "hosted_labels.py",
-    "hosted_square_oauth.py",
     "intake_label_contract.py",
     "intake_label_policy_evidence.py",
     "intake_manifest.py",
@@ -3033,8 +3086,8 @@
     "roca_update.py",
     "scanner_adapters.py",
     "square_variations.py",
-    "station_cloud.py",
     "station_cloud_journal_cas.py",
+    "station_cloud.py",
     "station_desktop.py",
     "station_diagnostics.py",
     "station_edition.py",
@@ -3081,28 +3134,29 @@
     "test_hosted_credit_authority_http_postgres.py",
     "test_hosted_credit_authority_postgres.py",
     "test_hosted_credit_lots.py",
-    "test_hosted_intake.py",
     "test_hosted_intake_label_schema.py",
     "test_hosted_intake_postgres.py",
+    "test_hosted_intake.py",
     "test_hosted_inventory_label_workflow_postgres.py",
     "test_hosted_labels.py",
-    "test_hosted_mfa.py",
     "test_hosted_mfa_postgres.py",
+    "test_hosted_mfa.py",
     "test_hosted_owner_onboarding_adversarial_postgres.py",
     "test_hosted_owner_onboarding_postgres.py",
     "test_hosted_password_change_postgres.py",
     "test_hosted_physical_intake_postgres.py",
-    "test_hosted_privacy.py",
+    "test_hosted_pos_credit_postgres.py",
+    "test_hosted_pos_credit.py",
     "test_hosted_privacy_postgres.py",
+    "test_hosted_privacy.py",
     "test_hosted_provider_ids.py",
     "test_hosted_receive.py",
-    "test_hosted_receiving.py",
-    "test_hosted_receiving_adversarial.py",
     "test_hosted_receiving_adversarial_postgres.py",
+    "test_hosted_receiving_adversarial.py",
     "test_hosted_receiving_catalog.py",
     "test_hosted_receiving_history_postgres.py",
-    "test_hosted_receiving_oauth.py",
     "test_hosted_receiving_oauth_postgres.py",
+    "test_hosted_receiving_oauth.py",
     "test_hosted_receiving_pending_commit_postgres.py",
     "test_hosted_receiving_pipeline_adversarial_postgres.py",
     "test_hosted_receiving_pipeline_postgres.py",
@@ -3112,25 +3166,26 @@
     "test_hosted_receiving_projection_postgres.py",
     "test_hosted_receiving_restoration_postgres.py",
     "test_hosted_receiving_retirement_postgres.py",
-    "test_hosted_receiving_templates.py",
     "test_hosted_receiving_templates_postgres.py",
-    "test_hosted_reconciliation.py",
+    "test_hosted_receiving_templates.py",
+    "test_hosted_receiving.py",
     "test_hosted_reconciliation_postgres.py",
-    "test_hosted_settlement.py",
+    "test_hosted_reconciliation.py",
     "test_hosted_settlement_postgres.py",
+    "test_hosted_settlement.py",
     "test_hosted_square_authority.py",
     "test_hosted_square_renewal_postgres.py",
     "test_hosted_square_revocation_postgres.py",
     "test_hosted_square_sku_lookup.py",
     "test_hosted_square_status.py",
     "test_hosted_staff_authority_postgres.py",
-    "test_hosted_staff_password_recovery.py",
     "test_hosted_staff_password_recovery_postgres.py",
+    "test_hosted_staff_password_recovery.py",
     "test_hosted_stock_lookup_postgres.py",
-    "test_hosted_store_identity.py",
     "test_hosted_store_identity_postgres.py",
-    "test_hosted_trades.py",
+    "test_hosted_store_identity.py",
     "test_hosted_trades_postgres.py",
+    "test_hosted_trades.py",
     "test_import_preview.py",
     "test_intake_claim.py",
     "test_intake_fixtures.py",
@@ -3154,17 +3209,15 @@
     "test_scanner_adapters.py",
     "test_shared_trade.py",
     "test_square_revocation_guards.py",
-    "test_station.py",
     "test_station_cloud.py",
     "test_station_mfa.py",
     "test_station_paths.py",
     "test_station_runtime.py",
     "test_station_transport.py",
+    "test_station.py",
     "tests/fixtures/schema12.sql",
     "tests/fixtures/schema13.sql",
     "tests/fixtures/schema7.sql",
-    "tools/HOSTED_BROWSER_SECCOMP_PROVENANCE.txt",
-    "tools/PLAYWRIGHT-LICENSE.txt",
     "tools/audit_dependencies.py",
     "tools/benchmark_receipt_lists.py",
     "tools/browser_primitive_probe.sh",
@@ -3173,13 +3226,13 @@
     "tools/build_operator_manual.py",
     "tools/build_updater_download.py",
     "tools/capture_manual_screens.py",
-    "tools/chroot-contract-seccomp.json",
     "tools/chroot_contract_cases.sh",
     "tools/chroot_contract_probe.c",
+    "tools/chroot-contract-seccomp.json",
     "tools/ci_evidence_transport.sh",
     "tools/export_fictional_receiving_contract.py",
-    "tools/fixed_hosted_ci/Dockerfile",
     "tools/fixed_hosted_ci/admission.json",
+    "tools/fixed_hosted_ci/Dockerfile",
     "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
     "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
     "tools/fixed_hosted_ci/fixed_hosted_requirements.txt",
@@ -3197,23 +3250,25 @@
     "tools/fixed_hosted_ci/tools/fixed_hosted_native_data.py",
     "tools/fixed_hosted_ci/tools/label_ci_provenance.py",
     "tools/fixed_hosted_ci/tools/test_label_ci_provenance.py",
-    "tools/hosted_browser-seccomp.json",
-    "tools/hosted_browser.Dockerfile",
-    "tools/hosted_browser.Dockerfile.dockerignore",
     "tools/hosted_browser_cases.py",
     "tools/hosted_browser_ci.py",
     "tools/hosted_browser_constraints.txt",
     "tools/hosted_browser_fixture.py",
     "tools/hosted_browser_requirements.txt",
+    "tools/HOSTED_BROWSER_SECCOMP_PROVENANCE.txt",
+    "tools/hosted_browser-seccomp.json",
+    "tools/hosted_browser.Dockerfile",
+    "tools/hosted_browser.Dockerfile.dockerignore",
+    "tools/hosted_ci_evidence.py",
     "tools/hosted_ci.Dockerfile",
     "tools/hosted_ci.Dockerfile.dockerignore",
-    "tools/hosted_ci_evidence.py",
     "tools/install_hosted_dependencies.py",
     "tools/install_shortcuts.ps1",
     "tools/package_preview.py",
     "tools/pg_logical_restore_drill.py",
     "tools/pilot_installer.ps1",
     "tools/playwright-1.64.1-seccomp.json",
+    "tools/PLAYWRIGHT-LICENSE.txt",
     "tools/reconstruct_ci_evidence.ps1",
     "tools/run_browser_primitive_ci.sh",
     "tools/run_chroot_contract_ci.sh",
@@ -3233,24 +3288,26 @@
     "tools/test_portal_races.js",
     "tools/test_release.py",
     "tools/test_staff_recovery_link_rendering.py",
-    "tools/user_acceptance.py",
     "tools/user_acceptance_cloud.py",
-    "tools/user_acceptance_desktop.py",
     "tools/user_acceptance_desktop_hosted_postgres.py",
+    "tools/user_acceptance_desktop.py",
     "tools/user_acceptance_import.py",
     "tools/user_acceptance_intake.py",
     "tools/user_acceptance_mfa.py",
     "tools/user_acceptance_privacy.py",
-    "tools/user_acceptance_receiving.py",
-    "tools/user_acceptance_receiving_templates.py",
     "tools/user_acceptance_receiving_templates_postgres.py",
+    "tools/user_acceptance_receiving_templates.py",
+    "tools/user_acceptance_receiving.py",
     "tools/user_acceptance_shared_trade.py",
+    "tools/user_acceptance.py",
     "tools/verify_hosted_labels.py"
   ],
   "runtime_overlay": {
     "target": "tools/hosted_ci_evidence.py",
-    "only": "Six exact historical-to-runtime substitutions retained: isolated PG child, PostgreSQL180007 probe,605PG total,132-unit text,33 exact catalog IDs and the same ninth UNIT_GROUP. All old604/126/6/9 bodies and TLS/catalog/cleanup checks retained.",
-    "literal_changes": 6
+    "only": "One explicit runtime overlay: all six original byte substitutions retained verbatim, followed by four independently invertible POS substitutions. Ten unit groups keep old9 actual tuple order then POS10; PG669/units151. No undocumented whole-file replacement.",
+    "literal_changes": 10,
+    "base_literal_changes": 6,
+    "POS_literal_changes": 4
   },
   "wheels": [
     {
@@ -10829,8 +10886,8 @@
     "binary",
     "pool"
   ],
-  "expected_pg_cases": 605,
-  "expected_unit_cases": 132,
+  "expected_pg_cases": 669,
+  "expected_unit_cases": 151,
   "separate_provenance_guard_ids": 6,
   "postgres_image": {
     "historical18_6": "SECURITY_HOLD",
@@ -10838,12 +10895,10 @@
     "native_os_crypto_provenance_admission": "UNPROVEN_NO_EXECUTION"
   },
   "required_review": [
-    "Exact current70d3 source/backend7R2 de31 and independent6071 review are bound to Root conditional grant ROOT_CURRENT_GI02_PRODUCTION_BACKEND605132_CONDITIONAL_CI_GRANT_20261201_r1.json SHA256 534a2ab9845b404fefa54dce341258ae3a22bf233275cd1f9e25e6ef9a75ba10. Independent activation review, actual full674 canonical soleparent70d3 and one fresh initial maintained-commerce ref remain mandatory before execution; current runtime remains UNRUN.",
-    "Preserve existing605PG/132units/nine explicit groups/sixunique integrity guards across18role invocations/nineGSM IDs and all original assertions; no discovery or vendor expansion.",
-    "Exact maintained20 distributions/658nonself assets/21native graph stays unchanged. Existing symbol/provider/advisory/OS/crypto/notice and immutable Python/PG18.7 gates remain release HOLD.",
-    "Exact reviewed hosted.wsgi:app/timeout60/default-proxy/log/keepalive source variant needs fresh execution. GSM09 remains idle SIGTERM only; actual Render edge/installer/console/import order/inflight drain remain unproved.",
-    "Historical CI authorities remain only in predecessor history. Active conditional_ci_authority is the fresh Root-issued conditional20 grant534a2ab9, pending activation peer/canonical/freshref. publication_admitted remains false; no production/native shipping authority is inherited.",
-    "Root alone owns complete canonical composition, separately reviewed fresh grant/activation/ref and original run evidence acceptance. No local target/native/parser/compiler/browser execution, deployment, signing workaround, live Square, merchant data, legal/tax/hardware/Marketplace/customer-readiness claim."
+    "Root and independent productR4/testR2/control11/source-data/schema/permissions reviews plus canonical full-tree verification.",
+    "Fresh Root conditional native scope for exact820cases, owned3LOGIN-role operations and unchanged20wheel/658asset/21native graph before any workflow admission.",
+    "Retain6 provenanceIDs in3roles,9productionGunicorn cases, all current TLS/import/resource/source/custody/export/cleanup checks and old605/132 IDs.",
+    "Current controls are HELD; old grant JSON is history only. No local source/compiler/import/app/tests/native/SQL/role/provider execution or publication."
   ],
   "maintained_gunicorn": {
     "version": "27.0.1",
@@ -11394,108 +11449,113 @@
     "retained_limits": "All previous source/provider/import/TLS/network/token-read-only/resource/capture/delivery/ownedcleanup constraints remain. No main/deploy/originalproject/installedPC/liveSquare/merchant mutation, newpaidservice, localWindows app/Python/native/parser/compiler/browser/Docker/security-policy workaround, newdata-sale implementation or UI/Windows/hardware/live/tax/legal/Marketplace/ABI/license/security/shipping/customer-ready claim."
   },
   "conditional_ci_authority": {
-    "format": "stock-sleeve:Root-current-GI02-production-backend605132-conditional-CI-grant:v1",
+    "format": "stock-sleeve:Root-POS820-conditional-managed-CI-grant:v1",
     "issuer": "/root",
-    "status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE674_CANONICAL_AND_FRESH_REF",
-    "source_package": {
-      "path": "backend-current-GI02-production-source-candidate-20261201-r2/SOURCE_REVIEW_PACKAGE.json",
-      "bytes": 5077,
-      "sha256": "de31a2657232675ade7da5bca2d9db70024cb5d3345211829d2c850d2a83b093"
+    "status": "CONDITIONAL_PENDING_INDEPENDENT_COMPOSITION_SCOPE_ACTIVATION_AND_COMPLETE679_CANONICAL_GATE",
+    "expected_parent": "b9ea4b57be5cf6470f869bcacd3f159dd2bbe102",
+    "expected_parent_tree": "57d592c9eb8c3b091a762a48f48754b31346a1ed",
+    "held_composition": {
+      "path": "pos-product-test-backend23-held-composition-candidate-20261202-r1/COMPOSITION_REVIEW_PACKAGE.json",
+      "bytes": 8526,
+      "sha256": "a50cf655ea3c809ddbbef952ad57edd0a896a36dc325bdbe0e53e0988a46be9c",
+      "selection_bytes": 137737,
+      "selection_sha256": "9f9dc8ed58a58f4535c4081596ba1bd23b3a458f232b0bfbc1ff5d521ad87bdf",
+      "held_tree": "54adbb25c70366e2ddad2846a3bec8e05ca8d3c5",
+      "payload_bytes": 1752875,
+      "payload_sha256": "cc5678f650534260433582212f4aa3e102379598841b3e7aacc2aeba52263bc3"
     },
     "source_reviews": {
-      "original7": {
-        "path": "backend-current-GI02-production-independent-review-20261201-r1/review.json",
-        "sha256": "664d0208c0e2bd3164ca7f3df1ad8db378a033406d2df9d08936dfb929b72df5"
-      },
-      "current_rebase": {
-        "path": "backend-current-GI02-production-independent-review-20261201-r2/review.json",
-        "bytes": 3352,
-        "sha256": "60713244da7735ffb6c2874674691344fd1d1b0e20a33670e7ff586686b117e3"
-      },
-      "rebase_proof": "5e91ca1340718a3d622ab4103d566fb3b6a0838177564f697cff80cf2fbda3c1",
-      "real_hosted_wsgi_source": "5abad3fe9d64b1e008b6b1f2fe5ce1f4dff19904979bb66b1384968c2a86f046",
-      "exact_Gunicorn27_pin_source": "d607831dc018e08bbe349664e2e9fc371cbaaa6209ff2de3e96dee490dd5e9fc"
+      "product_R4_package": "48c402e8bcec79a7f7537113fa821e5e50bd052aa1120d628a56214b449d15cb",
+      "product_R4_independent_closure": "9ce580ef74d8dbec6840c00fdd21bdba2e030d5d59550157be7e126b1f72b6a3",
+      "tests_R2_package": "7f68d8175a284770f55afa9d66f8bb3657d83c27eb1e0a3ac870cfcc19cd1642",
+      "tests_R2_independent_closure": "fee251239b21d4584d82618301d7caa911f57a1b333516f373ef514c7a92c245",
+      "backend11_package": "39fba3794531097f4f6a3c46159602c2daad0b779560f665aae0a866fefdc67c",
+      "backend11_independent_review": "611ea4960838a23ed99e071c1c48f4f187a05d63c8afafda55c77e46d8d12fd9",
+      "exact_ordered_case_map": "6be69fa03375e0793ba5a8b4ce26935d253ca0f2a19a76a4d4bdb01da3bd6106",
+      "native_prerequisites": "89ae48cd367b8364c6954aea2f574d34570053eb32e10c3c2c8a2bd04bda3e4e"
     },
-    "expected_parent": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
-    "expected_parent_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
-    "source_projection": "Reviewed current-GI02 fiveR4project replacements+manualhelper32fb+requirements27.0.1 and passivefixture199943; exact approved real hosted.wsgi launch smoke and context count/helper-copy adaptations. All other source/controls/6runtime overlay/foundation bytes retained. No UI/scanner source permission inherited.",
-    "supplemental_fixture_sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee",
+    "native_delta_proposal": {
+      "path": "POS820_REMOTE_NATIVE_PERMISSION_DELTA_PROPOSAL_20261202_r1.json",
+      "bytes": 22162,
+      "sha256": "85eceaefa95f19083935f03365e5b6a94507274ac63c534dc268599a57ce43c8",
+      "selection": "The exact NEW_native_permission_delta and evidence_oracles fields are the bounded operations and acceptance contract for this fresh scope. The proposal itself conveyed no permission. This Root scope conditionally admits those exact operations only in the owned remote fixture."
+    },
     "execution_scope": {
       "fresh_jobs": 1,
-      "rerun_old_job": false,
-      "managed_platform": "GitHub-hosted ubuntu-24.04 x86_64 initial push attempt1, existing reviewed Docker/managed-container path only; never localWindows/selfhosted/alternate-runtime or policy workaround",
+      "attempt": 1,
+      "retry_or_old_job_rerun": false,
+      "managed_platform": "GitHub-hosted ubuntu-24.04 x86_64, initial push attempt1, existing reviewed nonce-owned Docker managed-container path only. No local Windows, self-hosted or alternate runtime or policy workaround.",
       "branch_pattern": "stock-sleeve-maintained-commerce-*",
-      "PG": 605,
-      "units": 132,
-      "unit_groups": 9,
-      "PG_module_pins": 40,
-      "unique_integrity": 6,
-      "integrity_role_invocations": 18,
-      "GSM": 9,
-      "raw_sources": 286,
-      "public_sources": 280,
-      "foundation_additions": 6,
-      "control_rows": 18,
-      "context_rows": 305,
-      "COPY": 306,
-      "dependencies": "Existing maintained backend20distributions/658assets/21native records only. Desktop18/manual36 nevermerged or added. No newinventory/vendor/framework or app/provider-network capability.",
+      "PG": 669,
+      "PG_modules": 41,
+      "units": 151,
+      "unit_groups": 10,
+      "total_cases": 820,
+      "old605_PG_and132_units_retained": true,
+      "new_cases": "57POSPG +7privacyPG +19planner units =83; the11oldprivacy cases are retained, never counted again as new.",
+      "source_counts": "285public +6foundation =291runtime;18controls plus admission =310context;311self-inclusive COPY. One evidence helper with six retained and four explicit new byte substitutions.",
+      "runtime_graph": "Exact maintained backend20distributions/658installed assets/21native records, same immutable CPython3.12.16 and admitted base/driver/import/RECORD/native symbols. No vendor inventory or resolver change. Desktop18/1202 and application Node are not admitted by this scope. The unchanged pinned official checkout platform-action role in the accepted backend workflow is retained; this admits no new action, application Node API or dependency inventory.",
+      "provenance": "Same6unique provenance guards in3entry roles=18invocations, actual imported-source coverage and complete source bookends; no nominal import quota.",
+      "GSM": "Same9real hosted.wsgi/Gunicorn27.0.1 cases;2workers/2threads/gthread/no-preload. GSM09 is idle SIGTERM only.",
       "timeouts": {
         "workflow_minutes": 35,
         "build_seconds": 600,
         "test_seconds": 1800
-      }
+      },
+      "network": "Existing reviewed official image/wheel acquisition and private owned fixture network/managed loopback only. No new external app/provider/merchant/Render/Azure/Square endpoint or credentials. Fictional provider responses only."
+    },
+    "fresh_native_permissions": {
+      "database": "Only this run's nonce-owned fictional PostgreSQL container and generated ss_test_<32lowerhexUUID> schemas. Expected same180007/TLS bookends must be observed, not assumed from the historical run.",
+      "maximum_generated_LOGIN_roles": 3,
+      "role_names": "ss_pos_app_<32lowerhexUUID>",
+      "role_flags": "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS; private generated64hex password, no owner membership or SET ROLE fallback.",
+      "operator": "Permit the already-configured operator of this owned disposable container to CREATE these three roles if its actual CREATEROLE or existing superuser capability permits. No operator elevation or external database grant. Missing capability, DATABASE_URL, worker LOGIN, TLS or TEMP is failed prerequisite, never skip/PASS.",
+      "grants": "Only exact core table/column/sequence grants and component SELECT9/INSERT6/UPDATE4 surfaces listed in pinned native_delta_proposal. No economic policy/install rewrite, persistentDDL/TRIGGER/TRUNCATE/DELETE/grant-option/broad ALL or unrelated schema privileges for evaluated worker.",
+      "sessions": "Three selected fixture classes execute sequentially. Each has one operator and one genuinely authenticated worker Database pool, max5 each (10configured pooled connections per active class); bounded initial/cleanup connections per pinned source. No three-class parallel30connection run.",
+      "component_install": "Explicit operator migration marker17 and exact reviewed DDL707d6a2b3dea5a1fa41ee6bc1eeea2909860c4676a9c4675ebac769089eda0ad in the two installed fixture classes only. Compatibility class stays uninstalled. No startup/production migration or deployment enablement.",
+      "faults_and_negatives": "Exact owned entry/audit trigger+function+sequence rollback probes, owned relation rename/restore, same-worker pg_temp shadow negatives, real bounded row/advisory/blocking-edge races, historical immutable reservation seeds only in declared legacy tests. No sleep-based concurrency proof or global TEMP/search_path policy rewrite.",
+      "cleanup": "Early class cleanup; close both pools; exact generated-name guards; separately commit owned schema drop; independently check actual exact-name role existence then revoke only current DB CONNECT and drop that role. No DROP OWNED/unrelated resource deletion. Cleanup errors are adverse. Outer owned container/network/image/volume/process cleanup must reconcile.",
+      "secret_custody": "New generated passwords/worker conninfo stay process-private. Fixed setup/cleanup error codes must prevent SQL/DSN/password export; original actual logs must be checked. Existing operator sanitizer alone is not proof of new secret custody."
     },
     "activation_allowlist": [
       "tools/fixed_hosted_ci/admission.json",
       "tools/fixed_hosted_ci/context-manifest.json",
       ".github/workflows/maintained-commerce.yml"
     ],
-    "final_public_delta": "Exactly8existingpaths: reviewed7source plusexistingmanagedworkflow.674leaves8modified666same0add/delete. Actualfullleaf tuples andsoleparent70d3 must be checked beforeone distinct initialref.",
-    "admission_contract": "Existing context --host-admission and containerentry enforce execution_admission==REVIEWED_FOR_DEDICATED_CI. conditional_ci_authority is Root provenance, not an extra executable signature/expiry reader. Fresh workflow must retainrepo+push checks, add run_attempt1 and exactsoleparent70d3. Context execution_admitted:false remains asactualaccepted manifest; it confers no permission. No newgrantreader/harness/callerhash.",
-    "no_self_hash_cycle": "This external privategrant binds immutableheld package/reviews andconditions. Admission mayembed thisalreadyfinal grant filename/SHA; onlythen repin its actualbyte/hash contextrow. Neverembed finaladmission/context/futurecommit hashintotheir own dependentmetadata.",
+    "activation_contract": "Embed this immutable grant as provenance in existing admission with filename/SHA extras, set existing execution_admission gate to REVIEWED_FOR_DEDICATED_CI, repin only its actual context row, remove only workflow's held false gate. Retain repository/push/attempt1/exact sole-parent b9 guards and all other controls. Context execution_admitted:false remains actual accepted metadata. No new executable signature/expiry/grant reader or host checksum step. Final host cdad3a9254c56416a074eb85d0c839a66ac783f5892d2ad668f1534d80960faf must be bound by complete canonical leaf checks and actual provenance.",
+    "final_canonical_contract": "Before ONE distinct fresh initial backend-only ref, Root must check actual complete untruncated679 path/mode/type/GitSHA/size tuples against final independently reviewed composed selection, sole parent b9 and actual tree. Exactly18existing modified+5new+656unchanged/0delete remain, with only the three allowed activation postimages replacing their held bodies. Do not publish or invoke a mixed candidate or use the recovery-only sibling as functional basis.",
+    "acceptance_contract": "All820 exact ordered IDs, results and timings must reconcile with zero skip/failure/error/unusual outcome and terminal exits0. Require all48named evidence files plus harness summary; derive actual frame count (normal success49, not assumed for failures), every BEGIN/payload/END/hash/readback, source/native/TLS/import/role/worker/finance/privacy/rollback and owned cleanup facts. Actual setup/teardown/CREATEROLE failures are failures. Source test assertions plus results are not a standalone exported per-role ACL inventory or unimplemented GRANT-failure-injection test. Provider SUCCESS alone never grants acceptance.",
+    "independent_gates": [
+      "Independent full23 held composition check must complete with no blocker.",
+      "Independent exact fresh native scope and finite three-path activation review must complete with no blocker.",
+      "Root complete679 canonical/sole-parent/fresh-ref gate must complete before the one job.",
+      "Independent actual original receipt/case/source/native/cleanup reconciliation must complete before this cohort earns acceptance."
+    ],
+    "authority_acyclicity": "This private grant pins immutable held inputs only, never future admission/context/commit bytes. Admission may then embed this completed object and filename/SHA; context repins that admission. No authority back-edge or consumed scope reuse. One-use/ref/parent are substantive Root coordination conditions, not a new cryptographic reader guarantee.",
     "retained_limits": [
-      "Sameexistinghostfc0, entry69ef, master-receiptwriter/driver/runners/Git/current-source/import/RECORD/native/provider/kernel/TLS/readonly/resource/ownedprocess/cleanup/capture/delivery guards. Reviewed context/preflight count adaptations and GSM actualmodule/defaultlaunch are the only declared executable deltas.",
-      "Exactly605PG/132unit/9groups/40module/6uniqueguards in3roles/18invocations/9GSM IDs and assertions; no skipped/adverse/partial case or missing receipt can earn acceptance.",
-      "GSM09 is idle SIGTERM only. No active-request drain/generated console-script/production installer/pip26/actualRender edge/live Square/provider/tax/legal/Marketplace/Windows/hardware/customerreadiness acceptance.",
-      "Onlyowned fictional temporaryPG/SQLite/service fixtures. No Render/merchant/customer/production credentials orlive data, installedPC/main/original/WORK/deployment changes, OneDrive deletion ornewpaidservice.",
-      "Fullsource andactivationindependentreview, complete674canonicalsoleparent proof andfreshinitialref mandatory before invocation. Actual logs mustindependently reconcile cases/roles/source/native/TLS/masterworkers/ownedcleanup/bookends. Historical16e acceptance is not this cohort.",
-      "OnlyRoot integratesuser-authorizedpublic source/config/test preview. Thisexecutiongrant itself doesnot confer publicationauthority."
+      "No original/WORK/main/deployment/installed-PC/live Square/merchant/customer data, OneDrive deletion, paid service or local security-policy changes.",
+      "Feature defaultsOFF. Passing fictional POS tests cannot prevent/undo ordinary external POS discounts or guarantee cross-till prevention; no live automatic redemption or funded trade claim.",
+      "UI/manual/scanner maps remain unchanged and four shared product pins become stale for those suites; backend branch trigger is disjoint. No UI/manual/scanner acceptance inherited from this tree until separately repinned and run.",
+      "R3POS23 true checkpoint/backfill remains separate. Owner UI/resolution, origin approval/funding/provisioning, legacy-writer quiescence, deployment installer/worker graph, live Square/reporting/provider rights, tax/legal/Marketplace, Render edge, Windows signing/install/update, hardware and two-PC acceptance remain open.",
+      "Historical737 at422 and scanner79 at70d3 remain attributed only to their accepted actual runs. b9 UI469876 is failed with cause/counts unknown pending DATA reconstruction; this grant does not upgrade it."
     ],
     "execution_granted": true,
     "publication_granted": false,
     "acceptance": "UNRUN",
-    "native_shipping_production_legal_or_feature_admission": false,
-    "grant_file": "ROOT_CURRENT_GI02_PRODUCTION_BACKEND605132_CONDITIONAL_CI_GRANT_20261201_r1.json",
-    "grant_sha256": "534a2ab9845b404fefa54dce341258ae3a22bf233275cd1f9e25e6ef9a75ba10"
+    "customer_or_production_release_admitted": false,
+    "filename": "ROOT_POS820_CONDITIONAL_CI_GRANT_20261202_r2.json",
+    "sha256": "81552b10ffd0c12d383c1e6c7cee9aa562f9af5c17d5965c1b9e42c5ecac4c4d"
   },
-  "project_public_basis_mean": "Parent binding only. Exact current70d3 canonical project bytes including the passive genuine legacy integration fixture199943 plus the reviewed requirements27.0.1 pin; raw copy286 and runtime286 differ only by the unchanged verified six-literal hosted_ci_evidence overlay.",
+  "project_public_basis_mean": "Actual functionalb9 base; these backend before bodies match800a exactly. Selected POS productR4/testR2 is private mixed-source afterimage, not attributed wholesale to b9. UI17 is outside backend286/305 closure. New execution remains held.",
   "coherent_source_selection": {
-    "baseline_parent": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
-    "baseline_parent_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
-    "selected_current_raw_count": 286,
-    "selected_public_count": 280,
-    "foundation_additions": 6,
-    "current_existing_project_replacements": [
-      "station_profile.py",
-      "station_server.py",
-      "station_service.py",
-      "station_store.py",
-      "test_station.py",
-      "requirements-hosted.txt",
-      "test_intake_integration.py"
-    ],
-    "new_selected_existing_repository_helper": "station_manual_recovery.py",
-    "no_new_repository_path": true,
-    "runtime_overlay_target": "tools/hosted_ci_evidence.py",
-    "runtime_overlay_literal_changes": 6,
-    "proposal_sha256": "392742a2d463033a07d02c4d350b3aae360ac8a00145cb0b3f15b3e58b669e5d",
-    "projection_delta_sha256": "bbc8ea9f1004be42c489d29aaa799f61f22c7353628b90126b17590764518071",
-    "production_requirements_source_package": "5b2962921c23488c912e4dd41712d6d0d28eaf7b28148c9e554e44addfacc81a",
-    "production_launch_source_package": "c76738c3c2d3d9feed4e7cc30a80b7395b558b09cdd83e18b22a4ef8f1c37ac6",
-    "new_cohort_runtime": "UNRUN",
-    "passive_fixture_source_review_sha256": "c179b8759899e464389811aca4491d136f16bf91038568b05b9ae563eed2335a",
-    "passive_fixture_scanner_acceptance_sha256": "fb56a600c3d72eeff3ea892a075d66c4e322b70ebc9484725e724c2e404a2d2e",
-    "Root_owns_final_combined_product_tree": true
+    "before_body_basis": "800a58f39d04e684f1b48e077996f95030293ae1",
+    "functional_basis": "b9ea4b57be5cf6470f869bcacd3f159dd2bbe102",
+    "functional_tree": "57d592c9eb8c3b091a762a48f48754b31346a1ed",
+    "public285": true,
+    "runtime291": true,
+    "selected_product9": "48c402e8bcec79a7f7537113fa821e5e50bd052aa1120d628a56214b449d15cb",
+    "selected_test3": "7f68d8175a284770f55afa9d66f8bb3657d83c27eb1e0a3ac870cfcc19cd1642",
+    "source_only": true
   },
   "predecessor_coherent_R2_source_only_authority": {
     "publication_granted": false,
@@ -11594,5 +11654,157 @@
     "new_package_or_project_source_count": 0,
     "active_drain_accepted": false,
     "actual_Render_accepted": false
+  },
+  "predecessor_POS820_authority": {
+    "conditional_ci_authority": {
+      "format": "stock-sleeve:Root-current-GI02-production-backend605132-conditional-CI-grant:v1",
+      "issuer": "/root",
+      "status": "CONDITIONAL_PENDING_REVIEWED_ACTIVATION_COMPLETE674_CANONICAL_AND_FRESH_REF",
+      "source_package": {
+        "path": "backend-current-GI02-production-source-candidate-20261201-r2/SOURCE_REVIEW_PACKAGE.json",
+        "bytes": 5077,
+        "sha256": "de31a2657232675ade7da5bca2d9db70024cb5d3345211829d2c850d2a83b093"
+      },
+      "source_reviews": {
+        "original7": {
+          "path": "backend-current-GI02-production-independent-review-20261201-r1/review.json",
+          "sha256": "664d0208c0e2bd3164ca7f3df1ad8db378a033406d2df9d08936dfb929b72df5"
+        },
+        "current_rebase": {
+          "path": "backend-current-GI02-production-independent-review-20261201-r2/review.json",
+          "bytes": 3352,
+          "sha256": "60713244da7735ffb6c2874674691344fd1d1b0e20a33670e7ff586686b117e3"
+        },
+        "rebase_proof": "5e91ca1340718a3d622ab4103d566fb3b6a0838177564f697cff80cf2fbda3c1",
+        "real_hosted_wsgi_source": "5abad3fe9d64b1e008b6b1f2fe5ce1f4dff19904979bb66b1384968c2a86f046",
+        "exact_Gunicorn27_pin_source": "d607831dc018e08bbe349664e2e9fc371cbaaa6209ff2de3e96dee490dd5e9fc"
+      },
+      "expected_parent": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
+      "expected_parent_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
+      "source_projection": "Reviewed current-GI02 fiveR4project replacements+manualhelper32fb+requirements27.0.1 and passivefixture199943; exact approved real hosted.wsgi launch smoke and context count/helper-copy adaptations. All other source/controls/6runtime overlay/foundation bytes retained. No UI/scanner source permission inherited.",
+      "supplemental_fixture_sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee",
+      "execution_scope": {
+        "fresh_jobs": 1,
+        "rerun_old_job": false,
+        "managed_platform": "GitHub-hosted ubuntu-24.04 x86_64 initial push attempt1, existing reviewed Docker/managed-container path only; never localWindows/selfhosted/alternate-runtime or policy workaround",
+        "branch_pattern": "stock-sleeve-maintained-commerce-*",
+        "PG": 605,
+        "units": 132,
+        "unit_groups": 9,
+        "PG_module_pins": 40,
+        "unique_integrity": 6,
+        "integrity_role_invocations": 18,
+        "GSM": 9,
+        "raw_sources": 286,
+        "public_sources": 280,
+        "foundation_additions": 6,
+        "control_rows": 18,
+        "context_rows": 305,
+        "COPY": 306,
+        "dependencies": "Existing maintained backend20distributions/658assets/21native records only. Desktop18/manual36 nevermerged or added. No newinventory/vendor/framework or app/provider-network capability.",
+        "timeouts": {
+          "workflow_minutes": 35,
+          "build_seconds": 600,
+          "test_seconds": 1800
+        }
+      },
+      "activation_allowlist": [
+        "tools/fixed_hosted_ci/admission.json",
+        "tools/fixed_hosted_ci/context-manifest.json",
+        ".github/workflows/maintained-commerce.yml"
+      ],
+      "final_public_delta": "Exactly8existingpaths: reviewed7source plusexistingmanagedworkflow.674leaves8modified666same0add/delete. Actualfullleaf tuples andsoleparent70d3 must be checked beforeone distinct initialref.",
+      "admission_contract": "Existing context --host-admission and containerentry enforce execution_admission==REVIEWED_FOR_DEDICATED_CI. conditional_ci_authority is Root provenance, not an extra executable signature/expiry reader. Fresh workflow must retainrepo+push checks, add run_attempt1 and exactsoleparent70d3. Context execution_admitted:false remains asactualaccepted manifest; it confers no permission. No newgrantreader/harness/callerhash.",
+      "no_self_hash_cycle": "This external privategrant binds immutableheld package/reviews andconditions. Admission mayembed thisalreadyfinal grant filename/SHA; onlythen repin its actualbyte/hash contextrow. Neverembed finaladmission/context/futurecommit hashintotheir own dependentmetadata.",
+      "retained_limits": [
+        "Sameexistinghostfc0, entry69ef, master-receiptwriter/driver/runners/Git/current-source/import/RECORD/native/provider/kernel/TLS/readonly/resource/ownedprocess/cleanup/capture/delivery guards. Reviewed context/preflight count adaptations and GSM actualmodule/defaultlaunch are the only declared executable deltas.",
+        "Exactly605PG/132unit/9groups/40module/6uniqueguards in3roles/18invocations/9GSM IDs and assertions; no skipped/adverse/partial case or missing receipt can earn acceptance.",
+        "GSM09 is idle SIGTERM only. No active-request drain/generated console-script/production installer/pip26/actualRender edge/live Square/provider/tax/legal/Marketplace/Windows/hardware/customerreadiness acceptance.",
+        "Onlyowned fictional temporaryPG/SQLite/service fixtures. No Render/merchant/customer/production credentials orlive data, installedPC/main/original/WORK/deployment changes, OneDrive deletion ornewpaidservice.",
+        "Fullsource andactivationindependentreview, complete674canonicalsoleparent proof andfreshinitialref mandatory before invocation. Actual logs mustindependently reconcile cases/roles/source/native/TLS/masterworkers/ownedcleanup/bookends. Historical16e acceptance is not this cohort.",
+        "OnlyRoot integratesuser-authorizedpublic source/config/test preview. Thisexecutiongrant itself doesnot confer publicationauthority."
+      ],
+      "execution_granted": true,
+      "publication_granted": false,
+      "acceptance": "UNRUN",
+      "native_shipping_production_legal_or_feature_admission": false,
+      "grant_file": "ROOT_CURRENT_GI02_PRODUCTION_BACKEND605132_CONDITIONAL_CI_GRANT_20261201_r1.json",
+      "grant_sha256": "534a2ab9845b404fefa54dce341258ae3a22bf233275cd1f9e25e6ef9a75ba10"
+    },
+    "execution_admission": "REVIEWED_FOR_DEDICATED_CI",
+    "project_public_basis_commit": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
+    "project_public_basis_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
+    "required_review": [
+      "Exact current70d3 source/backend7R2 de31 and independent6071 review are bound to Root conditional grant ROOT_CURRENT_GI02_PRODUCTION_BACKEND605132_CONDITIONAL_CI_GRANT_20261201_r1.json SHA256 534a2ab9845b404fefa54dce341258ae3a22bf233275cd1f9e25e6ef9a75ba10. Independent activation review, actual full674 canonical soleparent70d3 and one fresh initial maintained-commerce ref remain mandatory before execution; current runtime remains UNRUN.",
+      "Preserve existing605PG/132units/nine explicit groups/sixunique integrity guards across18role invocations/nineGSM IDs and all original assertions; no discovery or vendor expansion.",
+      "Exact maintained20 distributions/658nonself assets/21native graph stays unchanged. Existing symbol/provider/advisory/OS/crypto/notice and immutable Python/PG18.7 gates remain release HOLD.",
+      "Exact reviewed hosted.wsgi:app/timeout60/default-proxy/log/keepalive source variant needs fresh execution. GSM09 remains idle SIGTERM only; actual Render edge/installer/console/import order/inflight drain remain unproved.",
+      "Historical CI authorities remain only in predecessor history. Active conditional_ci_authority is the fresh Root-issued conditional20 grant534a2ab9, pending activation peer/canonical/freshref. publication_admitted remains false; no production/native shipping authority is inherited.",
+      "Root alone owns complete canonical composition, separately reviewed fresh grant/activation/ref and original run evidence acceptance. No local target/native/parser/compiler/browser execution, deployment, signing workaround, live Square, merchant data, legal/tax/hardware/Marketplace/customer-readiness claim."
+    ],
+    "runtime_overlay": {
+      "target": "tools/hosted_ci_evidence.py",
+      "only": "Six exact historical-to-runtime substitutions retained: isolated PG child, PostgreSQL180007 probe,605PG total,132-unit text,33 exact catalog IDs and the same ninth UNIT_GROUP. All old604/126/6/9 bodies and TLS/catalog/cleanup checks retained.",
+      "literal_changes": 6
+    },
+    "coherent_source_selection": {
+      "baseline_parent": "70d3cfac81230cf99660508d58af0d0d7c9bcd4f",
+      "baseline_parent_tree": "8cf45451c095da9565309a9c3dc0f637ac831c00",
+      "selected_current_raw_count": 286,
+      "selected_public_count": 280,
+      "foundation_additions": 6,
+      "current_existing_project_replacements": [
+        "station_profile.py",
+        "station_server.py",
+        "station_service.py",
+        "station_store.py",
+        "test_station.py",
+        "requirements-hosted.txt",
+        "test_intake_integration.py"
+      ],
+      "new_selected_existing_repository_helper": "station_manual_recovery.py",
+      "no_new_repository_path": true,
+      "runtime_overlay_target": "tools/hosted_ci_evidence.py",
+      "runtime_overlay_literal_changes": 6,
+      "proposal_sha256": "392742a2d463033a07d02c4d350b3aae360ac8a00145cb0b3f15b3e58b669e5d",
+      "projection_delta_sha256": "bbc8ea9f1004be42c489d29aaa799f61f22c7353628b90126b17590764518071",
+      "production_requirements_source_package": "5b2962921c23488c912e4dd41712d6d0d28eaf7b28148c9e554e44addfacc81a",
+      "production_launch_source_package": "c76738c3c2d3d9feed4e7cc30a80b7395b558b09cdd83e18b22a4ef8f1c37ac6",
+      "new_cohort_runtime": "UNRUN",
+      "passive_fixture_source_review_sha256": "c179b8759899e464389811aca4491d136f16bf91038568b05b9ae563eed2335a",
+      "passive_fixture_scanner_acceptance_sha256": "fb56a600c3d72eeff3ea892a075d66c4e322b70ebc9484725e724c2e404a2d2e",
+      "Root_owns_final_combined_product_tree": true
+    },
+    "before_admission_sha256": "28a295f4eb6ff307a9bf91b509ce91e923a2fc0dfa223b2d136399fcd79410db"
+  },
+  "POS_native_prerequisites": {
+    "source": "Planning/pos-credit-test-candidate-20261202-r2/NATIVE_SCOPE_PREREQUISITES.json",
+    "bytes": 7963,
+    "sha256": "89ae48cd367b8364c6954aea2f574d34570053eb32e10c3c2c8a2bd04bda3e4e",
+    "max_owned_LOGIN_roles": 3,
+    "max_active_pool_roles": 2,
+    "max_pool_size_each": 5,
+    "sequential_fixture_classes": true,
+    "actual_operator_CREATEROLE": "UNPROVEN_FAIL_PREREQUISITE_NEVER_SKIP",
+    "scope_admitted": false,
+    "test_source_GO": "fee251239b21d4584d82618301d7caa911f57a1b333516f373ef514c7a92c245",
+    "required_scope": "Exact fixture-created roles, actual separate LOGIN worker sessions, bounded grants, owned SQL fault/catalog/temp/concurrency probes and idempotent per-schema/per-role cleanup from immutable TEST R2. No source record issues permission."
+  },
+  "POS_host_export": {
+    "path": "tools/run_fixed_hosted_commerce_ci.sh",
+    "source": {
+      "bytes": 42342,
+      "sha256": "cdad3a9254c56416a074eb85d0c839a66ac783f5892d2ad668f1534d80960faf",
+      "git_blob_sha1": "08eb084aab5c079b46fff17f680ae624710459f1"
+    },
+    "required_entries_before": 46,
+    "required_entries_after": 48,
+    "only_new_pair": [
+      "unit-pos-credit-summary.json",
+      "unit-pos-credit-tests.log"
+    ],
+    "not_total_frame_count": true,
+    "workflow_has_no_host_SHA_runtime_guard": true,
+    "external_fresh_scope_canonical_binding_required": true
   }
 }

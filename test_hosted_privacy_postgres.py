@@ -27,6 +27,11 @@ from test_intake_fixtures import fresh_mfa_actor,claim_draft
 from hosted.receiving import Receiving
 from hosted.receiving_plan import fingerprint
 from test_hosted_receiving import plan_data
+from hosted.app import create_app
+import psycopg
+from test_hosted_pos_credit_postgres import _PostgreSQLPOSCreditFixture
+from test_hosted_pos_credit import native_sale, native_payments, native_return
+
 from test_receiving_fixtures import FictionalReceivingProvider
 
 
@@ -450,5 +455,242 @@ class PostgreSQLPrivacyAcceptance(_PostgreSQLSettlementFixture):
         with self.assertRaises(ServiceError) as error:self.begin()
         self.assertEqual(error.exception.status,409)
 
+
+
+class PostgreSQLPOSPrivacyAcceptance(_PostgreSQLPOSCreditFixture):
+    """Customer projection through actual PG/Auth/Privacy and one real HTTP route."""
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.pos_export_password = 'Fictional-pos-export-password-1234'
+        cls.pos_export_hash = password_hash(cls.pos_export_password)
+
+    def setUp(self):
+        super().setUp()
+        # An independent recent-login export owner preserves the original
+        # password-only export contract. The fixture's enrolled money owner is
+        # unchanged; neither authentication result nor cookie is injected.
+        self.export_email = 'pos-rights-' + self.tenant.hex + '@example.invalid'
+        self.export_key = Fernet.generate_key().decode()
+        with self.operator_database.transaction() as db:
+            db.execute("""INSERT INTO ss_staff(id,tenant_id,email,password_hash,role)
+                VALUES (%s,%s,%s,%s,'owner')""",
+                (uuid.uuid4(), self.tenant, self.export_email, self.pos_export_hash))
+            self.export_slug = db.execute('SELECT slug FROM ss_tenants WHERE id=%s',
+                                          (self.tenant,)).fetchone()['slug']
+        self.export_auth = Auth(self.database, encryption_keys=self.export_key)
+        self.export_token, _ = self.export_auth.login(
+            {'store_slug': self.export_slug, 'email': self.export_email,
+             'password': self.pos_export_password}, '127.0.0.1')
+        self.export_actor = self.export_auth.resolve(self.export_token)
+        self.export_service = Privacy(self.database, authorize_session=self.export_auth.resolve,
+                                      proof_key='fictional-pos-export-proof-key')
+        guarded = patch('requests.sessions.Session.request',
+                        side_effect=AssertionError('Provider HTTP is forbidden in POS privacy acceptance.'))
+        guarded.start();self.addCleanup(guarded.stop)
+
+    def pos_export(self, customer=None):
+        selected = self.customer if customer is None else customer
+        output = self.export_service.begin(self.export_actor, selected,
+            request(self.export_actor, selected), self.export_token)
+        return list(output.iter_bytes())
+
+    def read_pos_export(self, lines):
+        # Existing baseline26 decoder remains unchanged. This checks the extended
+        # installed manifest, every page count and the exact streaming hash chain.
+        import hashlib
+        chain = bytes(32)
+        counts, records, manifest, footer = {}, {}, None, None
+        for line in lines:
+            value = json.loads(line)
+            if value['kind'] == 'error':
+                self.fail('POS export returned a redacted stream failure.')
+            if value['kind'] == 'complete':
+                footer = value
+                self.assertEqual(value['content_chain_sha256'], chain.hex())
+                continue
+            chain = hashlib.sha256(chain + line).digest()
+            if value['kind'] == 'manifest':
+                manifest = value
+                counts = {name: 0 for name in manifest['record_counts']}
+                records = {name: [] for name in counts}
+            elif value['kind'] == 'page':
+                self.assertEqual(value['count'], len(value['records']))
+                counts[value['dataset']] += value['count']
+                records[value['dataset']].extend(value['records'])
+        self.assertIsNotNone(manifest);self.assertIsNotNone(footer)
+        self.assertEqual(counts, manifest['record_counts'])
+        self.assertEqual(counts, footer['record_counts'])
+        self.assertEqual(set(counts), set(DATASET_NAMES) | {
+            'pos_credit_effects', 'pos_credit_observations', 'pos_credit_allocations',
+            'pos_credit_returns', 'pos_credit_resolutions'})
+        return records
+
+    def test_R3POS14_installed_export_projects_only_actual_own_safe_POS_graph(self):
+        value = native_sale()
+        value['metadata'] = {'access_token': 'DO-NOT-EXPORT-PROVIDER-SECRET'}
+        payments = native_payments(value)
+        payments[0]['card_details'] = {'private_note': 'DO-NOT-EXPORT-TENDER'}
+        own = self.settle(value, payments=payments)
+        returned, refunds = native_return()
+        self.return_credit(returned, refunds)
+        other = self.add_customer()
+        foreign_effect = self.settle(native_sale('other-pos-order', customer='customer-2'))
+        self.settle(native_sale('tenant-only-observation', customer=None))
+        before = self.money()
+        lines = self.pos_export()
+        records = self.read_pos_export(lines)
+        self.assertEqual({row['id'] for row in records['pos_credit_effects']}, {own['effect_id']})
+        self.assertNotIn(foreign_effect['effect_id'], str(records))
+        self.assertNotIn('tenant-only-observation', str(records))
+        self.assertEqual(sum(row['restored_cents'] for row in records['pos_credit_returns']), 500)
+        self.assertTrue(all(row['customer_id'] == str(self.customer)
+                            for name in ('pos_credit_effects', 'pos_credit_observations',
+                                         'pos_credit_allocations', 'pos_credit_returns')
+                            for row in records[name]))
+        self.assertNotIn(b'DO-NOT-EXPORT', b''.join(lines))
+        self.assertNotIn(b'"financial":', b''.join(lines))
+        self.assertNotIn(b'"facts":', b''.join(lines))
+        self.assertEqual(self.money(), before)
+        other_records = self.read_pos_export(self.pos_export(other))
+        self.assertEqual({row['id'] for row in other_records['pos_credit_effects']},
+                         {foreign_effect['effect_id']})
+        self.assertNotIn(own['effect_id'], str(other_records))
+
+    def test_R3POS14_tenant_only_NULL_observations_never_export_to_guessed_customer(self):
+        result = self.settle(native_sale('unknown-pos-source', customer='unmapped-pos-customer'))
+        self.assertEqual((result['state'], result['customer_id']), ('blocked', None))
+        records = self.read_pos_export(self.pos_export())
+        self.assertEqual(records['pos_credit_effects'], [])
+        self.assertEqual(records['pos_credit_observations'], [])
+        other = self.add_customer(square='unmapped-pos-customer')
+        self.assertEqual(self.settle(native_sale('unknown-pos-source', customer='unmapped-pos-customer'))['customer_id'], None)
+        self.assertEqual(self.read_pos_export(self.pos_export(other))['pos_credit_effects'], [])
+
+    def test_R3POS14_real_HTTP_login_cookie_CSRF_export_preserves_financial_snapshot(self):
+        own = self.settle()
+        origin = 'https://pos-rights.fixture.invalid'
+        app = create_app({'TESTING': True, 'PUBLIC_BASE_URL': origin,
+            'APP_ENCRYPTION_KEYS': self.export_key, 'BOOTSTRAP_TOKEN': '',
+            'SQUARE_APPLICATION_ID': self.app_id, 'SQUARE_APPLICATION_SECRET': 'fictional-only'},
+            database=self.database)
+        client = app.test_client()
+        response = client.post('/api/auth/login', base_url=origin, headers={'Origin': origin},
+            json={'store_slug': self.export_slug, 'email': self.export_email,
+                  'password': self.pos_export_password, 'mfa_supported': True})
+        self.assertEqual(response.status_code, 200)
+        info = response.get_json()
+        self.assertTrue(isinstance(info.get('access_token'), str), 'Real sign-in must issue its private session.')
+        actor = self.export_auth.resolve(info['access_token'])
+        before = self.money()
+        response = client.post('/api/privacy/customers/' + str(self.customer) + '/export',
+            base_url=origin, headers={'Origin': origin, 'X-SS-CSRF': info['csrf_token']},
+            json=request(actor, self.customer))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Set-Cookie', response.headers)
+        records = self.read_pos_export(response.data.splitlines(keepends=True))
+        self.assertEqual({row['id'] for row in records['pos_credit_effects']}, {own['effect_id']})
+        self.assertEqual(self.money(), before)
+
+    def test_R3POS14_cross_customer_lot_and_return_associations_are_native_constraint_failures(self):
+        own = self.settle()
+        other = self.add_customer()
+        with self.operator_database.transaction() as db:
+            foreign_lot = db.execute('SELECT id FROM ss_credit_lots WHERE tenant_id=%s AND customer_id=%s',
+                                    (self.tenant, other)).fetchone()['id']
+        with self.assertRaises(psycopg.Error):
+            with self.operator_database.transaction() as db:
+                db.execute('''INSERT INTO ss_pos_credit_allocations
+                    (tenant_id,effect_id,customer_id,lot_id,amount_cents)
+                    VALUES (%s,%s,%s,%s,1)''', (self.tenant, own['effect_id'], self.customer, foreign_lot))
+        with self.assertRaises(psycopg.Error):
+            with self.operator_database.transaction() as db:
+                db.execute('''INSERT INTO ss_pos_credit_observations
+                    (tenant_id,id,effect_id,customer_id,environment,merchant_id,order_id,kind,code,facts)
+                    VALUES (%s,%s,%s,%s,'sandbox',%s,'pos-sale-1','CONFLICT','fixture_corrupt','{}')''',
+                    (self.tenant, uuid.uuid4(), own['effect_id'], other, self.authority['merchant_id']))
+        self.assertEqual({row['id'] for row in self.read_pos_export(self.pos_export())['pos_credit_effects']},
+                         {own['effect_id']})
+
+    def test_R3POS14_foreign_tenant_effect_reference_and_customer_selection_never_leak(self):
+        own = self.settle()
+        foreign = uuid.uuid4()
+        with self.operator_database.transaction() as db:
+            db.execute("INSERT INTO ss_tenants(id,slug,name) VALUES (%s,%s,'Fictional foreign tenant')",
+                       (foreign, 'pos-foreign-' + foreign.hex))
+        with self.assertRaises(psycopg.Error):
+            with self.operator_database.transaction() as db:
+                db.execute('''INSERT INTO ss_pos_credit_observations
+                    (tenant_id,id,effect_id,customer_id,environment,merchant_id,order_id,kind,code,facts)
+                    VALUES (%s,%s,%s,%s,'sandbox',%s,'pos-sale-1','CONFLICT','foreign','{}')''',
+                    (foreign, uuid.uuid4(), own['effect_id'], self.customer, self.authority['merchant_id']))
+        with self.assertRaises(ServiceError):
+            self.export_service.begin(self.export_actor, uuid.uuid4(),
+                request(self.export_actor, self.customer), self.export_token)
+        self.assertNotIn(b'Fictional foreign tenant', b''.join(self.pos_export()))
+
+    def test_R3POS14_installed_corrupt_catalog_fails_before_any_customer_bytes(self):
+        self.settle()
+        with self.operator_database.transaction() as db:
+            db.execute('ALTER TABLE ss_pos_credit_returns RENAME TO fixture_missing_pos_returns')
+        try:
+            with self.assertRaises(ServiceError):
+                self.export_service.begin(self.export_actor, self.customer,
+                    request(self.export_actor, self.customer), self.export_token)
+        finally:
+            with self.operator_database.transaction() as db:
+                db.execute('ALTER TABLE fixture_missing_pos_returns RENAME TO ss_pos_credit_returns')
+
+    def test_R3POS14_direct_return_and_observation_customer_FKs_reject_cross_graph_with_positive_controls(self):
+        own = self.settle()
+        returned, refunds = native_return()
+        self.assertEqual(self.return_credit(returned, refunds)['restored_cents'], 500)
+        other = self.add_customer()
+        account = self.ledger.account(self.actor, other)['customer']
+        real_positive = self.ledger.adjust(self.actor, other,
+            {'request_key': 'other-positive-return-entry', 'kind': 'adjust_add', 'amount_cents': 500,
+             'version': account['version'], 'reason': 'Fictional positive entry for native FK probe',
+             'reference': 'NATIVE-FK-PROBE'})
+        expected = {}
+        with self.operator_database.transaction() as db:
+            for table in ('ss_pos_credit_returns', 'ss_pos_credit_observations'):
+                rows = db.execute('''SELECT c.conname FROM pg_catalog.pg_constraint c
+                    WHERE c.conrelid=%s::regclass AND c.confrelid='ss_pos_credit_effects'::regclass
+                    AND c.contype='f' AND
+                    (SELECT array_agg(a.attname::text ORDER BY k.ordinality)
+                     FROM unnest(c.conkey) WITH ORDINALITY k(attnum,ordinality)
+                     JOIN pg_catalog.pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.attnum)
+                     =ARRAY['tenant_id','effect_id','customer_id']::text[]''', (table,)).fetchall()
+                self.assertEqual(len(rows), 1)
+                expected[table] = rows[0]['conname']
+        # Every other FK/CHECK is satisfied: real same-tenant effect, customer,
+        # positive entry of matching cents, distinct IDs, valid JSON/hash widths.
+        # Assert the actual composite effect/customer FK is what rejected it.
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation) as failure:
+            with self.operator_database.transaction() as db:
+                db.execute('''INSERT INTO ss_pos_credit_returns
+                    (tenant_id,id,effect_id,customer_id,return_order_id,return_key,financial_hash,
+                     financial,restored_cents,entry_id)
+                    VALUES (%s,%s,%s,%s,'cross-customer-return',%s,%s,'{}',500,%s)''',
+                    (self.tenant, uuid.uuid4(), own['effect_id'], other,
+                     'a' * 64, 'b' * 64, real_positive['entry_id']))
+        self.assertEqual(failure.exception.diag.constraint_name, expected['ss_pos_credit_returns'])
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation) as failure:
+            with self.operator_database.transaction() as db:
+                db.execute('''INSERT INTO ss_pos_credit_observations
+                    (tenant_id,id,effect_id,customer_id,environment,merchant_id,order_id,kind,code,facts)
+                    VALUES (%s,%s,%s,%s,'sandbox',%s,'pos-sale-1','CONFLICT','native_cross_graph','{}')''',
+                    (self.tenant, uuid.uuid4(), own['effect_id'], other, self.authority['merchant_id']))
+        self.assertEqual(failure.exception.diag.constraint_name, expected['ss_pos_credit_observations'])
+        unlinked = self.settle(native_sale('null-customer-positive-control', customer=None))
+        self.assertEqual((unlinked['state'], unlinked['customer_id']), ('blocked', None))
+        with self.operator_database.transaction() as db:
+            real_return = db.execute('SELECT effect_id,customer_id,restored_cents FROM ss_pos_credit_returns '
+                                    'WHERE tenant_id=%s', (self.tenant,)).fetchall()
+            null_observation = db.execute('SELECT customer_id FROM ss_pos_credit_observations '
+                'WHERE tenant_id=%s AND effect_id=%s', (self.tenant, unlinked['effect_id'])).fetchone()
+        self.assertEqual([(str(row['effect_id']), row['customer_id'], row['restored_cents'])
+                          for row in real_return], [(own['effect_id'], self.customer, 500)])
+        self.assertIsNone(null_observation['customer_id'])
 
 if __name__=='__main__':unittest.main()

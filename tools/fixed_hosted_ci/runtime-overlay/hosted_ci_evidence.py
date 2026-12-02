@@ -1,8 +1,8 @@
 """Linux hosted API unit and SQL evidence, never Windows/provider acceptance.
 
 Invoked only inside the owned CI image/network by run_hosted_ci.sh. The unchanged
-PostgreSQL runner selects its full ALLOWED suite in a fresh child process. Nine
-companion unit modules run all 132 approved cases (the original99 plus33 label-catalog guards), including no-database Flask
+PostgreSQL runner selects its full ALLOWED suite in a fresh child process. Ten
+companion unit modules run all 151 approved cases (the retained132 plus19 POS-credit contracts), including no-database Flask
 startup and fictional capture orchestration; these are not SQL, browser, printer
 or provider acceptance.
 This helper adds copied-source preservation and an actual test-client TLS probe.
@@ -26,7 +26,7 @@ import unittest
 ROOT = Path('/workspace')
 EVIDENCE = Path('/ci-evidence')
 REPORT_LIMIT = 64 * 1024 * 1024
-POSTGRES_EXPECTED_COUNT = 605
+POSTGRES_EXPECTED_COUNT = 669
 IDENTITY_UNIT_MODULE = 'test_hosted_store_identity'
 IDENTITY_UNIT_IDS = (
     IDENTITY_UNIT_MODULE + '.StoreIdentityContract.test_authenticated_me_projects_resolved_actor_not_query_or_cookie_hints',
@@ -186,6 +186,28 @@ LABEL_SCHEMA_UNIT_IDS = (
     'test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_unsupported_schema_version_and_noncanonical_format_context_fail_closed',
     'test_hosted_intake_label_schema.IntakeLabelSchemaMetadataTests.test_wrong_stored_function_namespace_or_nonbuiltin_check_dependency_denies',
 )
+POS_CREDIT_UNIT_MODULE = 'test_hosted_pos_credit'
+POS_CREDIT_UNIT_IDS = (
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS01_POS_flag_is_explicit_boolean_not_truthy_input',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS01_default_service_and_master_OFF_do_not_open_database',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS01_disabled_policy_never_readies_money',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_cash_requires_cash_tender_not_fabricated_card_payment',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_completed_linked_card_uses_actual_applied_cents',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_split_tender_is_one_order_amount',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS03_zero_total_is_explicit_review_without_payment_id',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_completed_payment_with_refunded_money_needs_original_history',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_each_nonfinal_payment_produces_no_ready_effect',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_missing_partial_duplicate_or_contradictory_payment_is_not_final',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS04_open_canceled_or_unproven_closed_time_never_debits',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS06_new_versions_metadata_and_equivalent_allocation_order_share_financial_identity',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS07_distinct_original_sale_ids_are_distinct_effects',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS07_real_amount_customer_uid_and_allocation_change_financial_identity',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS12_unknown_and_trade_unreviewed_origins_cannot_be_blessed_by_approval_flags',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS13_order_payment_customer_disagreement_never_readies',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_exact_catalog_identity_version_type_tax_and_currency_are_required',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_line_rollup_is_checked_once_not_added_twice',
+    'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_missing_catalog_is_pending_and_name_match_is_not_identity',
+)
 UNIT_GROUPS = (
     ('unit_identity', IDENTITY_UNIT_MODULE, IDENTITY_UNIT_IDS, 'unit-identity',
      'Five hosted server API projection unit cases with fictional database responses; not SQL acceptance.'),
@@ -205,6 +227,8 @@ UNIT_GROUPS = (
      'Seven exact-SKU read-adapter units with fictional provider responses; not PostgreSQL, browser, live Square or hardware acceptance.'),
     ('unit_label_schema', LABEL_SCHEMA_UNIT_MODULE, LABEL_SCHEMA_UNIT_IDS, 'unit-label-schema',
      'Thirty-three exact label-schema catalog and installer guards using fictional catalog rows; no SQL, consent or feature acceptance.'),
+    ('unit_pos_credit', POS_CREDIT_UNIT_MODULE, POS_CREDIT_UNIT_IDS, 'unit-pos-credit',
+     'Nineteen POS-credit planner/domain contract units with fictional inputs; not SQL, device, provider, funding or tax acceptance.'),
 )
 
 

@@ -1,50 +1,38 @@
 {
   "format": "stock-and-sleeve:coherent-selected-public279-source-pins:v1",
-  "status": "SOURCE_SELECTION_REVIEWED_FOR_DEDICATED_CI",
-  "source_count": 279,
+  "status": "HELD_CURRENT_POS820_SOURCE_ONLY_UNRUN",
+  "source_count": 285,
   "selection": {
-    "root_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
-    "baseline_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
-    "baseline_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
-    "backend_source_commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
-    "backend_source_tree": "e8688922a30412aed01de63fee8a401b01ed9f50",
-    "scanner_source_commit": "24363768f2ee4e70517a6494b613d15a31d09b70",
-    "scanner_source_tree": "8dfc6309350e8d50ce2e7cf1d50f28d4e71dc576",
-    "selected_current_raw_count": 285,
-    "only_application_delta": "scanner_adapters.py",
-    "mixed_origin_selection_not_all_from_parent": true,
-    "Root_owns_final_combined_product_tree": true,
-    "new_cohort_runtime": "UNRUN",
-    "supplemental_reviewed_test_fixture": {
-      "path": "test_intake_integration.py",
-      "source_artifact": "scanner-intake79-source-candidate-20261130-r1/fixture/candidate.py",
-      "source_pin": {
-        "path": "test_intake_integration.py",
-        "bytes": 17593,
-        "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
-        "git_blob_sha1": "50295c5926a7c0487831b1996cafe0e145ce9c1b"
-      },
-      "source_peer": {
-        "path": "review/fixture-independent-review-r1.json",
-        "bytes": 10961,
-        "sha256": "23096459928e9c1d67e93721ae1c1f41960b59de05df5467838b8b83b10f36de",
-        "git_blob_sha1": "20e7d83733477f52770e22131d12f339c0fb8dff"
-      },
-      "integration_inverse": {
-        "path": "INTEGRATION_FORWARD_INVERSE.json",
-        "bytes": 12501,
-        "sha256": "8b3b4c7e2de50820b0c758574d6ef20d661389c210cae8aae9a0f118ab74eda7",
-        "git_blob_sha1": "62fd51f10932350ea681286846fedd01df46a68a"
-      },
-      "handoff": {
-        "path": "HANDOFF.json",
-        "bytes": 8008,
-        "sha256": "1315cc525d0776a22508d0e64ec3ede2f513dc96b75953b0615013ce10429147",
-        "git_blob_sha1": "a868b00cd69c2627fc7139ee17a9a3af170847f3"
-      },
-      "not_from_a_published_commit": true,
-      "scope": "Existing15 private-derived intake methods, owned fixture/legacy/review behavior; independently reviewed source. Not selected by backend605PG or132unit groups. RuntimeUNRUN."
-    }
+    "functional_basis": "b9ea4b57be5cf6470f869bcacd3f159dd2bbe102",
+    "functional_tree": "57d592c9eb8c3b091a762a48f48754b31346a1ed",
+    "before_body_proof_basis": "800a58f39d04e684f1b48e077996f95030293ae1",
+    "before280_raw_unchanged_between_bases": true,
+    "public_count": 285,
+    "private_selected_paths12": [
+      "hosted/reconciliation.py",
+      "hosted/credit_lots.py",
+      "hosted/database.py",
+      "hosted/privacy.py",
+      "hosted/ledger.py",
+      "hosted/settlement.py",
+      "hosted/pos_credit.py",
+      "hosted/pos_credit_schema.py",
+      "hosted/pos_credit_schema.sql",
+      "test_hosted_privacy_postgres.py",
+      "test_hosted_pos_credit.py",
+      "test_hosted_pos_credit_postgres.py"
+    ],
+    "new_paths5": [
+      "hosted/pos_credit.py",
+      "hosted/pos_credit_schema.py",
+      "hosted/pos_credit_schema.sql",
+      "test_hosted_pos_credit.py",
+      "test_hosted_pos_credit_postgres.py"
+    ],
+    "product_R4": "48c402e8bcec79a7f7537113fa821e5e50bd052aa1120d628a56214b449d15cb",
+    "tests_R2": "7f68d8175a284770f55afa9d66f8bb3657d83c27eb1e0a3ac870cfcc19cd1642",
+    "not_all_bytes_from_basis_commit": true,
+    "fresh_native_acceptance": "UNRUN"
   },
   "origins": {
     "backend8e6d": {
@@ -235,21 +223,35 @@
     },
     {
       "path": "hosted/credit_lots.py",
-      "bytes": 15553,
-      "sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25",
-      "git_blob": "60a76530f2e469d6108ed9ada31ba5e9dc4e9ac9",
-      "source_origin": "backend8e6d",
+      "bytes": 21071,
+      "sha256": "b51ab774d107fbd15e11278e7c229594a857d33e20e3900050e491005143eae8",
+      "git_blob": "ce4f7d7d773b6e642bff84319498a21ebbe08008",
+      "source_origin": "POS_PRODUCT_R4",
       "historical_sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 15553,
+        "sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25",
+        "git_blob": "60a76530f2e469d6108ed9ada31ba5e9dc4e9ac9",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5533,
-      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9",
-      "git_blob": "56214a833e5fc091b87bb3081d29c9b40315a054",
-      "source_origin": "backend8e6d",
+      "bytes": 5524,
+      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7",
+      "git_blob": "4f986e52c41599dbfc68fd92880b758056d61d0e",
+      "source_origin": "POS_PRODUCT_R4",
       "historical_sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073",
-      "historical_byte_exact": false
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 5533,
+        "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9",
+        "git_blob": "56214a833e5fc091b87bb3081d29c9b40315a054",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": false
+      }
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -334,12 +336,19 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10170,
-      "sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6",
-      "git_blob": "16041b50d9ccb6151be71a8c7a48caad9f95d2d7",
-      "source_origin": "backend8e6d",
+      "bytes": 10916,
+      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a",
+      "git_blob": "f3dab1f5c95acde303df6db85e33da207b48f71b",
+      "source_origin": "POS_PRODUCT_R4",
       "historical_sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 10170,
+        "sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6",
+        "git_blob": "16041b50d9ccb6151be71a8c7a48caad9f95d2d7",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "hosted/manage.py",
@@ -369,6 +378,33 @@
       "historical_byte_exact": true
     },
     {
+      "path": "hosted/pos_credit_schema.py",
+      "bytes": 14327,
+      "sha256": "0eee7bace104f1bf7f569b9157698f9703551c0d8b6db07b99d4453b6a93db51",
+      "git_blob": "afd540d58aed0d15297fe6fea8896f62ee31ed09",
+      "source_origin": "POS_PRODUCT_R4",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
+      "path": "hosted/pos_credit_schema.sql",
+      "bytes": 13058,
+      "sha256": "707d6a2b3dea5a1fa41ee6bc1eeea2909860c4676a9c4675ebac769089eda0ad",
+      "git_blob": "a802671156bbfff9bbe5865052c627e97afdb08c",
+      "source_origin": "POS_PRODUCT_R4",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
+      "path": "hosted/pos_credit.py",
+      "bytes": 39811,
+      "sha256": "393f0de561ffe012c83750981f176d53a6b4279d1b67da0cbf860bf596a4dc3c",
+      "git_blob": "8b142dba0076e1bd2516de62cb18148076ef7c68",
+      "source_origin": "POS_PRODUCT_R4",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
       "path": "hosted/privacy_test_fixtures.py",
       "bytes": 10263,
       "sha256": "62f302f21342a86f7a0f8f504169a7d08934311d0547db2f17c9348d3e0f3dba",
@@ -379,12 +415,19 @@
     },
     {
       "path": "hosted/privacy.py",
-      "bytes": 47381,
-      "sha256": "fe63b22f03e5881105830770c4ba696f7b910cf0122600166f4b54bc9aad4ab3",
-      "git_blob": "ff4c082848cd6f9da4e32d768c6ef30ae6b10000",
-      "source_origin": "backend8e6d",
+      "bytes": 52472,
+      "sha256": "5e3b4f575d876689fa20cd5349efe051a9f6f4ba5df6258391a81dd72b193867",
+      "git_blob": "65598ab99457a89037b21bfb9b8e2c84afeaa83d",
+      "source_origin": "POS_PRODUCT_R4",
       "historical_sha256": "fe63b22f03e5881105830770c4ba696f7b910cf0122600166f4b54bc9aad4ab3",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 47381,
+        "sha256": "fe63b22f03e5881105830770c4ba696f7b910cf0122600166f4b54bc9aad4ab3",
+        "git_blob": "ff4c082848cd6f9da4e32d768c6ef30ae6b10000",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "hosted/README.md",
@@ -451,12 +494,19 @@
     },
     {
       "path": "hosted/reconciliation.py",
-      "bytes": 15917,
-      "sha256": "99bf416b8f65bb8e3c1ca96bf28f93a687e993b65809057078515de250c7007c",
-      "git_blob": "4fcade2291e0232800b9d362f532305603fb5ffa",
-      "source_origin": "backend8e6d",
+      "bytes": 21925,
+      "sha256": "4d6bee0e210ebf6fe92ca90ed0a51389a8f3aa2906d5ccf63eb107c285e4a134",
+      "git_blob": "42388100f100f1dabc903798ea66edce8052ec6a",
+      "source_origin": "POS_PRODUCT_R4",
       "historical_sha256": "99bf416b8f65bb8e3c1ca96bf28f93a687e993b65809057078515de250c7007c",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 15917,
+        "sha256": "99bf416b8f65bb8e3c1ca96bf28f93a687e993b65809057078515de250c7007c",
+        "git_blob": "4fcade2291e0232800b9d362f532305603fb5ffa",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "hosted/runtime_acceptance.py",
@@ -487,12 +537,19 @@
     },
     {
       "path": "hosted/settlement.py",
-      "bytes": 45258,
-      "sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b",
-      "git_blob": "5250c1c44c50c555d6efd7c5227a1ae0ecc9ceef",
-      "source_origin": "backend8e6d",
+      "bytes": 45592,
+      "sha256": "1ea86da3e1f733dc239ebf8512dba556ef7825e4fc95010b21093b88d3a6a370",
+      "git_blob": "c5971dd5a2c98ac5ad40b994b47a0ad259498b82",
+      "source_origin": "POS_PRODUCT_R4",
       "historical_sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 45258,
+        "sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b",
+        "git_blob": "5250c1c44c50c555d6efd7c5227a1ae0ecc9ceef",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "hosted/square_renewal.py",
@@ -857,11 +914,18 @@
     {
       "path": "requirements-hosted.txt",
       "bytes": 142,
-      "sha256": "7c0dfbdccb18b4d96ae65cea9941981f3148d13dca728c8f36dfec6f9bfb1ee1",
-      "git_blob": "f397c5fdb416c986420cd738dffc7d0137e94159",
-      "source_origin": "backend8e6d",
+      "sha256": "e32bb9efe3e28e6d34f81cf993f695bb8b2fae8b4da7438524db46e653951dd4",
+      "git_blob": "d8feafbbeb69a6e101fe6d18a511628d124ff41d",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "9c4ae467c033ab32d939ee41764896301f7b14c434651e898bbe10d8460f4289",
-      "historical_byte_exact": false
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 142,
+        "sha256": "7c0dfbdccb18b4d96ae65cea9941981f3148d13dca728c8f36dfec6f9bfb1ee1",
+        "git_blob": "f397c5fdb416c986420cd738dffc7d0137e94159",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": false
+      }
     },
     {
       "path": "roca_to_square.py",
@@ -1008,6 +1072,15 @@
       "historical_byte_exact": true
     },
     {
+      "path": "station_manual_recovery.py",
+      "bytes": 18876,
+      "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba",
+      "git_blob": "1f2aaf142aabea343dcfae5439bc2e94b9a142e2",
+      "source_origin": "CURRENT_BASELINE_280",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
       "path": "station_paths.py",
       "bytes": 2309,
       "sha256": "243324f62d550b0de056d36dbccca7efe22bbefd362695e38eb9638544bcf177",
@@ -1027,12 +1100,19 @@
     },
     {
       "path": "station_profile.py",
-      "bytes": 36644,
-      "sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2",
-      "git_blob": "be496448744f741437a0c102d1a4a6966f31d2d2",
-      "source_origin": "backend8e6d",
+      "bytes": 38945,
+      "sha256": "5e8adcfe70ddb47c40484ccca36b91ac89deb318433179f1f744730e8ffbaeee",
+      "git_blob": "b951fa9ba7962c6450d7de6d9a79cedbff335bc1",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 36644,
+        "sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2",
+        "git_blob": "be496448744f741437a0c102d1a4a6966f31d2d2",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "station_receiving_action_registry.py",
@@ -1108,21 +1188,35 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 38206,
-      "sha256": "781d8e39f7b5e0aa22aba626a6257e1adee9a547bce0af11e0e8f09612a6f035",
-      "git_blob": "559950a0a05fac280442958ca5fc784cba9dcf07",
-      "source_origin": "backend8e6d",
+      "bytes": 39597,
+      "sha256": "bfe22efab9227a39422b9ccc65f8bb1a68b6c9fb23eb86ccb9061e68f57e7458",
+      "git_blob": "8b0468d7699b37289d5f67920db922e8bf3842f2",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "81d240af7bb07a686028c3931eccf010105c3ea1606f9979f43fcce678051f5c",
-      "historical_byte_exact": false
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 38206,
+        "sha256": "781d8e39f7b5e0aa22aba626a6257e1adee9a547bce0af11e0e8f09612a6f035",
+        "git_blob": "559950a0a05fac280442958ca5fc784cba9dcf07",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": false
+      }
     },
     {
       "path": "station_service.py",
-      "bytes": 88185,
-      "sha256": "182b53e3b9f2616898724c01a368c299d8da64ba52be49646bd709391f204826",
-      "git_blob": "9845061de96ffb0d750f275c0fbeaae91e49afbe",
-      "source_origin": "backend8e6d",
+      "bytes": 91474,
+      "sha256": "e6754a97e2d44993e9c1f429938833329e71f15d54a18713b59c100e3a01c4df",
+      "git_blob": "85891b0195d73fc105ae5bd7f141675db83c2905",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "8b4e3985455cff00a790fec24636ade71e6a6b7408be7f5e21018ad65abe84fe",
-      "historical_byte_exact": false
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 88185,
+        "sha256": "182b53e3b9f2616898724c01a368c299d8da64ba52be49646bd709391f204826",
+        "git_blob": "9845061de96ffb0d750f275c0fbeaae91e49afbe",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": false
+      }
     },
     {
       "path": "station_shared_trade.py",
@@ -1135,12 +1229,19 @@
     },
     {
       "path": "station_store.py",
-      "bytes": 31785,
-      "sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873",
-      "git_blob": "997f36d29f5298717ada48bd91dd874e454d7934",
-      "source_origin": "backend8e6d",
+      "bytes": 33513,
+      "sha256": "abb80093549021a3f837593c7e02f3851cd75f2c4602824fbb11681892f7e8a1",
+      "git_blob": "363ad676f3e066567e8050b90e3e29f4cb787734",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 31785,
+        "sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873",
+        "git_blob": "997f36d29f5298717ada48bd91dd874e454d7934",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "station_trade_recovery.py",
@@ -1413,13 +1514,38 @@
       "historical_byte_exact": true
     },
     {
+      "path": "test_hosted_pos_credit_postgres.py",
+      "bytes": 83782,
+      "sha256": "2c28ca689c2ffcc78f675b9d4c8b4e2d688b4f10a0e0ec318010618a685c1c27",
+      "git_blob": "9e441e300bf5822847c8154f38df977bbacbce70",
+      "source_origin": "POS_TEST_R2",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
+      "path": "test_hosted_pos_credit.py",
+      "bytes": 14395,
+      "sha256": "e3570165ed08836aba8f53611e7b523af62a9be532b2d268db770a7dda7fd65f",
+      "git_blob": "f319aa3822225dd8c60dd43398ec0bd1be5ffb3e",
+      "source_origin": "POS_TEST_R2",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
       "path": "test_hosted_privacy_postgres.py",
-      "bytes": 37773,
-      "sha256": "d977df9f8d9aa04eeb5680180aa1b3a9fc4b2832a517b961044c4907e87a5662",
-      "git_blob": "697480b6bbc468c77cec23ef6331a978e121ee59",
-      "source_origin": "backend8e6d",
+      "bytes": 53281,
+      "sha256": "87a2837614f3e72ce5220629bf2350d401913ecf6a1aa9f14638f93a58b79979",
+      "git_blob": "89b9c0e64422eb0da1637229cb83745d1dba609a",
+      "source_origin": "POS_TEST_R2",
       "historical_sha256": "d977df9f8d9aa04eeb5680180aa1b3a9fc4b2832a517b961044c4907e87a5662",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 37773,
+        "sha256": "d977df9f8d9aa04eeb5680180aa1b3a9fc4b2832a517b961044c4907e87a5662",
+        "git_blob": "697480b6bbc468c77cec23ef6331a978e121ee59",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "test_hosted_privacy.py",
@@ -1792,12 +1918,19 @@
     },
     {
       "path": "test_intake_integration.py",
-      "bytes": 17593,
-      "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
-      "git_blob": "50295c5926a7c0487831b1996cafe0e145ce9c1b",
-      "source_origin": "intake79_fixture",
+      "bytes": 20776,
+      "sha256": "199943524b78ad09165b2d3abc045fb914a6fbeae3372eb10a238321d2e628ee",
+      "git_blob": "c3021aad5cb20d4158c7a1cd0b829b9a669677f2",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "897eb94b333ed6471fe9d6ff3a3733436bbda16a5e284884555d9e983e4245c7",
-      "historical_byte_exact": false
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 17593,
+        "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
+        "git_blob": "50295c5926a7c0487831b1996cafe0e145ce9c1b",
+        "source_origin": "intake79_fixture",
+        "historical_byte_exact": false
+      }
     },
     {
       "path": "test_intake_manifest.py",
@@ -1999,12 +2132,19 @@
     },
     {
       "path": "test_station.py",
-      "bytes": 39397,
-      "sha256": "9cba0bbfdd18a9dae51da90b5c75e6a65b63a8a7d4b8bc7ab8a65fdfd017ffb1",
-      "git_blob": "2bd97420a009624cf0072a7cc317ffb1537d827c",
-      "source_origin": "backend8e6d",
+      "bytes": 39697,
+      "sha256": "d5afe67767de6165e3d7b13f93c3a3aa0adca74a6085cd490625104deb816595",
+      "git_blob": "cdae62ad097b33a7718a3b526a7f0947067f1b7b",
+      "source_origin": "CURRENT_BASELINE_280",
       "historical_sha256": "9cba0bbfdd18a9dae51da90b5c75e6a65b63a8a7d4b8bc7ab8a65fdfd017ffb1",
-      "historical_byte_exact": true
+      "historical_byte_exact": false,
+      "previous_public_pin": {
+        "bytes": 39397,
+        "sha256": "9cba0bbfdd18a9dae51da90b5c75e6a65b63a8a7d4b8bc7ab8a65fdfd017ffb1",
+        "git_blob": "2bd97420a009624cf0072a7cc317ffb1537d827c",
+        "source_origin": "backend8e6d",
+        "historical_byte_exact": true
+      }
     },
     {
       "path": "tests/fixtures/schema12.sql",
@@ -2756,5 +2896,61 @@
       "classification": "Reviewed scanner79 private15-derived integration fixture selection, not a backend605PG/132unit body change; source-onlyUNRUN."
     }
   ],
-  "scope": "Exact current279 selection retains mixed reviewed8e6/scanner2436 plus unpublished reviewed scanner79 fixturecb70 bound to Rootc02 base and explicit fixture derivation. b156 is only the parent; no unpublished carry is attributed to it. Historical03569 identity remains historical. Conditional CI-only source admission under ROOT_COHERENT_BACKEND605132_CONDITIONAL_CI_GRANT_20261130_r1.json SHA256 02b122336f49f78839d05fb2799643494739ccfc92d14549110322ea3cbf1d5c; fresh acceptance UNRUN and final merged/canonical review mandatory. This is not publication, shipping, feature or production admission."
+  "scope": "Exact285 raw public selected files: current280 admission reconciled against historical279, then seven modified/five new POS productR4+testR2 paths. Six foundation additions remain separate; runtime291 differs only at the explicit evidence overlay. All previous file/history facts are retained in unchanged rows, previous_public_pin for changed rows and immutable predecessor raw/Git reference. This held source record is not execution, publication, provider, tax, funding or consumer acceptance.",
+  "historical_279_manifest_reference": {
+    "basis_commit": "800a58f39d04e684f1b48e077996f95030293ae1",
+    "path": "tools/fixed_hosted_ci/public-source-pins.json",
+    "bytes": 128871,
+    "sha256": "98ced1a0ca6f467e9b663cda8aa7b99da850b9c2533c77942419a046892be0fc",
+    "git_blob": "7004b89d3cf0ad0495a02c0fdc0bbe6c54f999dc",
+    "selection": {
+      "root_selection_sha256": "c02a073526b1ccb587a7187d1727dc5f7f6fb4cba85919cf771ce89cdc1431be",
+      "baseline_parent": "b156684d7f37f1207d426a9c225928550e906b7b",
+      "baseline_parent_tree": "a2091e8a98d0d84856a04316712245a8adac1950",
+      "backend_source_commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
+      "backend_source_tree": "e8688922a30412aed01de63fee8a401b01ed9f50",
+      "scanner_source_commit": "24363768f2ee4e70517a6494b613d15a31d09b70",
+      "scanner_source_tree": "8dfc6309350e8d50ce2e7cf1d50f28d4e71dc576",
+      "selected_current_raw_count": 285,
+      "only_application_delta": "scanner_adapters.py",
+      "mixed_origin_selection_not_all_from_parent": true,
+      "Root_owns_final_combined_product_tree": true,
+      "new_cohort_runtime": "UNRUN",
+      "supplemental_reviewed_test_fixture": {
+        "path": "test_intake_integration.py",
+        "source_artifact": "scanner-intake79-source-candidate-20261130-r1/fixture/candidate.py",
+        "source_pin": {
+          "path": "test_intake_integration.py",
+          "bytes": 17593,
+          "sha256": "cb70b820bb855d19841fac0c8ee4b100a240267dd84ce395b7bf72ff672dbe17",
+          "git_blob_sha1": "50295c5926a7c0487831b1996cafe0e145ce9c1b"
+        },
+        "source_peer": {
+          "path": "review/fixture-independent-review-r1.json",
+          "bytes": 10961,
+          "sha256": "23096459928e9c1d67e93721ae1c1f41960b59de05df5467838b8b83b10f36de",
+          "git_blob_sha1": "20e7d83733477f52770e22131d12f339c0fb8dff"
+        },
+        "integration_inverse": {
+          "path": "INTEGRATION_FORWARD_INVERSE.json",
+          "bytes": 12501,
+          "sha256": "8b3b4c7e2de50820b0c758574d6ef20d661389c210cae8aae9a0f118ab74eda7",
+          "git_blob_sha1": "62fd51f10932350ea681286846fedd01df46a68a"
+        },
+        "handoff": {
+          "path": "HANDOFF.json",
+          "bytes": 8008,
+          "sha256": "1315cc525d0776a22508d0e64ec3ede2f513dc96b75953b0615013ce10429147",
+          "git_blob_sha1": "a868b00cd69c2627fc7139ee17a9a3af170847f3"
+        },
+        "not_from_a_published_commit": true,
+        "scope": "Existing15 private-derived intake methods, owned fixture/legacy/review behavior; independently reviewed source. Not selected by backend605PG or132unit groups. RuntimeUNRUN."
+      }
+    },
+    "scope": "Exact current279 selection retains mixed reviewed8e6/scanner2436 plus unpublished reviewed scanner79 fixturecb70 bound to Rootc02 base and explicit fixture derivation. b156 is only the parent; no unpublished carry is attributed to it. Historical03569 identity remains historical. Conditional CI-only source admission under ROOT_COHERENT_BACKEND605132_CONDITIONAL_CI_GRANT_20261130_r1.json SHA256 02b122336f49f78839d05fb2799643494739ccfc92d14549110322ea3cbf1d5c; fresh acceptance UNRUN and final merged/canonical review mandatory. This is not publication, shipping, feature or production admission.",
+    "old_files_count": 279,
+    "current_before_admission_count": 280,
+    "bridge_path": "station_manual_recovery.py",
+    "history_raw_preserved_in": "before/tools/fixed_hosted_ci/public-source-pins.json"
+  }
 }

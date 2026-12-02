@@ -15,13 +15,14 @@ def require_role(actor,*roles):
 class Ledger:
     def __init__(self,database):self.database=database
 
-    def _customer(self,db,tenant,customer_id,lock=False):
+    def _customer(self,db,tenant,customer_id,lock=False,*,_pos_status=None):
         try:customer_id=uuid.UUID(str(customer_id))
         except ValueError:raise ServiceError('Customer ID is invalid.') from None
         row=db.execute('SELECT * FROM ss_customers WHERE tenant_id=%s AND id=%s'+(' FOR UPDATE' if lock else ''),(tenant,customer_id)).fetchone()
         if not row:raise ServiceError('Customer not found.',404)
         reserved=db.execute("SELECT COALESCE(SUM(amount_cents),0) AS held FROM ss_reservations WHERE tenant_id=%s AND customer_id=%s AND state IN ('reserved','exception')",(tenant,customer_id)).fetchone()['held']
-        return dict(row)|{'reserved_cents':int(reserved),'available_cents':row['balance_cents']-int(reserved)}
+        from .pos_credit import account_status
+        return dict(row)|{'reserved_cents':int(reserved),'available_cents':row['balance_cents']-int(reserved)}|(_pos_status if _pos_status is not None else account_status(db,tenant,customer_id))
 
     def _begin_request(self,db,tenant,key,body):
         identifier(key,'Request key')
@@ -41,7 +42,9 @@ class Ledger:
         if not isinstance(query,str) or len(query)>200:raise ServiceError('Keep customer searches under 200 characters.')
         with self.database.transaction() as db:
             rows=db.execute("SELECT id FROM ss_customers WHERE tenant_id=%s AND strpos(lower(display_name||' '||contact||' '||coalesce(square_customer_id,'')),lower(%s))>0 ORDER BY display_name,id LIMIT 100",(actor['tenant_id'],query)).fetchall()
-            return [self._customer(db,actor['tenant_id'],row['id']) for row in rows]
+            from .pos_credit import _account_statuses
+            statuses=_account_statuses(db,actor['tenant_id'],[row['id'] for row in rows])
+            return [self._customer(db,actor['tenant_id'],row['id'],_pos_status=statuses[row['id']]) for row in rows]
 
     def account(self,actor,customer_id):
         with self.database.transaction() as db:
@@ -112,15 +115,21 @@ class Ledger:
         if order:order=provider_id(order,'Square order ID')
         with self.database.transaction() as db:
             hashed,old=self._begin_request(db,tenant,data.get('request_key'),{'customer':str(customer_id),'amount':value,'order':order,'binding':checkout_binding})
-            if old:return old
+            if old:
+                from .pos_credit import fence_reserved
+                fence_reserved(db,tenant,old['reservation_id'])
+                return old
             store=db.execute('SELECT * FROM ss_tenants WHERE id=%s',(tenant,)).fetchone()
             if not store['credit_checkout_enabled']:raise ServiceError('Credit checkout is disabled until tax and Square device approval.',409)
             if not isinstance(checkout_binding,dict) or not order or checkout_binding.get('order_id')!=order:
                 raise ServiceError('A verified server checkout binding is required. Browser-supplied credit terms are not accepted.',409)
+            ident=str(uuid.uuid4())
+            from .pos_credit import reserve_order
+            reserve_order(db,tenant,checkout_binding,ident,customer_id)
             c=self._customer(db,tenant,customer_id,lock=True)
+            if c['pos_credit_review_required']:raise ServiceError('Unresolved POS credit usage needs owner review before another app-authorized redemption.',409)
             if not c['square_customer_id']:raise ServiceError('Link this customer to Square before checkout.')
             if c['available_cents']<value:raise ServiceError('Insufficient available credit.',409)
-            ident=str(uuid.uuid4())
             db.execute("INSERT INTO ss_reservations(id,tenant_id,customer_id,amount_cents,state,order_id,request_key,staff_id) VALUES (%s,%s,%s,%s,'reserved',%s,%s,%s)",
                        (ident,tenant,c['id'],value,order,data['request_key'],actor['staff_id']))
             from .settlement import record_reservation_terms

@@ -12,10 +12,10 @@ from psycopg_pool import ConnectionPool
 
 
 # Core migrations and explicit component migrations share ss_schema_versions.
-# Reserve version 16 centrally so base migration authors cannot reuse the label
-# protocol 9 install marker. Database.migrate never installs that component.
+# Reserve component markers centrally. Core migrations never install label
+# protocol9/component16 or POS credit/component17.
 CORE_SCHEMA_VERSION = 15
-RESERVED_COMPONENT_SCHEMA_VERSIONS = ((16, 'intake-labels-protocol-v9'),)
+RESERVED_COMPONENT_SCHEMA_VERSIONS = ((16, 'intake-labels-protocol-v9'), (17, 'pos-credit-v1'))
 
 
 def _core_migration_sql():

@@ -325,3 +325,8 @@ tools/fixed_hosted_ci/tools/**
 !test_label_policy_store_postgres.py
 !test_label_postgres_store_postgres.py
 !test_hosted_intake_label_schema.py
+!hosted/pos_credit.py
+!hosted/pos_credit_schema.py
+!hosted/pos_credit_schema.sql
+!test_hosted_pos_credit.py
+!test_hosted_pos_credit_postgres.py

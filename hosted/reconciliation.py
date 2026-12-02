@@ -29,12 +29,13 @@ class AuthorizationPending(Exception):
 
 
 class Reconciler:
-    def __init__(self, database, square, *, enabled=False, lease_seconds=90, max_attempts=8):
-        if type(enabled) is not bool or type(lease_seconds) is not int or not 30 <= lease_seconds <= 600 or type(max_attempts) is not int or not 1 <= max_attempts <= 20:
+    def __init__(self, database, square, *, enabled=False, pos_enabled=False, lease_seconds=90, max_attempts=8):
+        if type(enabled) is not bool or type(pos_enabled) is not bool or type(lease_seconds) is not int or not 30 <= lease_seconds <= 600 or type(max_attempts) is not int or not 1 <= max_attempts <= 20:
             raise ValueError('Invalid reconciliation worker settings.')
         self.database, self.square, self.enabled = database, square, enabled
         self.lease_seconds, self.max_attempts = lease_seconds, max_attempts
         self.settlement = Settlement(database)
+        self.pos_enabled = enabled and pos_enabled
 
     def run_once(self, *, tenant_id=None):
         if not self.enabled:
@@ -133,6 +134,12 @@ class Reconciler:
         raise ResourceError('unsupported_reconciliation_event')
 
     def _order(self, job, order):
+        if self.pos_enabled:
+            with self.database.transaction() as db:
+                reserved=db.execute('SELECT id FROM ss_reservations WHERE tenant_id=%s AND order_id=%s',
+                                    (job['tenant_id'],order['id'])).fetchone()
+            if not reserved:
+                return self._pos_order(job,order)
         catalog=None;catalog_error=None;terms=None
         with self.database.transaction() as db:
             reservation = db.execute('SELECT id FROM ss_reservations WHERE tenant_id=%s AND order_id=%s',
@@ -164,6 +171,77 @@ class Reconciler:
         return self.settlement.reconcile_order(job['tenant_id'], reservation['id'], order,
                                                catalog_discount=catalog,catalog_error=catalog_error)
 
+    def _pos_authority(self,job):
+        application=self.square.config.get('SQUARE_APPLICATION_ID')
+        with self.database.transaction() as db:
+            row=db.execute('SELECT merchant_id,environment,authorization_generation FROM ss_square_connections WHERE tenant_id=%s',
+                           (job['tenant_id'],)).fetchone()
+        if not row:raise ResourceError('pos_connection_missing')
+        return {'application_id':application,'environment':self.square.environment,'merchant_id':row['merchant_id'],
+                'authorization_generation':job.get('_authorization_generation')}
+
+    def _pos_order(self,job,order):
+        from .pos_credit import PostSaleCredit
+        from .pos_credit_schema import readiness
+        authority=self._pos_authority(job);catalog=None;payments=[];discount_id=None;fetch_resources=False
+        with self.database.transaction() as db:
+            installed=readiness(db)=='installed'
+            if installed:
+                prior=db.execute('''SELECT financial FROM ss_pos_credit_effects WHERE tenant_id=%s AND environment=%s
+                    AND merchant_id=%s AND order_id=%s''',(job['tenant_id'],authority['environment'],authority['merchant_id'],order['id'])).fetchone()
+                policy=db.execute('''SELECT p.discount_id,p.enabled FROM ss_pos_credit_controls c JOIN ss_pos_credit_policies p
+                    ON p.tenant_id=c.tenant_id AND p.version=c.active_version WHERE c.tenant_id=%s''',(job['tenant_id'],)).fetchone()
+                discount_id=prior['financial']['discount_id'] if prior else policy['discount_id'] if policy else None
+                fetch_resources=bool(prior or (policy and policy['enabled']))
+        if installed and fetch_resources:
+            ids=set()
+            for tender in order.get('tenders',[]) if isinstance(order.get('tenders'),list) else []:
+                ident=tender.get('payment_id') if isinstance(tender,dict) and tender.get('type')=='CARD' else None
+                if _id(ident) and ident not in ids:
+                    ids.add(ident);payments.append(self._get(job,'payments',ident))
+            discounts=order.get('discounts',[])
+            matches=[item for item in discounts if isinstance(item,dict) and item.get('catalog_object_id')==discount_id] if isinstance(discounts,list) else []
+            if len(matches)==1 and type(matches[0].get('catalog_version')) is int and 0<matches[0]['catalog_version']<2**63:
+                self._heartbeat(job)
+                try:
+                    value=self.square.retrieve(job['tenant_id'],'catalog',discount_id,catalog_version=matches[0]['catalog_version'])
+                    catalog=value.get('object') if isinstance(value,dict) else None
+                except ServiceError:
+                    catalog=None
+                self._heartbeat(job)
+        result=PostSaleCredit(self.database,enabled=True).reconcile_order(job['tenant_id'],order,payments=payments,
+            catalog_discount=catalog,authority=authority,job=job)
+        return result|{'needs_review':bool(result.get('needs_review')) or result.get('state') in ('review','blocked')}
+
+    def _pos_refund(self,job,refund,payment,sale):
+        from .pos_credit import PostSaleCredit
+        from .pos_credit_schema import readiness
+        authority=self._pos_authority(job)
+        with self.database.transaction() as db:
+            if readiness(db)=='uninstalled':return None
+            effect=db.execute('''SELECT id FROM ss_pos_credit_effects WHERE tenant_id=%s AND environment=%s AND merchant_id=%s AND order_id=%s''',
+                              (job['tenant_id'],authority['environment'],authority['merchant_id'],sale['id'])).fetchone()
+            reserved=db.execute('SELECT id FROM ss_reservations WHERE tenant_id=%s AND order_id=%s',(job['tenant_id'],sale['id'])).fetchone()
+        if reserved:return None
+        if not effect:return {'state':'pending','code':'pos_original_not_reconciled'}
+        returned=self._get(job,'orders',refund['order_id'])
+        references=returned.get('refunds');proof=[];payments={payment['id']:payment}
+        if not isinstance(references,list) or not references:raise ResourceError('refund_completion_unproven')
+        ids=set()
+        for reference in references:
+            if not isinstance(reference,dict) or not _id(reference.get('tender_id')) or not _id(reference.get('id')):
+                raise ResourceError('refund_reference_unproven')
+            ident=reference['tender_id']+'_'+reference['id']
+            if not _id(ident) or ident in ids:raise ResourceError('refund_reference_unproven')
+            ids.add(ident);current=refund if ident==refund['id'] else self._get(job,'refunds',ident)
+            proof.append(current)
+            if _id(current.get('payment_id')) and current['payment_id'] not in payments:
+                payments[current['payment_id']]=self._get(job,'payments',current['payment_id'])
+        if refund['id'] not in ids:raise ResourceError('refund_does_not_match_return_order')
+        result=PostSaleCredit(self.database,enabled=True).reconcile_return(job['tenant_id'],sale['id'],returned,proof,
+            payments=list(payments.values()),authority=authority,job=job)
+        return result|{'needs_review':bool(result.get('needs_review')) or result.get('state') in ('review','blocked')}
+
     def _refund(self, job):
         refund = self._get(job, 'refunds', job['resource_id'])
         if refund.get('status') == 'PENDING':
@@ -176,6 +254,9 @@ class Reconciler:
         if not _id(payment.get('order_id')):
             raise ResourceError('refund_original_order_missing')
         sale = self._get(job, 'orders', payment['order_id'])
+        if self.pos_enabled:
+            result=self._pos_refund(job,refund,payment,sale)
+            if result is not None:return result
         original = self._order(job, sale)
         if original.get('state') == 'ignored' or original.get('needs_review') or original.get('action') == 'pending':
             return original
@@ -251,7 +332,8 @@ def main():
     config.update(SQUARE_ENVIRONMENT=os.environ.get('SQUARE_ENVIRONMENT', 'sandbox'),
                   PUBLIC_BASE_URL=os.environ.get('PUBLIC_BASE_URL') or os.environ.get('RENDER_EXTERNAL_URL', ''))
     database = Database(url)
-    worker = Reconciler(database, Square(database, config), enabled=True)
+    worker = Reconciler(database, Square(database, config), enabled=True,
+                        pos_enabled=os.environ.get('SS_POS_CREDIT_RECONCILIATION_ENABLED') == '1')
     try:
         while True:
             result = worker.run_once(tenant_id=args.tenant)

@@ -458,6 +458,7 @@ required_evidence=(
   fixed-gunicorn-child/fixed-preimport-proof.json fixed-gunicorn-child/fixed-driver-runtime.json
   fixed-gunicorn-child/fixed-entry-summary.json
   host-docker-boundary.json actual-container-boundaries.json owned-resource-cleanup.json
+  unit-pos-credit-summary.json unit-pos-credit-tests.log
 )
 
 sanitize() {

@@ -140,6 +140,34 @@ DATASETS = (
                 OR (a.action='receiving-plan-request-retired' AND a.entity_id IN ({OWN_PLAN_INTENTS})))''', 'a.at,a.id'),
 )
 DATASET_NAMES = tuple(item.name for item in DATASETS)
+
+# Optional component records are selected only after installed-catalog attestation.
+# Unattributed tenant-only observations never enter a customer's export.
+POS_DATASETS = (
+    dataset('pos_credit_effects', "e.id,e.customer_id,e.order_id,e.square_customer_id,e.outcome,e.code,e.observed_cents,e.posted_cents,e.entry_id,e.financial_hash,e.policy_version,e.financial->>'discount_id' AS discount_id,e.financial->>'discount_uid' AS discount_uid,e.financial->>'currency' AS currency,e.created_at",
+            'ss_pos_credit_effects e', 'e.tenant_id=%(tenant)s AND e.customer_id=%(customer)s', 'e.created_at,e.id'),
+    dataset('pos_credit_observations', 'o.id,o.effect_id,o.customer_id,o.order_id,o.kind,o.code,o.financial_hash,o.created_at',
+            'ss_pos_credit_observations o JOIN ss_pos_credit_effects e ON e.tenant_id=o.tenant_id AND e.id=o.effect_id',
+            'o.tenant_id=%(tenant)s AND o.customer_id=%(customer)s AND e.customer_id=%(customer)s', 'o.created_at,o.id'),
+    dataset('pos_credit_allocations', 'a.effect_id,a.customer_id,a.lot_id,a.amount_cents,a.restored_cents',
+            'ss_pos_credit_allocations a JOIN ss_pos_credit_effects e ON e.tenant_id=a.tenant_id AND e.id=a.effect_id JOIN ss_credit_lots l ON l.tenant_id=a.tenant_id AND l.id=a.lot_id',
+            'a.tenant_id=%(tenant)s AND a.customer_id=%(customer)s AND e.customer_id=%(customer)s AND l.customer_id=%(customer)s', 'a.effect_id,a.lot_id'),
+    dataset('pos_credit_returns', 'r.id,r.effect_id,r.customer_id,r.return_order_id,r.return_key,r.financial_hash,r.restored_cents,r.entry_id,r.created_at',
+            'ss_pos_credit_returns r JOIN ss_pos_credit_effects e ON e.tenant_id=r.tenant_id AND e.id=r.effect_id',
+            'r.tenant_id=%(tenant)s AND r.customer_id=%(customer)s AND e.customer_id=%(customer)s', 'r.created_at,r.id'),
+    dataset('pos_credit_resolutions', 'r.id,r.effect_id,r.customer_id,r.staff_id,r.reason,r.reference,r.created_at',
+            'ss_pos_credit_resolutions r JOIN ss_pos_credit_effects e ON e.tenant_id=r.tenant_id AND e.id=r.effect_id',
+            'r.tenant_id=%(tenant)s AND r.customer_id=%(customer)s AND e.customer_id=%(customer)s', 'r.created_at,r.id'),
+)
+POS_DATASET_NAMES = tuple(item.name for item in POS_DATASETS)
+POS_INTEGRITY = (
+    "SELECT 1 FROM ss_pos_credit_effects p LEFT JOIN ss_credit_entries e ON e.tenant_id=p.tenant_id AND e.id=p.entry_id WHERE p.tenant_id=%(tenant)s AND (p.customer_id=%(customer)s OR e.customer_id=%(customer)s) AND (p.entry_id IS NOT NULL AND (e.id IS NULL OR p.customer_id IS DISTINCT FROM e.customer_id)) LIMIT 1",
+    "SELECT 1 FROM ss_pos_credit_observations o LEFT JOIN ss_pos_credit_effects e ON e.tenant_id=o.tenant_id AND e.id=o.effect_id WHERE o.tenant_id=%(tenant)s AND (o.customer_id=%(customer)s OR e.customer_id=%(customer)s) AND (o.customer_id IS DISTINCT FROM e.customer_id OR (o.customer_id IS NOT NULL AND e.id IS NULL)) LIMIT 1",
+    "SELECT 1 FROM ss_pos_credit_allocations a JOIN ss_pos_credit_effects e ON e.tenant_id=a.tenant_id AND e.id=a.effect_id JOIN ss_credit_lots l ON l.tenant_id=a.tenant_id AND l.id=a.lot_id WHERE a.tenant_id=%(tenant)s AND (a.customer_id=%(customer)s OR e.customer_id=%(customer)s OR l.customer_id=%(customer)s) AND (a.customer_id IS DISTINCT FROM e.customer_id OR a.customer_id IS DISTINCT FROM l.customer_id) LIMIT 1",
+    "SELECT 1 FROM ss_pos_credit_returns r JOIN ss_pos_credit_effects e ON e.tenant_id=r.tenant_id AND e.id=r.effect_id LEFT JOIN ss_credit_entries x ON x.tenant_id=r.tenant_id AND x.id=r.entry_id WHERE r.tenant_id=%(tenant)s AND (r.customer_id=%(customer)s OR e.customer_id=%(customer)s OR x.customer_id=%(customer)s) AND (r.customer_id IS DISTINCT FROM e.customer_id OR (r.entry_id IS NOT NULL AND (x.id IS NULL OR x.customer_id IS DISTINCT FROM r.customer_id))) LIMIT 1",
+    "SELECT 1 FROM ss_pos_credit_resolutions r JOIN ss_pos_credit_effects e ON e.tenant_id=r.tenant_id AND e.id=r.effect_id WHERE r.tenant_id=%(tenant)s AND (r.customer_id=%(customer)s OR e.customer_id=%(customer)s) AND r.customer_id IS DISTINCT FROM e.customer_id LIMIT 1",
+    "SELECT 1 FROM ss_credit_order_owners o LEFT JOIN ss_pos_credit_effects e ON e.tenant_id=o.tenant_id AND e.id=o.owner_id WHERE o.tenant_id=%(tenant)s AND o.domain='POS' AND (o.customer_id=%(customer)s OR e.customer_id=%(customer)s) AND (e.id IS NULL OR o.customer_id IS DISTINCT FROM e.customer_id OR o.environment<>e.environment OR o.merchant_id<>e.merchant_id OR o.order_id<>e.order_id) LIMIT 1",
+)
 AUDIT_DETAIL_FIELDS = frozenset(('customer_id','entry_id','credit_entry_id','reservation_id','amount_cents','restored_cents',
     'kind','offer_type','code','order_version','version','line_count','receipt_hash','terms_hash','proof_hash','discount_uid',
     'policy_reference','export_id','purpose','verification_method','case_reference_sha256','outcome','failure_code',
@@ -285,7 +313,7 @@ class Privacy:
         if (not isinstance(data,dict) or set(data)!={'start_audit_id','content_chain_sha256','record_counts'}
                 or type(data['start_audit_id']) is not int or data['start_audit_id']<1
                 or not isinstance(data['content_chain_sha256'],str) or not re.fullmatch('[a-f0-9]{64}',data['content_chain_sha256'])
-                or not isinstance(data['record_counts'],dict) or set(data['record_counts'])!=set(DATASET_NAMES)
+                or not isinstance(data['record_counts'],dict) or set(data['record_counts']) not in (set(DATASET_NAMES),set(DATASET_NAMES+POS_DATASET_NAMES))
                 or any(type(count) is not int or count<0 for count in data['record_counts'].values())):
             raise ServiceError('A complete counted and hash-verified export footer is required.')
         with self.database.transaction() as db:
@@ -324,6 +352,7 @@ class Export:
         self.id=uuid.uuid4();self.started=service.clock();self.context=None;self.db=None;self.closed=False
         self.start_audit_id=None;self.footer_produced=False;self.failure_code=None
         self.counts={name:0 for name in DATASET_NAMES};self.expected={};self.chain=bytes(32)
+        self.datasets=DATASETS
         self.bytes_generated=0;self.pages=0;self.redacted=0;self.square_customer_id=None
         self.params={'tenant':actor['tenant_id'],'customer':customer,'customer_text':str(customer)}
 
@@ -343,6 +372,14 @@ class Export:
                                  (self.actor['tenant_id'],self.customer)).fetchone()
         if not customer:raise ServiceError('Customer not found in this store.',404)
         self.square_customer_id=customer['square_customer_id']
+        from .pos_credit_schema import readiness
+        if readiness(self.db)=='installed':
+            self.datasets=DATASETS+POS_DATASETS
+            self.counts.update({name:0 for name in POS_DATASET_NAMES})
+            for query in POS_INTEGRITY:
+                self.check()
+                if self.db.execute('/* privacy-pos-integrity */ '+query,self.params).fetchone():
+                    raise ServiceError('Linked POS credit evidence is inconsistent. Owner review is required before export.',409)
         # Foreign keys prove tenant links, not that a corrupted association belongs
         # to the same customer. Fail rather than exporting a cross-customer edge.
         checks=(
@@ -372,7 +409,7 @@ class Export:
             self.check()
             if self.db.execute('/* privacy-integrity */ '+query,self.params).fetchone():
                 raise ServiceError('Linked customer evidence is inconsistent. Owner review is required before export.',409)
-        for item in DATASETS:
+        for item in self.datasets:
             self.check()
             self.expected[item.name]=int(self.db.execute(f'/* privacy-count:{item.name} */ SELECT count(*) AS count FROM ({item.query}) AS selected',self.params).fetchone()['count'])
         self.start_audit_id=self.service.audit(self.actor,self.id,'customer-export-started',
@@ -466,7 +503,7 @@ class Export:
                                       'max_page_bytes':self.service.limits.max_page_bytes,'cursor_fetch_rows':1,
                                       'browser_max_bytes':self.service.limits.browser_max_bytes,
                                       'recent_sign_in_seconds':self.service.limits.recent_sign_in_seconds}})
-            for item in DATASETS:
+            for item in self.datasets:
                 self.check()
                 with self.db.cursor(name='privacy_'+uuid.uuid4().hex) as cursor:
                     cursor.itersize=1
