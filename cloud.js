@@ -190,7 +190,7 @@ $('cloudMfaClearLocal').onclick=async()=>{
 };
 $('cloudSignOut').onclick=async()=>{
  const button=$('cloudSignOut'),sessionId=cloudSession.sessionId||'',challengeId=cloudMfa?.challengeId,revision=++cloudRevision;button.disabled=true;
- cloudSession={signedIn:false};cloudHealthy=false;cloudResetView();$('cloudPassword').value='';cloudRenderSession();$('cloudConnection').textContent='Signing out on this computer…';
+ cloudSession={signedIn:false};cloudHealthy=false;cloudResetView();$('cloudPassword').value='';cloudRenderSession(false);$('cloudConnection').textContent='Signing out on this computer…';
  const login=$('cloudLoginForm'),operation=cloudFormStart(login);
  try{const result=await cloudApi('logout',{sessionId,challengeId});if(revision!==cloudRevision)return;if(result.mfaRequired)cloudSession=result;cloudRenderSession();$('cloudMessage').textContent=result.message}
  catch(error){if(revision===cloudRevision)$('cloudMessage').textContent=error.message+' Sign-out could not be confirmed. Reopen the app and sign out before sharing this computer.'}finally{if(revision===cloudRevision)button.disabled=false;cloudFormEnd(login,operation)}

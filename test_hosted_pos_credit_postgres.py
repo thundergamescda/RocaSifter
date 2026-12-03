@@ -119,7 +119,12 @@ class _PostgreSQLPOSCreditFixture(_PostgreSQLSettlementFixture):
                               'ss_requests','ss_audit','ss_sessions','ss_login_attempts','ss_square_jobs'):
                     db.execute(sql.SQL('GRANT INSERT ON {}.{} TO {}')
                                .format(sql.Identifier(cls.schema), sql.Identifier(table), ident))
+                db.execute(sql.SQL('GRANT DELETE ON {}.{} TO {}')
+                           .format(sql.Identifier(cls.schema), sql.Identifier('ss_login_attempts'), ident))
+                db.execute(sql.SQL('GRANT DELETE ON {}.{} TO {}')
+                           .format(sql.Identifier(cls.schema), sql.Identifier('ss_sessions'), ident))
                 updates = {
+                    'ss_tenants': ('name',),
                     'ss_customers': ('balance_cents','version'),
                     'ss_credit_lots': ('remaining_cents',),
                     'ss_credit_lot_reservations': ('consumed_cents','restored_cents'),

@@ -86,7 +86,7 @@ def _catalog(db):
         FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid
         JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname=current_schema() AND NOT t.tgisinternal AND
-        (c.relname=ANY(%s) OR t.tgname LIKE 'ss_pos_%')
+        (c.relname=ANY(%s) OR t.tgname LIKE 'ss_pos_%%')
         ORDER BY c.relname,t.tgname LIMIT 128""", (list(TABLES),)).fetchall()
     functions = db.execute("""SELECT p.proname,pg_catalog.pg_get_functiondef(p.oid) AS definition,
         p.prosecdef,p.proconfig,p.proacl::text AS acl,pg_catalog.pg_get_userbyid(p.proowner) AS owner

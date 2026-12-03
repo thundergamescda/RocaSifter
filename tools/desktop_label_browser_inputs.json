@@ -1,7 +1,7 @@
 {
   "format": "stock-and-sleeve:desktop-browser-runtime-inputs:v1",
   "source_count": 109,
-  "actual_work_checkpoint_sha256": "4f9f6c01c183573bbef0a743941b92d8334792ac431bf6d20dca2c95cb567dc9",
+  "actual_work_checkpoint_sha256": null,
   "sources": [
     {
       "path": "catalog_cleanup.py",
@@ -125,8 +125,8 @@
     },
     {
       "path": "cloud.js",
-      "bytes": 30697,
-      "sha256": "88ed1ed1ecda5c6b1975df182dc2178ee5b76959aaaa6b38e37ae9d8d1e8dc0b"
+      "bytes": 30702,
+      "sha256": "a41aae159079131e601ea833d53c7711247cb35eab50037b3b98ad4c6c23f629"
     },
     {
       "path": "station_receiving_registry.py",
@@ -265,8 +265,8 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 59359,
-      "sha256": "ecddce48c9c36cafe0ce49e45fa7f7a04dadf4567a504e710390515bf2f50aad"
+      "bytes": 61341,
+      "sha256": "4cd0b6c6554a5c17c683179111820ebbaac309b0b4e0822b77b93a05170d757e"
     },
     {
       "path": "station_receiving_reference_retirement.py",
@@ -335,8 +335,8 @@
     },
     {
       "path": "hosted/settlement.py",
-      "bytes": 45258,
-      "sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b"
+      "bytes": 45592,
+      "sha256": "1ea86da3e1f733dc239ebf8512dba556ef7825e4fc95010b21093b88d3a6a370"
     },
     {
       "path": "hosted/security.py",
@@ -350,8 +350,8 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10170,
-      "sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6"
+      "bytes": 10916,
+      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a"
     },
     {
       "path": "hosted/intake.py",
@@ -360,13 +360,13 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5533,
-      "sha256": "7066900938650877db27b49bec65d4e8c431e0285742d7edf6266c7df21230f9"
+      "bytes": 5524,
+      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
     },
     {
       "path": "hosted/credit_lots.py",
-      "bytes": 15553,
-      "sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25"
+      "bytes": 21071,
+      "sha256": "b51ab774d107fbd15e11278e7c229594a857d33e20e3900050e491005143eae8"
     },
     {
       "path": "hosted/credit_authority.py",
@@ -549,6 +549,45 @@
       "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
     }
   ],
-  "parent_binding_sha256": "9e34de450bcacca67759c6283cd23de185bc17cad17c4ec970529581823302dc",
-  "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE"
+  "parent_binding_sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
+  "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE",
+  "source_provenance": {
+    "functional_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
+    "functional_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
+    "parent_binding_sha256_mean": "SHA256 of the referenced immutable actual current canonical tree tool capsule; provenance only, not an executable source-parent guard.",
+    "canonical_tree_capsule": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-backend820-Root-canonical-admission-20261202-r1\\CANONICAL_TREE_TOOL_CAPSULE.json",
+      "pin": {
+        "bytes": 480392,
+        "sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
+        "git_blob_sha1": "b506a2da9738adff0e5455ee87bd5887eabc64c1"
+      }
+    },
+    "current_canonical_rows": 107,
+    "private_UI2_R2_rows": 2,
+    "private_source_package": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-logout-setup-lifecycle-source-candidate-20261202-r2\\SOURCE_REVIEW_PACKAGE.json",
+      "pin": {
+        "bytes": 6613,
+        "sha256": "3688ef02daac9dc365f90fdd52f64fb115799e9d2edad41d53dc75624f1e0356",
+        "git_blob_sha1": "115690afd6eab5fbf470b41be70fd072ffdf7b34"
+      }
+    },
+    "private_source_review": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_UI16_LOGOUT_SETUP_LIFECYCLE_R2_CLOSURE_20261202_r1.json",
+      "pin": {
+        "bytes": 14969,
+        "sha256": "d800aee9c7dd2078d2a43ae45c5afa0b19d77658816dda8dc7a7a5112be955e6",
+        "git_blob_sha1": "57bdae430ddd3b5be108b501aadcbd9889250547"
+      }
+    },
+    "no_WORK_checkpoint_created_or_written": true,
+    "prior_input_provenance": {
+      "actual_work_checkpoint_sha256": "4f9f6c01c183573bbef0a743941b92d8334792ac431bf6d20dca2c95cb567dc9",
+      "parent_binding_sha256": "9e34de450bcacca67759c6283cd23de185bc17cad17c4ec970529581823302dc",
+      "before_inputs_sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5"
+    },
+    "external_parent_condition": "Root must independently verify actualcomplete679 leaves and soleparent7ece before any laterfreshref; existing UI workflow/preparer does not enforce a fixedsource-parent literal. No validator guarantee invented.",
+    "review": "HELD; UI2R2 independent sourceGOd800aee9 is selected; independentheldmetadata review and freshRootsource/Node scope remain required; runtimeUNRUN."
+  }
 }

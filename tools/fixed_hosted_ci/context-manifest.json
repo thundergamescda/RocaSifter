@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:fixed-hosted-filtered-copy-manifest:v1",
-  "public_basis_commit": "b9ea4b57be5cf6470f869bcacd3f159dd2bbe102",
+  "public_basis_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
   "files": [
     {
       "path": "browser_smoke.py",
@@ -164,8 +164,8 @@
     },
     {
       "path": "hosted/pos_credit_schema.py",
-      "bytes": 14327,
-      "sha256": "0eee7bace104f1bf7f569b9157698f9703551c0d8b6db07b99d4453b6a93db51"
+      "bytes": 14328,
+      "sha256": "9ed6cbeed71e494b143583edf25f64417585c8589be0f816c52824f3857fdb1e"
     },
     {
       "path": "hosted/pos_credit_schema.sql",
@@ -774,8 +774,8 @@
     },
     {
       "path": "test_hosted_pos_credit_postgres.py",
-      "bytes": 83782,
-      "sha256": "2c28ca689c2ffcc78f675b9d4c8b4e2d688b4f10a0e0ec318010618a685c1c27"
+      "bytes": 84169,
+      "sha256": "efa37057c4f546448f01feaf5b92abda8e5207ea0f58f4275f340e6633105581"
     },
     {
       "path": "test_hosted_pos_credit.py",
@@ -1204,8 +1204,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 536214,
-      "sha256": "04858d6b0170da60e2b4e26008e502c6da875d3ad9d3141b61c15e9a1b1f293a"
+      "bytes": 553980,
+      "sha256": "2fc1eb68021f4887b526ec426a433e1f5994d5cc36c26305b3e850efb11c0c9a"
     },
     {
       "path": "tools/fixed_hosted_ci/Dockerfile",
@@ -1259,13 +1259,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/public-source-pins.json",
-      "bytes": 137616,
-      "sha256": "a34af99cf57a8ef02ed57b58e2e8ab0c6fd19cd5f9d56d272bfa1012c2be4bde"
+      "bytes": 141290,
+      "sha256": "c51a7cba3facb0ae39a42e0015af55df9e1f2933f5f3fb5e0126be11bb136773"
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 413159,
-      "sha256": "1cc94ba45e81bb7d8bc5517a6524e37a52660b8cf49eb9c77eaacb44744d591e"
+      "bytes": 416959,
+      "sha256": "4e1006a6f0bead721e943d4c96cbee435060a57ab32c3b747b793a18021b925e"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",

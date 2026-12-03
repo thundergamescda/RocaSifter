@@ -151,20 +151,51 @@ def native_admin_workspace_change(ctx):
     explicit_retry(ctx, first, 'DUI04_recovered')
 
 
+def wait_native_logout_setup(ctx, page, cap):
+    page_id = ctx.pages.index(page)
+    ctx.check(cap['_page'] is page and cap['old_service_context_sha256'] is not None
+              and cap['_auth_request'] is None, 'OLD_SIGNED_IN_CONTEXT_REQUIRED_FOR_PRIMING')
+
+    def ready():
+        target = ctx._requests.get(cap['_target_request'])
+        if target is None:
+            return False
+        return (target is ctx.network[cap['target_request_sequence']]
+                and target['owned_page_id'] == page_id and target['terminal'] is None
+                and target['request_started_at'] >= cap['gesture_started_at']
+                and target['session_context_sha256'] == cap['old_service_context_sha256']
+                and cap['_auth_request'] is None
+                and any(row['contract_id'] == cap['id'] and row['target']
+                    and row['client_request_sequence'] == target['sequence']
+                    and row['nonce_sha256'] == target['setup_nonce_sha256']
+                    and row['request_identity_sha256'] == target['setup_request_identity_sha256']
+                    and row['request_session_context_sha256'] == cap['old_service_context_sha256']
+                    and row['registered_service_context_sha256'] == cap['old_service_context_sha256']
+                    and row['server_service_context_sha256'] == cap['old_service_context_sha256']
+                    and row['handler_completed_at'] is not None
+                    and row['service_cloud_locks_released'] is True
+                    and row['original_headers_match'] is True and row['status'] == 200
+                    and row['wire_finished_at'] is None and row['wire_outcome'] is None
+                    for row in ctx.fixture.setup_evidence()['reads']))
+
+    ctx.wait(page, ready, 'REAL_NATIVE_OLD_CONTEXT_REPLY_HELD_BEFORE_LOGOUT')
+
+
 def native_staff_logout(ctx):
     from playwright.sync_api import expect
     saved_receipt(ctx)
     other = ctx.context.new_page()
     ctx.bootstrap(other)
-    other.locator('#cloudNav').click()
-    expect(other.locator('#cloudWorkspace')).to_be_visible()
-    expect(other.locator('#cloudSignOut')).to_be_enabled()
     hold = ctx.fixture.arm('pair_read')
     before_reads = ctx.generic_reads()
     before_session = ctx.fixture.session_hash()
     ctx.page.locator('#labelsOnly').click()
     ctx.wait(ctx.page, lambda: hold.ready, 'REAL_PAIR_HOLD_BEFORE_NATIVE_LOGOUT')
     setup_cancel = ctx.arm_setup_cancellation(other, '/api/cloud/logout', transition_name='DUI05_NATIVE_LOGOUT')
+    other.locator('#cloudNav').click()
+    expect(other.locator('#cloudWorkspace')).to_be_visible()
+    expect(other.locator('#cloudSignOut')).to_be_enabled()
+    wait_native_logout_setup(ctx, other, setup_cancel)
     other.locator('#cloudSignOut').click()
     expect(other.locator('#cloudSignin')).to_be_visible()
     ctx.wait(other, lambda: ctx.fixture.session_hash() is None, 'REAL_NATIVE_STAFF_SESSION_CLEARED')
@@ -941,9 +972,10 @@ def manual_first_binding_and_reauth(ctx):
         p.locator('#manualRecoveryList .manual-recovery-row').nth(keys.index(key)).get_by_role(
             'button', name='Review', exact=True).click()
         ctx.wait(p, lambda: status.ready, 'SAME_PROFILE_PRIVATE_STATUS_REPLY_HELD')
+        setup_cancel = ctx.arm_setup_cancellation(p, '/api/cloud/logout', transition_name='MRUI06_NATIVE_LOGOUT')
         p.locator('#cloudNav').click()
         expect(p.locator('#cloudSignOut')).to_be_enabled()
-        setup_cancel = ctx.arm_setup_cancellation(p, '/api/cloud/logout', transition_name='MRUI06_NATIVE_LOGOUT')
+        wait_native_logout_setup(ctx, p, setup_cancel)
         p.locator('#cloudSignOut').click()
         expect(p.locator('#cloudLoginForm')).to_be_visible()
         ctx.wait(p, lambda: f.session_hash() is None, 'MRUI06_REAL_SIGNOUT_CONTEXT_CLEARED')
@@ -966,6 +998,7 @@ def manual_first_binding_and_reauth(ctx):
         p.locator('#manualRecovery-done').click()
         manual_quiet(ctx)
         p.locator('#cloudNav').click()
+        manual_quiet(ctx)
         p.locator('#cloudSignOut').click()
         expect(p.locator('#cloudLoginForm')).to_be_visible()
         f.expect_cloud_error('wrong_store')

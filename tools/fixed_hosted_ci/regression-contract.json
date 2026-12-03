@@ -2,14 +2,14 @@
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
   "status": "HELD_POS820_SOURCE_ONLY_UNRUN",
-  "current_public_commit": "b9ea4b57be5cf6470f869bcacd3f159dd2bbe102",
-  "current_public_tree": "57d592c9eb8c3b091a762a48f48754b31346a1ed",
+  "current_public_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
+  "current_public_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
   "public_copied_selection_count": 285,
   "public_source_pins": {
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
-    "bytes": 137616,
-    "sha256": "a34af99cf57a8ef02ed57b58e2e8ab0c6fd19cd5f9d56d272bfa1012c2be4bde",
-    "git_blob_sha1": "068b206e61e20c805da927b4944f313da1aaf0d0"
+    "bytes": 141290,
+    "sha256": "c51a7cba3facb0ae39a42e0015af55df9e1f2933f5f3fb5e0126be11bb136773",
+    "git_blob_sha1": "64cf8e51674086a84cc07e7be922fc4faa0c6ecd"
   },
   "historical_backend_commit": "426c7089d4cf89d48c652c0e51612110272c3265",
   "historical_run": "44791269200",
@@ -131,8 +131,8 @@
       {
         "module": "test_hosted_pos_credit_postgres",
         "path": "test_hosted_pos_credit_postgres.py",
-        "bytes": 83782,
-        "sha256": "2c28ca689c2ffcc78f675b9d4c8b4e2d688b4f10a0e0ec318010618a685c1c27",
+        "bytes": 84169,
+        "sha256": "efa37057c4f546448f01feaf5b92abda8e5207ea0f58f4275f340e6633105581",
         "historical_byte_exact": false
       },
       {
@@ -2644,7 +2644,7 @@
     "bytes": 107300,
     "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
   },
-  "current_public_fields_mean": "Commit/tree identify unchanged functional base only; selected POS productR4/TestR2 source is private and held, not attributed wholesale to the base. Current285 rows are exact; historical279/old605132 fields remain history.",
+  "current_public_fields_mean": "Current base is exact canonical7ece;285 selected public rows retain all predecessor source except the separately reviewed one-byte catalog fix and fixture-only tenant-name/two-auth-table permission correction. Older nested selection/proposal objects retain derivation history. Source-only controls are HELD and no actual820 acceptance is inherited.",
   "historical_required_new_execution": [
     "Reviewed exact21 dependency installation and complete wheel/installed RECORD ownership +native/base symbol proof before first foreign import.",
     "Separate6 provenance guard IDs; do not add them to549/99 or substitute for old assertions.",
@@ -3697,5 +3697,79 @@
     "old605_and40_relative_order_retained": true,
     "old132_groups_unchanged": true,
     "independent_framework_review_required": true
+  },
+  "current_7ece_catalog_auth_corrections": {
+    "status": "HELD_SOURCE_ONLY_UNRUN_REQUIRES_FRESH_SCOPE_AND_CANONICAL_REVIEW",
+    "basis_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
+    "basis_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
+    "changed_source_paths": [
+      "hosted/pos_credit_schema.py",
+      "test_hosted_pos_credit_postgres.py"
+    ],
+    "source_packages": {
+      "percent": {
+        "bytes": 7426,
+        "sha256": "86dc6d5c3338ca87054cc5606cdafcccd7385399f8cf6ed77373a32da22608e6",
+        "git_blob_sha1": "3b6a5079233ef8e57b2d55e4e5faa24b86000dda",
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-catalog-percent-source-candidate-20261202-r1\\SOURCE_REVIEW_PACKAGE.json"
+      },
+      "fixture_R2": {
+        "bytes": 12444,
+        "sha256": "5e203064922136b36f5211a2026d5f954ee611798d84bfa4f3f7db9e1964a301",
+        "git_blob_sha1": "a5f80c795af47c7d27af183ef22cb94b1857f4d3",
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-tenant-lock-fixture-source-candidate-20261202-r2\\SOURCE_REVIEW_PACKAGE.json"
+      }
+    },
+    "source_reviews": {
+      "percent": {
+        "bytes": 7870,
+        "sha256": "308021329b97c131171de656b629e9ac4394448b851ba3cbe3ffa59df596b33c",
+        "git_blob_sha1": "9ca81f4133ee5a945cdedc247600873f7529b900",
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_POS_CATALOG_PERCENT_SOURCE_REVIEW_20261202_r1.json"
+      },
+      "fixture_R2": {
+        "bytes": 19077,
+        "sha256": "029b495cc08468656fc5b324ddec40edddebf0405d24d012e59fa85f44ce0a23",
+        "git_blob_sha1": "2c03b0c3e319e3066af3b9856e767716950eec44",
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_POS_TENANT_AUTH_FIXTURE_R2_SOURCE_REVIEW_20261202_r1.json"
+      }
+    },
+    "source_postimages": [
+      {
+        "path": "hosted/pos_credit_schema.py",
+        "pin": {
+          "bytes": 14328,
+          "sha256": "9ed6cbeed71e494b143583edf25f64417585c8589be0f816c52824f3857fdb1e",
+          "git_blob_sha1": "ad00f3d9d7028ea72537e8adc1564a26e0dda63d"
+        }
+      },
+      {
+        "path": "test_hosted_pos_credit_postgres.py",
+        "pin": {
+          "bytes": 84169,
+          "sha256": "efa37057c4f546448f01feaf5b92abda8e5207ea0f58f4275f340e6633105581",
+          "git_blob_sha1": "ffc123ed58b0c8f84ab2c1804712044799ad515c"
+        }
+      }
+    ],
+    "actual_predecessor_run": {
+      "run": 46996914233,
+      "job": 143878699268,
+      "attempt": 1,
+      "conclusion": "FAILURE",
+      "PG_run": 669,
+      "PG_errors": 60,
+      "catalog_setup_errors": 59,
+      "uninstalled_tenant_permission_errors": 1,
+      "diagnosis": {
+        "bytes": 49542,
+        "sha256": "22b9158a9671452c8e920276405a647cea4b0a5233b5f1403fb128453881f207",
+        "git_blob_sha1": "4d9d69b6510ef374634e595d5ad47a482cbdb6bc",
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_BACKEND820_RUN469969_FAILURE_DIAGNOSIS_20261202_r1.json"
+      }
+    },
+    "retained_lineage": "Existing R4/TestR2/coherent-selection objects document predecessor derivation, not automatic acceptance of these2 new postimages. Actual canonical7ece before bytes are pinned separately.",
+    "no_current_execution_scope": true,
+    "current_native_acceptance": "UNRUN"
   }
 }

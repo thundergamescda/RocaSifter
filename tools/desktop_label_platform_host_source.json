@@ -9,8 +9,8 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 59359,
-      "sha256": "ecddce48c9c36cafe0ce49e45fa7f7a04dadf4567a504e710390515bf2f50aad"
+      "bytes": 61341,
+      "sha256": "4cd0b6c6554a5c17c683179111820ebbaac309b0b4e0822b77b93a05170d757e"
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
@@ -34,18 +34,18 @@
     },
     {
       "path": "tools/desktop_label_browser_inputs.json",
-      "bytes": 18303,
-      "sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5"
+      "bytes": 20807,
+      "sha256": "91a564d391943966ebc73c1d6dfb0af7197c35f2260a2852484c6e83d7a34e1b"
     },
     {
       "path": "tools/desktop_label_browser_admission.json",
-      "bytes": 1388,
-      "sha256": "fdd5b93557c7c9f8c695eded72b33c4ed11ec8dbb366380111c65374735de65b"
+      "bytes": 1386,
+      "sha256": "caac3829d1f09a15e964447f68ca96b9aa6986cc1cd8ccd1a64b792df432e4fe"
     },
     {
       "path": "tools/desktop_label_browser_platform.json",
-      "bytes": 1890,
-      "sha256": "45b0bd94105386197b67878946a32dd252406ef41a999147f3fbebcb5408ed2e"
+      "bytes": 1888,
+      "sha256": "41b59d4a07cec5f3d5cb0323e2d41d07fa302ab98b972cf058283df95a78c437"
     },
     {
       "path": "tools/desktop_label_platform_host.py",

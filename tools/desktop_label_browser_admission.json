@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "execution_hold": "AWAITING_COMPLETE_MRUI_SOURCE_REVIEW_AND_SEPARATE_ROOT_CI_SCOPE",
-  "source_inputs_sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5",
+  "execution_hold": "AWAITING_UI2_R2_CURRENT_SOURCE_REVIEW_AND_FRESH_ROOT_CI_SCOPE",
+  "source_inputs_sha256": "91a564d391943966ebc73c1d6dfb0af7197c35f2260a2852484c6e83d7a34e1b",
   "source_count": 109,
   "expected_ids": [
     "DUI01",
