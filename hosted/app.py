@@ -44,6 +44,9 @@ def create_app(config=None,*,database=None,square_transport=None):
                       SQUARE_WEBHOOK_SIGNATURE_KEY=os.environ.get('SQUARE_WEBHOOK_SIGNATURE_KEY',''))
     app.config['RECEIVING_WRITES_ENABLED']=os.environ.get('RECEIVING_WRITES_ENABLED','').lower()=='true'
     app.config.update(CLEANUP_OBSERVER_ENABLED=False,CLEANUP_OBSERVER_ALLOWED_ENVIRONMENTS=('production',))
+    app.config.update(POS_CREDIT_DISCOVERY_ENABLED=os.environ.get('SS_POS_CREDIT_DISCOVERY_ENABLED')=='1',
+                      RECONCILIATION_ENABLED=os.environ.get('SS_RECONCILIATION_ENABLED')=='1',
+                      POS_CREDIT_RECONCILIATION_ENABLED=os.environ.get('SS_POS_CREDIT_RECONCILIATION_ENABLED')=='1')
     app.config.update(supplied)
     public=app.config['PUBLIC_BASE_URL'].rstrip('/')
     uri=urlsplit(public)
@@ -114,6 +117,8 @@ def create_app(config=None,*,database=None,square_transport=None):
             result['code']=error.code
             result['sign_in_required']=error.sign_in_required
         if isinstance(error,(EnrollmentError,CleanupObserverError)):result['code']=error.code
+        if request.path.startswith('/api/pos-discovery/'):
+            result['code']=getattr(error,'code','discovery_request_unconfirmed')
         if request.path=='/api/auth/password/change':
             result['code']=getattr(error,'code','PASSWORD_SESSION_CHANGED' if error.status==401 else
                 'PASSWORD_INPUT_INVALID' if error.status<500 else 'PASSWORD_CHANGE_UNCONFIRMED')
@@ -157,6 +162,18 @@ def create_app(config=None,*,database=None,square_transport=None):
         if not isinstance(value,dict):raise ServiceError('Send a JSON object.')
         if 'tenant_id' in value:raise ServiceError('Store scope comes from the signed-in session, not the request body.')
         return value
+
+    def pos_discovery_service():
+        # Lazy: existing/default-off callers do not instantiate or install this component.
+        from .pos_discovery import Discovery
+        service=app.extensions.get('ss_pos_discovery')
+        if service is None:
+            service=Discovery(db,square,flag_reader=lambda:(
+                app.config.get('POS_CREDIT_DISCOVERY_ENABLED') is True,
+                app.config.get('RECONCILIATION_ENABLED') is True,
+                app.config.get('POS_CREDIT_RECONCILIATION_ENABLED') is True))
+            app.extensions['ss_pos_discovery']=service
+        return service
 
     def receiving_response(value,status=200):
         # Only typed operation/plan/request DTOs receive the larger transport
@@ -569,6 +586,30 @@ def create_app(config=None,*,database=None,square_transport=None):
     @app.post('/api/receiving/<uuid:operation_id>/cancel')
     @authenticated
     def receiving_cancel(operation_id):return receiving_response(receiving.cancel(g.actor,operation_id,body()))
+
+    @app.post('/api/pos-discovery/plans')
+    @authenticated
+    def pos_discovery_approve():
+        return jsonify(pos_discovery_service().approve(g.actor,body())),201
+
+    @app.get('/api/pos-discovery/plans/<uuid:run_id>')
+    @authenticated
+    def pos_discovery_status(run_id):
+        if request.args:raise ServiceError('Discovery status does not accept a scope override.')
+        return jsonify(pos_discovery_service().status(g.actor,run_id))
+
+    @app.post('/api/pos-discovery/plans/<uuid:run_id>/cancel')
+    @authenticated
+    def pos_discovery_cancel(run_id):
+        if body():raise ServiceError('Cancellation does not accept a scope override.')
+        return jsonify(pos_discovery_service().cancel(g.actor,run_id))
+
+    @app.post('/api/pos-discovery/plans/<uuid:run_id>/follow-up')
+    @authenticated
+    def pos_discovery_followup(run_id):
+        data=body()
+        if 'followup_of' in data:raise ServiceError('Follow-up scope comes from its route.')
+        return jsonify(pos_discovery_service().approve(g.actor,data|{'followup_of':str(run_id)})),201
 
     @app.get('/api/trades')
     @authenticated

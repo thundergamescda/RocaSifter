@@ -1,8 +1,8 @@
 """Linux hosted API unit and SQL evidence, never Windows/provider acceptance.
 
 Invoked only inside the owned CI image/network by run_hosted_ci.sh. The unchanged
-PostgreSQL runner selects its full ALLOWED suite in a fresh child process. Eleven
-companion unit modules run all 155 approved cases (the retained151 plus4 owned-start recorder contracts), including no-database Flask
+PostgreSQL runner selects its full ALLOWED suite in a fresh child process. Twelve
+companion unit modules run all 161 approved cases (the retained155 plus6 bounded discovery contracts), including no-database Flask
 startup and fictional capture orchestration; these are not SQL, browser, printer
 or provider acceptance.
 This helper adds copied-source preservation and an actual test-client TLS probe.
@@ -26,7 +26,7 @@ import unittest
 ROOT = Path('/workspace')
 EVIDENCE = Path('/ci-evidence')
 REPORT_LIMIT = 64 * 1024 * 1024
-POSTGRES_EXPECTED_COUNT = 669
+POSTGRES_EXPECTED_COUNT = 685
 IDENTITY_UNIT_MODULE = 'test_hosted_store_identity'
 IDENTITY_UNIT_IDS = (
     IDENTITY_UNIT_MODULE + '.StoreIdentityContract.test_authenticated_me_projects_resolved_actor_not_query_or_cookie_hints',
@@ -216,6 +216,16 @@ POSTGRES_TIMING_UNIT_IDS = (
     'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_top_level_success_uses_owned_start_and_one_end_sample',
 )
 
+POS_DISCOVERY_UNIT_MODULE = 'test_hosted_pos_discovery'
+POS_DISCOVERY_UNIT_IDS = (
+    'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U01_default_off_opens_neither_database_nor_transport',
+    'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U02_fixed_inclusive_queries_preserve_original_bounds_on_cursor',
+    'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U03_actual_streamed_page_keeps_opaque_case_and_missing_version',
+    'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U04_malformed_oversized_wrong_scope_and_deadline_fail_closed',
+    'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U05_rejected_cursor_requests_restart_whole_fixed_interval_only',
+    'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U06_finite_owned_ID_oracle_rejects_substitution_without_global_coverage',
+)
+
 UNIT_GROUPS = (
     ('unit_identity', IDENTITY_UNIT_MODULE, IDENTITY_UNIT_IDS, 'unit-identity',
      'Five hosted server API projection unit cases with fictional database responses; not SQL acceptance.'),
@@ -239,6 +249,8 @@ UNIT_GROUPS = (
      'Nineteen POS-credit planner/domain contract units with fictional inputs; not SQL, device, provider, funding or tax acceptance.'),
     ('unit_postgres_timing', POSTGRES_TIMING_UNIT_MODULE, POSTGRES_TIMING_UNIT_IDS, 'unit-postgres-timing',
      'Four owned-start evidence recorder units with deterministic clocks; no PostgreSQL, provider, device or financial acceptance.'),
+    ('unit_pos_discovery', POS_DISCOVERY_UNIT_MODULE, POS_DISCOVERY_UNIT_IDS, 'unit-pos-discovery',
+     'Six bounded discovery transport/plan contracts with fictional responses; no PostgreSQL, provider, device, funding or upstream completeness acceptance.'),
 )
 
 

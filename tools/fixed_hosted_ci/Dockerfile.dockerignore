@@ -331,3 +331,9 @@ tools/fixed_hosted_ci/tools/**
 !test_hosted_pos_credit.py
 !test_hosted_pos_credit_postgres.py
 !test_hosted_postgres_timing.py
+!hosted/pos_discovery_schema.sql
+!hosted/pos_discovery_schema.py
+!hosted/pos_discovery_square.py
+!hosted/pos_discovery.py
+!test_hosted_pos_discovery.py
+!test_hosted_pos_discovery_postgres.py

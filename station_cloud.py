@@ -1,5 +1,6 @@
 """Desktop relay to the fixed Stock & Sleeve service; staff tokens stay in the OS vault."""
 import json
+import math
 import copy
 import hashlib
 import hmac
@@ -78,11 +79,390 @@ class CloudClient:
         # password/MFA challenge or reuse a one-time proof from a disk journal.
         self._mfa=None
         self._mfa_completed=None
+        self._auth_local=threading.local()
         from station_cloud_journal_cas import CloudJournalCAS
         self.pending_storage=CloudJournalCAS(self,'pending')
         self.intake_storage=CloudJournalCAS(self,'intake')
         from station_hosted_receive import ReceivingJournal
         self.receiving=ReceivingJournal(self,root,receiving_vault)
+
+    AUTH_PHASES = frozenset(('ADMITTED', 'DISPATCHED', 'MFA_REQUIRED', 'SIGNED_IN',
+                              'SIGNED_OUT', 'FAILED', 'INTERRUPTED'))
+    AUTH_KINDS = frozenset(('login', 'mfa-verify', 'mfa-cancel', 'mfa-clear-local', 'logout'))
+    AUTH_LIMIT = 32768
+    AUTH_RAW_LIMIT = 262144
+    AUTH_MAX_GENERATION = 9007199254740991
+
+    @staticmethod
+    def _auth_changed(code='AUTH_INTENT_CHANGED'):
+        return CloudError('The sign-in changed. Refresh this window before continuing.',
+                          status=409, session_changed=True, code=code)
+
+    @staticmethod
+    def _auth_uuid(value):
+        if not isinstance(value, str):
+            raise ValueError()
+        if str(uuid.UUID(value)) != value:
+            raise ValueError()
+        return value
+
+    @staticmethod
+    def _session_value(saved):
+        required = {'origin', 'token', 'expires_at', 'store', 'role', 'session_id', 'mfa_authenticated'}
+        if (type(saved) is not dict or not required <= set(saved)
+                or set(saved) - required - {'tenant_id'} or saved['origin'] != ORIGIN
+                or not isinstance(saved['token'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,256}', saved['token'])
+                or type(saved['expires_at']) not in (int, float) or not math.isfinite(saved['expires_at'])
+                or not isinstance(saved['store'], str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{2,49}', saved['store'])
+                or saved['role'] not in ROLES or type(saved['mfa_authenticated']) is not bool
+                or not isinstance(saved['session_id'], str) or not re.fullmatch(r'[a-f0-9]{32}', saved['session_id'])):
+            raise ValueError()
+        if 'tenant_id' in saved:
+            CloudClient._auth_uuid(saved['tenant_id'])
+        return dict(saved)
+
+    @classmethod
+    def _auth_value(cls, value, installation_id):
+        if (type(value) is not dict or set(value) != {'protocol_epoch', 'installation_id', 'generation', 'intent', 'session'}
+                or type(value['protocol_epoch']) is not int or value['protocol_epoch'] != 1
+                or value['installation_id'] != installation_id
+                or type(value['generation']) is not int or not 0 <= value['generation'] <= cls.AUTH_MAX_GENERATION):
+            raise ValueError()
+        cls._auth_uuid(value['installation_id'])
+        intent = value['intent']
+        if (type(intent) is not dict or set(intent) != {'id', 'kind', 'phase', 'parent_generation',
+                'parent_context_sha256', 'parent_session_id', 'challenge_id', 'cleanup'} or intent['kind'] not in cls.AUTH_KINDS
+                or intent['phase'] not in cls.AUTH_PHASES or type(intent['parent_generation']) is not int
+                or intent['parent_generation'] != max(0, value['generation'] - 1)
+                or not isinstance(intent['parent_context_sha256'], str)
+                or not re.fullmatch(r'[a-f0-9]{64}', intent['parent_context_sha256'])):
+            raise ValueError()
+        cls._auth_uuid(intent['id'])
+        if intent['parent_session_id'] is not None and (not isinstance(intent['parent_session_id'], str)
+                or not re.fullmatch(r'[a-f0-9]{32}', intent['parent_session_id'])):
+            raise ValueError()
+        if intent['challenge_id'] is not None and (not isinstance(intent['challenge_id'], str)
+                or not re.fullmatch(r'[a-f0-9]{32}', intent['challenge_id'])):
+            raise ValueError()
+        if intent['cleanup'] is not None:
+            if intent['kind'] != 'logout' or intent['phase'] not in ('ADMITTED', 'DISPATCHED'):
+                raise ValueError()
+            cls._session_value(intent['cleanup'])
+        if intent['phase'] in ('SIGNED_OUT', 'FAILED', 'INTERRUPTED') and intent['challenge_id'] is not None:
+            raise ValueError()
+        if value['session'] is not None:
+            cls._session_value(value['session'])
+        if (intent['phase'] == 'SIGNED_IN') != (value['session'] is not None):
+            raise ValueError()
+        if intent['phase'] == 'MFA_REQUIRED' and intent['challenge_id'] is None:
+            raise ValueError()
+        return value
+
+    @classmethod
+    def install_auth_protocol(cls, root, *, profile=None, vault=None, quiescent=False):
+        """Explicit maintenance before constructing any service/Setup consumers.
+
+        No HTTP route invokes this. quiescent=True attests an operator-enforced
+        old-process cutoff; it does not discover or terminate old processes.
+        """
+        if quiescent is not True:
+            raise CloudError('Close every old app process before upgrading sign-in.', status=426,
+                             code='AUTH_PROTOCOL_QUIESCENCE_REQUIRED')
+        root = Path(root).resolve()
+        policy = profile or initialize_profile(root, store_root=root)
+        if root != policy._root.resolve():
+            raise cls._auth_changed('AUTH_STATE_INVALID')
+        credentials = vault or Vault(root)
+        if vault is None:
+            credentials.path = root / 'cloud.session'
+        if Path(credentials.path).resolve() != root / 'cloud.session':
+            raise cls._auth_changed('AUTH_STATE_INVALID')
+        with policy.cloud_session_guard():
+            if credentials.path.exists() and credentials.path.stat().st_size > cls.AUTH_RAW_LIMIT:
+                raise cls._auth_changed('AUTH_STATE_INVALID')
+            raw = credentials.path.read_bytes() if credentials.path.exists() else None
+            if raw is not None and len(raw) > cls.AUTH_RAW_LIMIT:
+                raise cls._auth_changed('AUTH_STATE_INVALID')
+            marker = policy.auth_protocol()
+            if marker and marker['state'] == 'READY':
+                try:
+                    text = credentials.decode_bytes(raw) if raw is not None else ''
+                    if len(text.encode('utf-8')) > cls.AUTH_LIMIT:
+                        raise ValueError()
+                    cls._auth_value(json.loads(text), marker['installation_id'])
+                except (ValueError, TypeError, KeyError, StationError):
+                    raise cls._auth_changed('AUTH_STATE_INVALID') from None
+                return policy
+            fingerprint = hashlib.sha256(raw).hexdigest() if raw is not None else 'ABSENT'
+            if not marker:
+                # Validate a legacy preimage before making the installation marker.
+                legacy = None
+                if raw is not None:
+                    try:
+                        text = credentials.decode_bytes(raw)
+                        if len(text.encode('utf-8')) > cls.AUTH_LIMIT:
+                            raise ValueError()
+                        legacy = json.loads(text)
+                        if type(legacy) is dict and 'mfa_authenticated' not in legacy:
+                            legacy = dict(legacy, mfa_authenticated=False)
+                        legacy = cls._session_value(legacy)
+                    except (ValueError, TypeError, KeyError, StationError):
+                        raise cls._auth_changed('AUTH_STATE_INVALID') from None
+                if legacy is not None and policy.mode == 'hosted' and policy.binding() != {'tenant_id': legacy.get('tenant_id'), 'service_origin': ORIGIN}:
+                    raise cls._auth_changed('AUTH_STATE_INVALID')
+                policy = policy.begin_auth_protocol(fingerprint, quiescent=True)
+                marker = policy.auth_protocol()
+            else:
+                # A crash can leave either the exact old bytes or our exact new envelope.
+                legacy = None
+                if fingerprint != marker['preimage_sha256']:
+                    try:
+                        text = credentials.decode_bytes(raw) if raw is not None else ''
+                        if len(text.encode('utf-8')) > cls.AUTH_LIMIT:
+                            raise ValueError()
+                        cls._auth_value(json.loads(text), marker['installation_id'])
+                    except (ValueError, TypeError, KeyError, StationError):
+                        raise cls._auth_changed('AUTH_STATE_INVALID') from None
+                    return policy.complete_auth_protocol(marker['installation_id'])
+                if raw is not None:
+                    try:
+                        legacy = json.loads(credentials.decode_bytes(raw))
+                        if type(legacy) is dict and 'mfa_authenticated' not in legacy:
+                            legacy = dict(legacy, mfa_authenticated=False)
+                        legacy = cls._session_value(legacy)
+                    except (ValueError, TypeError, KeyError, StationError):
+                        raise cls._auth_changed('AUTH_STATE_INVALID') from None
+            if legacy is not None and policy.mode == 'hosted' and policy.binding() != {'tenant_id': legacy.get('tenant_id'), 'service_origin': ORIGIN}:
+                raise cls._auth_changed('AUTH_STATE_INVALID')
+            envelope = {'protocol_epoch': 1, 'installation_id': marker['installation_id'], 'generation': 0,
+                'intent': {'id': str(uuid.uuid4()), 'kind': 'logout', 'phase': 'SIGNED_IN' if legacy else 'SIGNED_OUT',
+                    'parent_generation': 0, 'parent_context_sha256': '0' * 64,
+                    'parent_session_id': legacy['session_id'] if legacy else None, 'challenge_id': None, 'cleanup': None},
+                'session': legacy}
+            credentials.set(json.dumps(envelope, separators=(',', ':')))
+            cls._auth_value(json.loads(credentials.read()), marker['installation_id'])
+            return policy.complete_auth_protocol(marker['installation_id'])
+
+    def _auth_read_unlocked(self):
+        try:
+            marker = self.profile.auth_protocol()
+            if not marker or marker['state'] != 'READY':
+                raise CloudError('This profile needs its sign-in upgrade before continuing.', status=426,
+                                 code='AUTH_PROTOCOL_REQUIRED')
+            if not self.vault.path.exists() or self.vault.path.stat().st_size > self.AUTH_RAW_LIMIT:
+                raise ValueError()
+            text = self.vault.read()
+            if not text or len(text.encode('utf-8')) > self.AUTH_LIMIT:
+                raise ValueError()
+            return self._auth_value(json.loads(text), marker['installation_id'])
+        except CloudError:
+            # Preserve the intentional426 upgrade contract; CloudError itself
+            # derives from StationError and must not become invalid storage.
+            raise
+        except ProfilePolicyError as error:
+            raise CloudError(str(error), status=409, code=error.code) from None
+        except (ValueError, TypeError, KeyError, StationError, OSError, RecursionError):
+            raise self._auth_changed('AUTH_STATE_INVALID') from None
+
+    def _auth_write_unlocked(self, envelope):
+        self._auth_value(envelope, envelope['installation_id'])
+        text = json.dumps(envelope, separators=(',', ':'))
+        if len(text.encode('utf-8')) > self.AUTH_LIMIT:
+            raise self._auth_changed('AUTH_STATE_INVALID')
+        try:
+            self.vault.set(text)
+        except (OSError, StationError):
+            # Never unlink/reset after an uncertain replace; next read is authoritative.
+            raise CloudError('Sign-in storage could not be confirmed. Refresh before continuing.',
+                             status=503, code='AUTH_STORAGE_UNAVAILABLE') from None
+
+    @staticmethod
+    def _auth_context(envelope):
+        return {'version': 1, 'installationId': envelope['installation_id'], 'generation': envelope['generation'],
+            'intentId': envelope['intent']['id'], 'phase': envelope['intent']['phase'],
+            'sessionId': envelope['session']['session_id'] if envelope['session'] else None,
+            'settled': envelope['intent']['phase'] not in ('ADMITTED', 'DISPATCHED')}
+
+    @classmethod
+    def _context_value(cls, context):
+        if (type(context) is not dict or set(context) != {'version', 'installationId', 'generation', 'intentId', 'phase', 'sessionId', 'settled'}
+                or type(context['version']) is not int or context['version'] != 1
+                or type(context['generation']) is not int or not 0 <= context['generation'] <= cls.AUTH_MAX_GENERATION
+                or context['phase'] not in cls.AUTH_PHASES or type(context['settled']) is not bool
+                or context['settled'] != (context['phase'] not in ('ADMITTED', 'DISPATCHED'))
+                or (context['sessionId'] is not None and (not isinstance(context['sessionId'], str)
+                    or not re.fullmatch(r'[a-f0-9]{32}', context['sessionId'])))):
+            raise ValueError()
+        cls._auth_uuid(context['installationId']); cls._auth_uuid(context['intentId'])
+        if (context['phase'] == 'SIGNED_IN') != (context['sessionId'] is not None):
+            raise ValueError()
+        return context
+
+    @staticmethod
+    def _context_identity(context):
+        return {key: context[key] for key in ('version', 'installationId', 'generation', 'intentId')}
+
+    def auth_context(self):
+        with self._session_guard():
+            return self._auth_context(self._auth_read_unlocked())
+
+    def admit_auth(self, data):
+        try:
+            if type(data) is not dict or set(data) not in ({'intentId', 'kind', 'expectedContext'}, {'intentId', 'kind', 'expectedContext', 'challengeId'}):
+                raise ValueError()
+            self._auth_uuid(data['intentId'])
+            if data['kind'] not in self.AUTH_KINDS:
+                raise ValueError()
+            expected = self._context_value(data['expectedContext'])
+            challenge = data.get('challengeId')
+            if challenge is not None and (not isinstance(challenge, str) or not re.fullmatch(r'[a-f0-9]{32}', challenge)):
+                raise ValueError()
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise self._auth_changed() from None
+        parent_hash = self._fingerprint(self._context_identity(expected))
+        with self._session_guard():
+            envelope = self._auth_read_unlocked(); intent = envelope['intent']
+            if data['intentId'] == intent['id']:
+                if (data['kind'] != intent['kind'] or expected['generation'] != intent['parent_generation']
+                        or parent_hash != intent['parent_context_sha256']
+                        or (challenge is not None and challenge != intent['challenge_id'])):
+                    raise self._auth_changed()
+                return self._auth_admission(envelope)
+            current = self._auth_context(envelope)
+            if self._context_identity(expected) != self._context_identity(current) or envelope['generation'] >= self.AUTH_MAX_GENERATION:
+                raise self._auth_changed()
+            # The owned ADMITTED/DISPATCHED snapshot may precede its own issued
+            # session. A claimed signed-in snapshot must match the actual nonce.
+            if expected != current and not (expected['phase'] in ('ADMITTED', 'DISPATCHED')
+                    and expected['sessionId'] is None):
+                raise self._auth_changed()
+            if data['kind'] == 'mfa-clear-local' and not (intent['kind'] in ('logout', 'mfa-cancel')
+                    and intent['phase'] == 'MFA_REQUIRED'):
+                raise self._auth_changed()
+            if data['kind'] == 'logout' and challenge is None:
+                challenge = intent['challenge_id']
+            if data['kind'] == 'login' and (envelope['session'] is not None or intent['challenge_id'] is not None):
+                raise CloudError('Sign out or cancel the current sign-in before starting another.', status=409, code='AUTH_INTENT_CHANGED')
+            if data['kind'] == 'mfa-verify':
+                pending = self._mfa
+                if (intent['phase'] != 'MFA_REQUIRED' or type(pending) is not dict
+                        or pending.get('nonce') != challenge or pending.get('cancel_only')
+                        or pending.get('uncertain') or pending.get('expires_at', 0) <= self.clock()):
+                    # A disk nonce is not the memory-only provider challenge.
+                    # Restart/cross-process verification cannot retire it or
+                    # manufacture proof; explicit cancellation is still possible.
+                    raise self._auth_changed()
+            if data['kind'].startswith('mfa-') and (challenge is None or challenge != intent['challenge_id']):
+                raise self._auth_changed()
+            if data['kind'] == 'logout' and challenge is not None and challenge != intent['challenge_id']:
+                raise self._auth_changed()
+            cleanup = envelope['session'] if data['kind'] == 'logout' else None
+            envelope = {'protocol_epoch': 1, 'installation_id': envelope['installation_id'], 'generation': envelope['generation'] + 1,
+                'intent': {'id': data['intentId'], 'kind': data['kind'], 'phase': 'ADMITTED',
+                    'parent_generation': current['generation'], 'parent_context_sha256': parent_hash,
+                    'parent_session_id': expected['sessionId'],
+                    'challenge_id': challenge if data['kind'] != 'login' else None, 'cleanup': cleanup}, 'session': None}
+            self._auth_write_unlocked(envelope)
+            return self._auth_admission(envelope)
+
+    def _auth_admission(self, envelope):
+        return {'authContext': self._auth_context(envelope), 'authReceipt': {
+            'installationId': envelope['installation_id'], 'generation': envelope['generation'], 'intentId': envelope['intent']['id']}}
+
+    def _auth_current_unlocked(self, receipt, kind=None, phase=None):
+        if type(receipt) is not dict or set(receipt) != {'installationId', 'generation', 'intentId'}:
+            raise self._auth_changed()
+        envelope = self._auth_read_unlocked()
+        if (type(receipt['generation']) is not int or receipt['installationId'] != envelope['installation_id']
+                or receipt['generation'] != envelope['generation'] or receipt['intentId'] != envelope['intent']['id']
+                or (kind is not None and envelope['intent']['kind'] != kind)
+                or (phase is not None and envelope['intent']['phase'] != phase)):
+            raise self._auth_changed()
+        return envelope
+
+    def _run_auth(self, kind, data, action):
+        with self.lock:
+            receipt = data.get('authReceipt') if type(data) is dict else None
+            with self._session_guard():
+                envelope = self._auth_current_unlocked(receipt, kind, 'ADMITTED')
+                if kind.startswith('mfa-') and data.get('challengeId') != envelope['intent']['challenge_id']:
+                    raise self._auth_changed()
+                if kind == 'logout' and (data.get('sessionId') != (envelope['intent']['parent_session_id'] or '')
+                        or (data.get('challengeId') is not None and data['challengeId'] != envelope['intent']['challenge_id'])):
+                    raise self._auth_changed()
+                envelope['intent']['phase'] = 'DISPATCHED'
+                self._auth_write_unlocked(envelope)
+            self._auth_local.receipt = receipt
+            if kind == 'login' and envelope['intent']['challenge_id'] is None:
+                # Explicit newer cancellation in another process supersedes
+                # this process' obsolete memory handle, not just its UI reply.
+                self._mfa = None; self._mfa_completed = None
+            result = None
+            try:
+                result = action()
+            finally:
+                try:
+                    with self._session_guard():
+                        current = self._auth_current_unlocked(receipt, kind)
+                        if current['intent']['phase'] == 'DISPATCHED':
+                            challenge = self._mfa
+                            if challenge and current['intent']['challenge_id'] in (None, challenge['nonce']):
+                                current['intent']['challenge_id'] = challenge['nonce']
+                                current['intent']['phase'] = 'MFA_REQUIRED'
+                            else:
+                                current['intent']['phase'] = 'SIGNED_OUT' if kind in ('logout', 'mfa-cancel', 'mfa-clear-local') else 'FAILED'
+                                current['intent']['challenge_id'] = None
+                            current['intent']['cleanup'] = None
+                            self._auth_write_unlocked(current)
+                finally:
+                    self._auth_local.receipt = None
+            with self._session_guard():
+                current = self._auth_current_unlocked(receipt, kind)
+                context = self._auth_context(current)
+                if current['intent']['phase'] == 'MFA_REQUIRED':
+                    # Publish no challenge until its exact current nonce has
+                    # committed. This projection performs no I/O/nested lock.
+                    result = dict(result, **self._mfa_projection(context, current['intent']['challenge_id']))
+                return dict(result, authContext=context)
+
+    def login(self, data):
+        return self._run_auth('login', data, lambda: self._login(data))
+
+    def verify_mfa(self, data):
+        return self._run_auth('mfa-verify', data, lambda: self._verify_mfa(data))
+
+    def cancel_mfa(self, data):
+        def cancel():
+            pending = self._mfa or self._mfa_completed
+            if not pending or pending['nonce'] != data.get('challengeId'):
+                # Generation was cleared at admission. Another process' secret
+                # challenge cannot be invented or claimed remotely revoked.
+                return {'signedIn': False, 'serverRevoked': False,
+                        'message': 'Sign-in cleared on this computer. Server cancellation was not confirmed; any issued session expires within eight hours.'}
+            return self._cancel_mfa(data)
+        return self._run_auth('mfa-cancel', data, cancel)
+
+    def clear_mfa_local(self, data):
+        def clear():
+            pending = self._mfa
+            if pending and pending['nonce'] == data.get('challengeId'):
+                return self._clear_mfa_local(data)
+            self._mfa = None; self._mfa_completed = None
+            return {'signedIn': False, 'serverRevoked': False,
+                    'message': 'Sign-in cleared on this computer. Server revocation was not confirmed.'}
+        return self._run_auth('mfa-clear-local', data, clear)
+
+    @contextmanager
+    def manual_owner_guard(self, context):
+        try:
+            expected = self._context_value(context)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise self._auth_changed('AUTH_CONTEXT_CHANGED') from None
+        with self._session_guard():
+            current = self._auth_context(self._auth_read_unlocked())
+            if not current['settled'] or expected != current:
+                raise self._auth_changed('AUTH_CONTEXT_CHANGED')
+            yield dict(current)
 
     def _profile_snapshot(self):
         try:return self.profile.safe_snapshot()
@@ -131,34 +511,30 @@ class CloudClient:
     def _saved_unlocked(self):
         """Read only while holding the short cross-process session guard."""
         self._profile_snapshot()
-        raw=self.vault.read()
-        if not raw:return None
-        try:
-            saved=json.loads(raw)
-            if (not isinstance(saved,dict) or saved.get('origin')!=ORIGIN
-                or not isinstance(saved.get('token'),str)
-                or not re.fullmatch(r'[A-Za-z0-9_-]{20,256}',saved['token'])
-                or saved.get('role') not in ROLES
-                or not re.fullmatch(r'[a-f0-9]{32}',saved.get('session_id',''))
-                or not isinstance(saved.get('expires_at'),(int,float))):raise ValueError()
-        except (ValueError,TypeError):
-            raise CloudError('The saved cloud session is invalid. Sign out here and sign in again.',status=401) from None
-        self._require_saved_binding(saved)
-        return saved
+        envelope = self._auth_read_unlocked()
+        saved = envelope['session']
+        if saved is not None:
+            self._require_saved_binding(saved)
+        return dict(saved) if saved is not None else None
 
     def _clear(self,expected_session_id=None):
         with self._session_guard():return self._clear_unlocked(expected_session_id)
 
     def _clear_unlocked(self,expected_session_id=None):
-        # Only this dedicated staff-session vault is removed; Square receiving credentials are separate.
-        if not self.vault.path.exists():return
-        if expected_session_id is not None:
-            try:saved=json.loads(self.vault.read())
-            except (ValueError,TypeError,StationError):
-                raise CloudError('The saved sign-in cannot be matched safely. Explicitly sign out on this computer to recover; store binding and journals were kept.',status=409,code='SESSION_SAVE_RECOVERY_REQUIRED') from None
-            if not isinstance(saved,dict) or saved.get('session_id')!=expected_session_id:
-                raise CloudError('The signed-in workspace changed. Its current sign-in was kept.',status=409,session_changed=True)
-        self.vault.path.unlink()
+        envelope = self._auth_read_unlocked()
+        saved = envelope['session']
+        if expected_session_id is None or not saved or saved['session_id'] != expected_session_id:
+            raise self._auth_changed()
+        if envelope['generation'] >= self.AUTH_MAX_GENERATION:
+            raise self._auth_changed()
+        parent = self._auth_context(envelope)
+        envelope['generation'] += 1
+        envelope['session'] = None
+        envelope['intent'] = {'id': str(uuid.uuid4()), 'kind': 'logout', 'phase': 'SIGNED_OUT',
+            'parent_generation': parent['generation'], 'parent_context_sha256': self._fingerprint(self._context_identity(parent)),
+            'parent_session_id': parent['sessionId'],
+            'challenge_id': None, 'cleanup': None}
+        self._auth_write_unlocked(envelope)
 
     @staticmethod
     def _expected(saved,expected):
@@ -312,7 +688,9 @@ class CloudClient:
     def _authenticated(self,method,path,*,data=None,expected_session_id=None):
         with self.lock:
             self._cancel_guard()
-            saved=self._saved()
+            with self._session_guard():
+                saved=self._saved_unlocked()
+                owner=self._auth_context(self._auth_read_unlocked())
             self._expected(saved,expected_session_id)
             if not saved or saved['expires_at']<=self.clock():
                 if saved:self._clear(saved['session_id'])
@@ -320,6 +698,7 @@ class CloudClient:
             try:
                 result=self._call(method,path,token=saved['token'],data=data)
                 if method=='GET' and path=='/api/me':self._verified_me(result,saved)
+                if self.auth_context()!=owner:raise self._auth_changed()
                 return result
             except CloudError as error:
                 if error.status==401:self._clear(saved['session_id'])
@@ -337,25 +716,30 @@ class CloudClient:
         tenant=None
         if snapshot['profileMode']=='hosted' or 'tenant_id' in result:
             tenant=self._tenant_identity(result.get('tenant_id'))
-        if snapshot['profileMode']=='hosted':
-            try:self.profile.bind_verified_store(tenant,ORIGIN)
-            except ProfilePolicyError as error:
-                raise CloudError(str(error),status=409,code=error.code) from None
+
         session_id=uuid.uuid4().hex
         if require_mfa and self._mfa:self._mfa['issued_session_id']=session_id
         saved={'origin':ORIGIN,'token':token,'expires_at':self.clock()+expiry,
                'store':slug,'role':result['role'],'session_id':session_id,
                'mfa_authenticated':require_mfa}
         if tenant is not None:saved['tenant_id']=tenant
-        with self._session_guard():
-            if self._saved_unlocked() is not None:
-                raise CloudError('Another sign-in completed on this computer. Its current session was kept; refresh before continuing.',status=409,session_changed=True)
-            try:self.vault.set(json.dumps(saved,separators=(',',':')))
-            except (OSError,StationError):
-                try:self._clear_unlocked(session_id)
-                except (OSError,CloudError):
-                    raise CloudError('The sign-in save could not be recovered safely. Explicitly sign out on this computer before retrying; store binding and journals were kept.',status=409,code='SESSION_SAVE_RECOVERY_REQUIRED') from None
-                raise CloudError('The sign-in could not be saved on this computer. Its store binding and saved work were kept. Retry the same store when storage is available.',status=503,code='SESSION_STORAGE_UNAVAILABLE') from None
+        try:
+            with self._session_guard():
+                envelope = self._auth_current_unlocked(getattr(self._auth_local, 'receipt', None), phase='DISPATCHED')
+                if envelope['session'] is not None:
+                    raise self._auth_changed()
+                if snapshot['profileMode'] == 'hosted':
+                    try:self.profile.bind_verified_store(tenant, ORIGIN)
+                    except ProfilePolicyError as error:
+                        raise CloudError(str(error), status=409, code=error.code) from None
+                envelope['session'] = saved
+                envelope['intent']['phase'] = 'SIGNED_IN'
+                envelope['intent']['cleanup'] = None
+                self._auth_write_unlocked(envelope)
+        except CloudError:
+            try:self._call('POST', '/api/auth/logout', token=token, data={})
+            except CloudError:pass
+            raise
         return {'signedIn':True,'store':slug,'role':result['role'],'mode':'pilot','portalUrl':ORIGIN,'sessionId':session_id}
 
     def read_setup_metadata(self,expected_session_id):
@@ -402,17 +786,35 @@ class CloudClient:
             return {'sessionId':saved['session_id'],'me':public_me,'square':square,'receiving':receiving}
 
     def _mfa_public(self):
-        challenge=self._mfa
-        if not challenge:return {'signedIn':False,'mode':'pilot','portalUrl':ORIGIN}
+        with self._session_guard():
+            envelope = self._auth_read_unlocked()
+            context = self._auth_context(envelope)
+            nonce = envelope['intent']['challenge_id']
+            return self._mfa_projection(context, nonce)
+
+    def _mfa_projection(self, context, nonce):
+        """Only nonsecret fields from the actual nonce-owned memory challenge.
+
+        Caller supplies the context captured under its existing session guard;
+        this helper never reads storage, opens a lock or contacts the provider.
+        """
+        challenge = self._mfa if self._mfa and self._mfa['nonce'] == nonce else None
+        if not challenge:
+            if nonce:
+                return {'signedIn': False, 'mfaRequired': True, 'challengeId': nonce, 'store': '',
+                        'expiresIn': 0, 'methods': [], 'verificationExpired': True, 'cancelRequired': True,
+                        'mode': 'pilot', 'portalUrl': ORIGIN, 'authContext': context,
+                        'message': 'This verification belongs to an earlier process. Cancel it here before signing in again.'}
+            return {'signedIn':False,'mode':'pilot','portalUrl':ORIGIN,'authContext':context}
         if challenge['expires_at']<=self.clock():
             if not challenge.get('uncertain') and not challenge.get('cancel_only'):
-                self._mfa=None
-                return {'signedIn':False,'mode':'pilot','portalUrl':ORIGIN,'message':'Verification expired. Sign in again.'}
+                # Keep the real cancellation handle until explicit cancellation.
+                challenge['cancel_only'] = True
         return {'signedIn':False,'mfaRequired':True,'challengeId':challenge['nonce'],'store':challenge['store'],
                 'expiresIn':max(0,int(challenge['expires_at']-self.clock())),'methods':challenge['methods'],
                 'verificationExpired':challenge['expires_at']<=self.clock(),
-                'cancelRequired':bool(challenge.get('cancel_only')),
-                'mode':'pilot','portalUrl':ORIGIN}
+                'cancelRequired':bool(challenge.get('cancel_only') or challenge.get('uncertain')),
+                'mode':'pilot','portalUrl':ORIGIN,'authContext':context}
 
     def _cancel_remote_challenge(self,token):
         try:
@@ -421,10 +823,12 @@ class CloudClient:
         except CloudError:return False
 
     def _cancel_guard(self):
-        if self._mfa and self._mfa.get('cancel_only'):
+        with self._session_guard():
+            nonce = self._auth_read_unlocked()['intent']['challenge_id']
+        if self._mfa and self._mfa['nonce'] == nonce and self._mfa.get('cancel_only'):
             raise CloudError('Finish server cancellation, or explicitly clear this sign-in on this computer, before continuing.',status=409)
 
-    def login(self,data):
+    def _login(self,data):
         slug=str(data.get('storeSlug','')).strip().lower()
         email=data.get('email');password=data.get('password')
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]{2,49}',slug):raise CloudError('Enter your store ID.')
@@ -459,7 +863,7 @@ class CloudClient:
                 return self._mfa_public()
             return self._commit_login(result,slug)
 
-    def verify_mfa(self,data):
+    def _verify_mfa(self,data):
         with self.lock:
             challenge=self._mfa;nonce=data.get('challengeId')
             if (not challenge or not isinstance(nonce,str) or not re.fullmatch(r'[a-f0-9]{32}',nonce)
@@ -502,7 +906,7 @@ class CloudClient:
                                  'store':challenge['store'],'expires_at':challenge['expires_at'],'methods':challenge['methods']}
             return session
 
-    def cancel_mfa(self,data):
+    def _cancel_mfa(self,data):
         with self.lock:
             nonce=data.get('challengeId');challenge=self._mfa;completed=self._mfa_completed
             if not isinstance(nonce,str) or not re.fullmatch(r'[a-f0-9]{32}',nonce):raise CloudError('Refresh the sign-in page before cancelling verification.',status=409,mfa_restart=True)
@@ -526,7 +930,7 @@ class CloudClient:
             saved=self._saved()
             if saved and saved['session_id']==pending['issued_session_id']:self._clear(pending['issued_session_id'])
 
-    def clear_mfa_local(self,data):
+    def _clear_mfa_local(self,data):
         with self.lock:
             pending=self._mfa;nonce=data.get('challengeId')
             if (not pending or not pending.get('cancel_only') or not isinstance(nonce,str)
@@ -538,42 +942,49 @@ class CloudClient:
 
     def status(self):
         with self.lock:
-            if self._mfa and self._mfa.get('cancel_only'):return self._mfa_public()
+            owner=self.auth_context()
+            if self._mfa and self._mfa.get('cancel_only'):
+                public=self._mfa_public()
+                if public.get('mfaRequired'):return public
             try:
                 saved=self._saved()
                 if not saved:return self._mfa_public()
                 me=self._authenticated('GET','/api/me')
                 if me.get('store')!=saved['store'] or me.get('role') not in ROLES:
                     self._clear(saved['session_id']);raise CloudError('The cloud account changed. Sign in again.',status=401)
+                if self.auth_context()!=owner:raise self._auth_changed()
                 capabilities=me.get('capabilities')
                 public={key:capabilities[key] for key in ('physical_intake_claims','trade_claim_required','new_trade_acceptance_requires_fresh_mfa','hosted_receiving') if isinstance(capabilities,dict) and key in capabilities and type(capabilities[key]) in (bool,int)}
-                return {'signedIn':True,'store':me['store'],'role':me['role'],'mode':'pilot','portalUrl':ORIGIN,'sessionId':saved['session_id'],'capabilities':public}
+                return {'signedIn':True,'store':me['store'],'role':me['role'],'mode':'pilot','portalUrl':ORIGIN,'sessionId':saved['session_id'],'capabilities':public,'authContext':owner}
             except CloudError as error:
-                if error.status==401:return {'signedIn':False,'mode':'pilot','portalUrl':ORIGIN,'message':str(error)}
-                if error.offline and saved:return {'signedIn':False,'savedSession':True,'offline':True,'mode':'pilot','portalUrl':ORIGIN,'sessionId':saved['session_id'],'message':str(error)}
+                if error.status==401:return {'signedIn':False,'mode':'pilot','portalUrl':ORIGIN,'message':str(error),'authContext':self.auth_context()}
+                if error.offline and saved:return {'signedIn':False,'savedSession':True,'offline':True,'mode':'pilot','portalUrl':ORIGIN,'sessionId':saved['session_id'],'message':str(error),'authContext':self.auth_context()}
                 raise
 
-    def logout(self,*,expected_session_id=None,expected_challenge_id=None):
-        with self.lock:
-            if expected_challenge_id:return self.cancel_mfa({'challengeId':expected_challenge_id})
-            if self._mfa:return self.cancel_mfa({'challengeId':self._mfa['nonce']})
-            # Empty/corrupt-session recovery must be atomic too: a second
-            # supported client cannot install a new session between this read
-            # and the explicit local clear. The remote revoke is outside it.
+    def logout(self, *, expected_session_id=None, expected_challenge_id=None, auth_receipt=None):
+        def revoke():
             with self._session_guard():
-                try:saved=self._saved_unlocked()
-                except CloudError:saved=None
-                if saved:self._expected(saved,expected_session_id)
-                challenge=self._mfa;self._mfa=None;self._mfa_completed=None
-                self._clear_unlocked(saved['session_id'] if saved else None)
-            if challenge:self._cancel_remote_challenge(challenge['token'])
-            if not saved:return {'signedIn':False,'serverRevoked':False,'message':'Signed out on this computer.'}
+                current = self._auth_current_unlocked(auth_receipt, 'logout', 'DISPATCHED')
+                saved = current['intent']['cleanup']
+                nonce = current['intent']['challenge_id']
+            if nonce:
+                pending = self._mfa or self._mfa_completed
+                if pending and pending['nonce'] == nonce:
+                    return self._cancel_mfa({'challengeId': nonce})
+                if saved is None:
+                    return {'signedIn': False, 'serverRevoked': False,
+                            'message': 'Signed out on this computer. Server cancellation could not be confirmed; any issued session expires within eight hours.'}
+            self._mfa = None; self._mfa_completed = None
+            if saved is None:
+                return {'signedIn': False, 'serverRevoked': False, 'message': 'Signed out on this computer.'}
             try:
-                self._call('POST','/api/auth/logout',token=saved['token'],data={})
-                return {'signedIn':False,'serverRevoked':True,'message':'Signed out and the server session was revoked.'}
+                self._call('POST', '/api/auth/logout', token=saved['token'], data={})
+                return {'signedIn': False, 'serverRevoked': True, 'message': 'Signed out and the server session was revoked.'}
             except CloudError as error:
-                if error.status==401:return {'signedIn':False,'serverRevoked':True,'message':'Signed out; the server session has already ended.'}
-                return {'signedIn':False,'serverRevoked':False,'message':'Signed out on this computer. The server could not confirm revocation; that session expires within eight hours.'}
+                return {'signedIn': False, 'serverRevoked': error.status == 401,
+                        'message': 'Signed out on this computer. If server revocation was not confirmed, that session expires within eight hours.'}
+        return self._run_auth('logout', {'authReceipt': auth_receipt, 'sessionId': expected_session_id or '',
+            'challengeId': expected_challenge_id}, revoke)
 
     @staticmethod
     def customer_id(value):

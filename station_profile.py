@@ -247,6 +247,8 @@ def _load(path):
         expected = {'format_version', 'profile_id', 'mode', 'created_at', 'evidence', 'binding', 'sha256'}
         if 'hosted_features' in record:
             expected.add('hosted_features')
+        if 'auth_intent_protocol' in record:
+            expected.add('auth_intent_protocol')
         if set(record) != expected:
             raise ValueError()
         digest = record.pop('sha256')
@@ -279,6 +281,16 @@ def _load(path):
                                        for name, epoch in allowed.items())
                                for allowed in _HOSTED_FEATURE_EPOCHS)):
                 raise ValueError()
+        if 'auth_intent_protocol' in record:
+            protocol = record['auth_intent_protocol']
+            if (type(protocol) is not dict
+                    or set(protocol) != {'epoch', 'installation_id', 'state', 'preimage_sha256'}
+                    or type(protocol['epoch']) is not int or protocol['epoch'] != 1
+                    or protocol['state'] not in ('INSTALLING', 'READY')
+                    or not isinstance(protocol['preimage_sha256'], str)
+                    or not re.fullmatch(r'(?:[a-f0-9]{64}|ABSENT)', protocol['preimage_sha256'])):
+                raise ValueError()
+            _uuid(protocol['installation_id'])
         return record
     except ProfilePolicyError:
         raise
@@ -695,6 +707,43 @@ class ProfilePolicy:
             _feature_session(current_session_facts, latest['binding']['tenant_id'])
             identity = _canonical({key: value for key, value in latest.items() if key != 'binding'})
         return ProfilePolicy(latest['mode'], self._root, self._settings, identity)
+
+    @_safe_errors
+    def auth_protocol(self):
+        with _locked(self._root) as path:
+            value = self._record(path).get('auth_intent_protocol')
+            return dict(value) if value else None
+
+    @_safe_errors
+    def begin_auth_protocol(self, preimage_sha256, *, quiescent=False):
+        """Trusted pre-consumer installer only; boolean is not process detection.
+
+        The deployer must first stop every old writer. An old logout can ignore
+        a policy error and delete its vault; no marker retrofits that old code.
+        """
+        if quiescent is not True or not isinstance(preimage_sha256, str) or not re.fullmatch(r'(?:[a-f0-9]{64}|ABSENT)', preimage_sha256):
+            raise _error('AUTH_PROTOCOL_QUIESCENCE_REQUIRED')
+        with _locked(self._root) as path:
+            record = self._record(path)
+            if record.get('auth_intent_protocol'):
+                raise _error('AUTH_PROTOCOL_INSTALL_CHANGED')
+            record['auth_intent_protocol'] = {'epoch': 1, 'installation_id': str(uuid.uuid4()),
+                'state': 'INSTALLING', 'preimage_sha256': preimage_sha256}
+            _write(path, record)
+            identity = _canonical({key: value for key, value in record.items() if key != 'binding'})
+            return ProfilePolicy(record['mode'], self._root, self._settings, identity)
+
+    @_safe_errors
+    def complete_auth_protocol(self, installation_id):
+        with _locked(self._root) as path:
+            record = self._record(path)
+            marker = record.get('auth_intent_protocol')
+            if not marker or marker['state'] != 'INSTALLING' or marker['installation_id'] != installation_id:
+                raise _error('AUTH_PROTOCOL_INSTALL_CHANGED')
+            record['auth_intent_protocol'] = dict(marker, state='READY')
+            _write(path, record)
+            identity = _canonical({key: value for key, value in record.items() if key != 'binding'})
+            return ProfilePolicy(record['mode'], self._root, self._settings, identity)
 
     @_safe_errors
     def binding(self):

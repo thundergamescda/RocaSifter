@@ -151,6 +151,16 @@ def make_handler(core):
                 return False
             return True
 
+        def manual_auth_context(self):
+            values = self.headers.get_all('X-SS-Auth-Context', [])
+            raw = values[0] if len(values) == 1 else ''
+            if not raw or len(raw) > 2048:
+                raise self.station.cloud._auth_changed('AUTH_CONTEXT_CHANGED')
+            try:
+                return self.station.cloud._context_value(json.loads(raw))
+            except (ValueError, TypeError, KeyError, AttributeError):
+                raise self.station.cloud._auth_changed('AUTH_CONTEXT_CHANGED') from None
+
         def clear_cloud_previews(self):
             self.station.receiving_restoration.clear()
             labels=getattr(self.station,'receiving_labels',None)
@@ -196,6 +206,8 @@ def make_handler(core):
                     result=self.station.receiving_labels.download(segments[4],segments[5],self.headers.get('X-SS-Local-Session',''))
                     return self.send_bytes(result['content'],content_type=result['contentType'],
                                            disposition='attachment; filename="'+result['filename']+'"')
+                if path=='/api/cloud/auth-context':
+                    return self.send_json(self.station.cloud.auth_context())
                 if path in ('/api/cloud/session','/api/cloud/pending'):
                     with self.station.cloud.lock:
                         control=getattr(self.server,'runtime_control',None)
@@ -216,11 +228,11 @@ def make_handler(core):
                     if urlsplit(self.path).query:
                         raise StationError('Use the exact local manual recovery route.')
                     if path=='/api/manual-items/pending':
-                        return self.send_json(self.station.manual_item_pending())
+                        return self.send_json(self.station.owned_manual_pending(self.manual_auth_context()))
                     parts=path.split('/')
                     if len(parts)!=5:
                         raise StationError('Use the exact original manual request ID.')
-                    return self.send_json(self.station.manual_item_status(parts[4]))
+                    return self.send_json(self.station.owned_manual_status(parts[4],self.manual_auth_context()))
                 if path=='/api/receipts':
                     return self.send_json({'receipts':self.station.store.summaries(),'watcher':self.station.watch_status,
                                            'pickupQueue':self.station.store.pickup_queue()})
@@ -265,7 +277,7 @@ def make_handler(core):
             except ProfilePolicyError as exc:
                 self.send_json({'errors':[str(exc)],'code':exc.code,'profileRecoveryRequired':exc.code!='HOSTED_WORKFLOW_REQUIRED'},409)
             except ManualRecoveryError as exc:
-                self.send_json({'errors':[str(exc)],'code':exc.code,'manualOutcome':exc.outcome},exc.status)
+                self.send_json({'errors':[str(exc)],'code':exc.code,'manualOutcome':exc.outcome,'authContext':getattr(exc,'auth_context',None)},exc.status)
             except StationError as exc:
                 self.send_json({'errors':[str(exc)]},400)
             except Exception:
@@ -284,6 +296,9 @@ def make_handler(core):
                 if not 0<size<=20_000_000:
                     self.close_connection=True
                     raise StationError('Uploads must be between 1 byte and 20 MB.')
+                if self.path in ('/api/cloud/auth-intents','/api/cloud/login','/api/cloud/mfa-verify','/api/cloud/mfa-cancel','/api/cloud/mfa-clear-local','/api/cloud/logout') and size > 4096:
+                    self.close_connection=True
+                    return self.send_json({'errors':['The sign-in request is too large.']},413)
                 raw=self.rfile.read(size)
                 self._request_body_bytes += len(raw)
                 data=json.loads(raw.decode())
@@ -309,6 +324,12 @@ def make_handler(core):
                     return self.send_json({'status':'stopping'},202)
                 if control and control.stopping.is_set():
                     return self.send_json({'errors':['Roca is stopping. Start it again before continuing.']},503)
+                if self.path=='/api/cloud/auth-intents':
+                    return self.send_json(self.station.cloud.admit_auth(data))
+                if self.path in ('/api/manual-items/register','/api/manual-items/reconcile','/api/manual-items/acknowledge','/api/manual-items'):
+                    context=self.manual_auth_context()
+                    action={'/api/manual-items/register':self.station.owned_manual_register,'/api/manual-items/reconcile':self.station.owned_manual_reconcile,'/api/manual-items/acknowledge':self.station.owned_manual_acknowledge,'/api/manual-items':self.station.owned_manual_execute}[self.path]
+                    return self.send_json(action(data,context))
                 if self.path.startswith('/api/cloud/'):
                     # The cloud client serializes its own staff session. A provider
                     # timeout must not hold the lock used to save local receipts.
@@ -331,7 +352,7 @@ def make_handler(core):
             except ProfilePolicyError as exc:
                 self.send_json({'errors':[str(exc)],'code':exc.code,'profileRecoveryRequired':exc.code!='HOSTED_WORKFLOW_REQUIRED'},409)
             except ManualRecoveryError as exc:
-                self.send_json({'errors':[str(exc)],'code':exc.code,'manualOutcome':exc.outcome},exc.status)
+                self.send_json({'errors':[str(exc)],'code':exc.code,'manualOutcome':exc.outcome,'authContext':getattr(exc,'auth_context',None)},exc.status)
             except (StationError, ValueError, TypeError, KeyError) as exc:
                 self.send_json({'errors':[str(exc)]},400)
             except Exception:
@@ -365,7 +386,7 @@ def make_handler(core):
                 if path=='/api/cloud/mfa-clear-local':
                     result=service.cloud.clear_mfa_local(data);self.clear_cloud_previews();return self.send_json(result)
                 if path=='/api/cloud/logout':
-                    result=service.cloud.logout(expected_session_id=expected,expected_challenge_id=data.get('challengeId'));self.clear_cloud_previews();return self.send_json(result)
+                    result=service.cloud.logout(expected_session_id=expected,expected_challenge_id=data.get('challengeId'),auth_receipt=data.get('authReceipt'));self.clear_cloud_previews();return self.send_json(result)
                 if path=='/api/cloud/search':return self.send_json(service.cloud.customers(data.get('query',''),expected_session_id=expected))
                 if path=='/api/cloud/account':return self.send_json(service.cloud.account(data.get('customerId'),expected_session_id=expected))
                 if path=='/api/cloud/customer':return self.send_json(service.cloud.create_customer(data,expected_session_id=expected))

@@ -17,7 +17,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from tools.desktop_label_browser_fixture import DesktopFixture, ManualDesktopFixture, MANUAL_IDS, FixtureFailure, asset_mimes, error_type, fingerprint, require, valid_price_links_reply, SETUP_CANCEL_SPECS
+from tools.desktop_label_browser_fixture import DesktopFixture, ManualDesktopFixture, MANUAL_IDS, FixtureFailure, asset_mimes, error_type, fingerprint, require, valid_price_links_reply, SETUP_CANCEL_SPECS, auth_context_value, auth_receipt_value, manual_request_context, MANUAL_OWNER_KINDS
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT.parent / 'evidence'
@@ -41,12 +41,12 @@ STATIC_ASSETS = frozenset((
     '/receiving.js', '/setup.css', '/setup.js', '/shared-trade.css', '/shared-trade.js',
     '/station.css', '/station.js', '/trade-recovery.css', '/trade-recovery.js'))
 GET_ROUTES = frozenset(('/', '/api/version', '/api/settings', '/api/receipts', '/api/auth',
-    '/api/cloud/session', '/api/cloud/setup-status', '/api/cloud/pending', '/api/admin/settings', '/api/manual-items/pending',
+    '/api/cloud/auth-context', '/api/cloud/session', '/api/cloud/setup-status', '/api/cloud/pending', '/api/admin/settings', '/api/manual-items/pending',
     '/api/receipts/{receipt}', '/api/receipts/{receipt}/pricing',
     '/api/receipt-label-publications/{receipt}/{job}/pdf',
     '/api/receipt-label-publications/{receipt}/{job}/zpl')) | STATIC_ASSETS
 POST_ROUTES = frozenset(('/api/receipts/{receipt}/labels', '/api/auth/login', '/api/auth/logout',
-    '/api/cloud/login', '/api/cloud/logout', '/api/cloud/search'))
+    '/api/cloud/auth-intents', '/api/cloud/login', '/api/cloud/logout', '/api/cloud/search'))
 EXPECTED_HTTP_ERROR = {'DUI02': 400, 'DUI03': 502, 'DUI05': 409}
 MASK_SELECTORS = ('input[type=password]', '#adminForm', '#cloudLoginForm', '#cloudMfa',
                   '#cloudCustomers', '#cloudAccount', '#cloudCustomerDialog', '#cloudEntryDialog', '#squareToken')
@@ -216,13 +216,15 @@ class BrowserCase:
                    'ONE_EXACT_PRESCRIBED_NATIVE_SETUP_TRANSITION_AT_A_TIME')
         nonce, registered = os.urandom(16).hex(), time.monotonic()
         context = self.fixture.session_hash()
+        old_auth_context_sha256 = fingerprint(auth_context_value(self.fixture.service.cloud.auth_context()))
         ident = self.fixture.register_setup_contract(nonce, self.pages.index(page), auth_route, transition_name)
         cap = {'id': ident, 'case_id': self.case_id, 'page_id': self.pages.index(page),
             'transition_name': transition_name, 'transition_index': slot,
             'auth_route': auth_route, 'registered_at': registered, 'gesture_started_at': time.monotonic(),
-            'old_service_context_sha256': context, 'gesture_ended_at': None, 'complete': False,
+            'old_service_context_sha256': context, 'old_auth_context_sha256': old_auth_context_sha256,
+            'gesture_ended_at': None, 'complete': False,
             'consumed_once': False, '_nonce': nonce, '_page': page, '_target_request': None,
-            '_auth_request': None, '_reads': []}
+            '_admission_request': None, '_auth_request': None, '_reads': []}
         self.setup_contracts.append(cap)
         self.setup_contract = cap
         return cap
@@ -254,12 +256,28 @@ class BrowserCase:
                 cap['target_request_sequence'] = row['sequence']
             route.continue_(headers={**headers, SETUP_NONCE_HEADER: nonce})
             return True
+        if (request.method == 'POST' and path == '/api/cloud/auth-intents'
+                and type(request.post_data_json) is dict
+                and request.post_data_json.get('kind') == cap['auth_route'].rsplit('/', 1)[1]):
+            require(cap['_admission_request'] is None and cap['_auth_request'] is None,
+                    'ONE_EXACT_NATIVE_ADMISSION_PRECEDES_ORIGINAL_AUTH_REQUEST')
+            self.fixture.bind_setup_admission(cap['_nonce'], row['sequence'], cap['page_id'],
+                                              headers, request.post_data_json)
+            cap['_admission_request'] = request
+            cap['admission_request_sequence'] = row['sequence']
+            row['setup_native_admission_contract'] = cap['id']
+            row['setup_admission_request_identity_sha256'] = fingerprint((
+                cap['id'], cap['page_id'], row['sequence'], 'POST', '/api/cloud/auth-intents'))
+            row['setup_admission_body_sha256'] = fingerprint(request.post_data_json)
+            route.continue_(headers={**headers, SETUP_NONCE_HEADER: cap['_nonce']})
+            return True
         if request.method == 'POST' and path == cap['auth_route']:
             require(cap['_auth_request'] is None, 'ONE_EXACT_NATIVE_AUTH_REQUEST_IN_WINDOW')
             self.fixture.bind_setup_auth(cap['_nonce'], row['sequence'], cap['page_id'],
                                          headers, request.post_data_json)
             cap['_auth_request'] = request
             cap['auth_request_sequence'] = row['sequence']
+            row['setup_auth_receipt_sha256'] = fingerprint(request.post_data_json['authReceipt'])
             row['setup_native_auth_contract'] = cap['id']
             row['setup_auth_request_identity_sha256'] = fingerprint((
                 cap['id'], cap['page_id'], row['sequence'], 'POST', cap['auth_route']))
@@ -405,6 +423,20 @@ class BrowserCase:
         row['terminal'] = terminal
         row['terminal_at'] = time.monotonic()
         cap = self.setup_contract
+        if cap is not None and request is cap['_admission_request'] and terminal == 'finished':
+            response = request.response()
+            require(response is not None and row['status'] == 200,
+                    'REAL_NATIVE_ADMISSION_RESPONSE_BEFORE_ORIGINAL_AUTH')
+            raw = response.body()
+            require(0 < len(raw) <= 4096, 'BOUNDED_ORIGINAL_PUBLIC_ADMISSION_REPLY')
+            body = json.loads(raw.decode('utf-8'))
+            require(type(body) is dict and set(body) == {'authContext', 'authReceipt'},
+                    'ACTUAL_ADMISSION_REPLY_CLOSED_SHAPE')
+            context = auth_context_value(body['authContext'])
+            receipt = auth_receipt_value(body['authReceipt'], context)
+            row.update(setup_admission_reply_sha256=hashlib.sha256(raw).hexdigest(),
+                setup_admission_context_sha256=fingerprint(context),
+                setup_admission_receipt_sha256=fingerprint(receipt))
         if cap is not None and request is cap['_auth_request'] and terminal == 'finished':
             response = request.response()
             require(response is not None and row['status'] == 200,
@@ -412,6 +444,8 @@ class BrowserCase:
             raw = response.body()
             require(0 < len(raw) <= 65536, 'BOUNDED_ORIGINAL_PUBLIC_AUTH_REPLY')
             row['setup_auth_reply_sha256'] = hashlib.sha256(raw).hexdigest()
+            row['setup_auth_reply_context_sha256'] = fingerprint(auth_context_value(
+                json.loads(raw.decode('utf-8')).get('authContext')))
         if terminal == 'failed':
             failure = request.failure or ''
             # Blob handoff may abort a navigation only when a real matching
@@ -610,7 +644,10 @@ class BrowserCase:
             self.check(cap['complete'] and not cap['consumed_once']
                        and cap['_page'] in self.pages and not cap['_page'].is_closed(),
                        'EACH_PROVISIONAL_CONTRACT_IS_COMPLETE_UNCONSUMED_AND_LIVE')
-            target, auth = cap['_target_request'], cap['_auth_request']
+            target, auth, admission = cap['_target_request'], cap['_auth_request'], cap['_admission_request']
+            self.check(admission is not None
+                       and self._requests.get(admission) is self.network[cap['admission_request_sequence']]
+                       and admission.frame.page is cap['_page'], 'PROVISIONAL_ACTUAL_ADMISSION_REQUEST_IDENTITY')
             self.check(target is not None and auth is not None
                        and self._requests.get(target) is self.network[cap['target_request_sequence']]
                        and self._requests.get(auth) is self.network[cap['auth_request_sequence']]
@@ -666,6 +703,7 @@ class BrowserCase:
                    and {row['sequence'] for row in reads} == set(range(len(reads)))
                    and len({cap['target_request_sequence'] for cap in caps}) == len(caps)
                    and len({cap['auth_request_sequence'] for cap in caps}) == len(caps)
+                   and len({cap['admission_request_sequence'] for cap in caps}) == len(caps)
                    and all(row.get('setup_contract_id') in {cap['id'] for cap in caps}
                            for row in final['network'] if row.get('setup_contract_id') is not None),
                    'INJECTIVE_RETAINED_REQUEST_NONCE_AND_SERVER_IDENTITIES')
@@ -720,6 +758,12 @@ class BrowserCase:
         self.check(server_cap is not None and server_cap['id'] == cap['id']
                    and server_cap['page_id'] == cap['page_id'] and server_cap['case_id'] == self.case_id
                    and server_cap['old_service_context_sha256'] == cap['old_service_context_sha256']
+                   and server_cap['old_auth_context_sha256'] == cap['old_auth_context_sha256']
+                   and server_cap['admission_dispatches'] == 1 and server_cap['admission_body_verified']
+                   and server_cap['admission_old_context_verified'] and server_cap['admission_wait_outside_locks']
+                   and server_cap['admission_original_headers_match'] and server_cap['admission_status'] == 200
+                   and server_cap['admission_real_handler_invoked']
+                   and server_cap['admission_reply_delivered'] and server_cap['admission_local_session_cleared']
                    and server_cap['auth_dispatches'] == 1 and server_cap['auth_body_verified']
                    and server_cap['auth_status'] == 200 and server_cap['auth_reply_delivered']
                    and server_cap['auth_wait_outside_locks'] and server_cap['auth_original_headers_match']
@@ -735,16 +779,45 @@ class BrowserCase:
         peer = [r for r in reads if r['target']]
         self.check(target is not None and len(peer) == 1 and owned_setup_target(target, cap, peer[0]),
                    'ONLY_EXACT_OWNED_FAILED_READ_IS_A_CANCEL_CANDIDATE')
+        admission = final['network'][cap['admission_request_sequence']]
+        actual_admission = original['_admission_request']
+        self.check(actual_admission is not None
+                   and self._requests.get(actual_admission) is self.network[cap['admission_request_sequence']]
+                   and actual_admission.frame.page is original['_page']
+                   and admission['setup_native_admission_contract'] == cap['id']
+                   and admission['owned_page_id'] == cap['page_id'] and admission['method'] == 'POST'
+                   and admission['route'] == '/api/cloud/auth-intents'
+                   and admission['terminal'] == 'finished' and admission['status'] == 200
+                   and admission['setup_admission_reply_sha256'] == server_cap['admission_reply_sha256']
+                   and admission['setup_admission_context_sha256'] == server_cap['admission_context_sha256']
+                   and admission['setup_admission_receipt_sha256'] == server_cap['admission_receipt_sha256']
+                   and admission['setup_admission_body_sha256'] == server_cap['admission_body_sha256']
+                   and admission['setup_admission_request_identity_sha256'] ==
+                       server_cap['admission_request_identity_sha256'] == fingerprint((
+                           cap['id'], cap['page_id'], admission['sequence'], 'POST', '/api/cloud/auth-intents'))
+                   and server_cap['admission_request_sequence'] == admission['sequence'],
+                   'EXACT_ACTUAL_NATIVE_ADMISSION_REQUEST_BODY_RECEIPT_REPLY_AND_PAGE')
         auth = final['network'][cap['auth_request_sequence']]
         self.check(auth['setup_native_auth_contract'] == cap['id'] and auth['owned_page_id'] == cap['page_id']
                    and auth['method'] == 'POST' and auth['route'] == cap['auth_route']
                    and auth['terminal'] == 'finished' and auth['status'] == 200
                    and auth['setup_auth_reply_sha256'] == server_cap['auth_reply_sha256']
+                   and auth['setup_auth_reply_context_sha256'] == server_cap['auth_reply_context_sha256']
+                   and auth['setup_auth_receipt_sha256'] == server_cap['auth_receipt_sha256']
+                       == server_cap['admission_receipt_sha256']
                    and auth['setup_auth_request_identity_sha256'] ==
                        server_cap['auth_request_identity_sha256'] == fingerprint((
                            cap['id'], cap['page_id'], auth['sequence'], 'POST', cap['auth_route']))
                    and server_cap['auth_request_sequence'] == auth['sequence'],
                    'NATIVE_MUTATION_STILL_HAS_EXACT_FINISHED_OUTCOME')
+        self.check(cap['gesture_started_at'] <= admission['request_started_at']
+                   <= server_cap['admission_registered_at'] <= server_cap['admission_wait_started_at']
+                   <= server_cap['admission_wait_finished_at'] <= server_cap['admission_http_scope_started_at']
+                   <= server_cap['admission_dispatch_started_at'] <= server_cap['admission_reply_finished_at']
+                   <= server_cap['admission_http_scope_finished_at'] <= server_cap['auth_registered_at']
+                   and peer[0]['handler_completed_at'] <= server_cap['admission_wait_finished_at']
+                   and admission['request_started_at'] <= admission['terminal_at'] <= cap['gesture_ended_at'],
+                   'REAL_OLD_READ_ADMISSION_LOCAL_CLEAR_RECEIPT_ORIGINAL_AUTH_ORDER')
         self.check(cap['registered_at'] <= server_cap['registered_at'] <= cap['gesture_started_at']
                    <= target['request_started_at']
                    <= target['terminal_at'] <= cap['gesture_ended_at']
@@ -963,7 +1036,19 @@ class ManualBrowserCase(BrowserCase):
             found = self.fixture.manual_kind(route.request.method, value.path)
             row = self._requests.get(route.request)
             if found is not None and row is not None:
-                row['session_context_sha256'] = self.fixture.session_hash()
+                kind = found[0]
+                saved_diagnostic = self.fixture.session_hash()
+                row['global_saved_context_sha256'] = saved_diagnostic
+                if kind in MANUAL_OWNER_KINDS:
+                    headers = route.request.headers
+                    owner = manual_request_context(headers)
+                    row['manual_auth_context_sha256'] = fingerprint(owner)
+                    row['manual_auth_header_sha256'] = hashlib.sha256(headers['x-ss-auth-context'].encode('utf-8')).hexdigest()
+                    row['session_context_sha256'] = fingerprint(owner['sessionId']) if owner['sessionId'] else None
+                    row['session_context_source'] = 'request_auth_context'
+                else:
+                    row['session_context_sha256'] = saved_diagnostic
+                    row['session_context_source'] = 'global_saved_diagnostic'
                 row['manual_route_observed'] = True
         return super()._route(route)
 
@@ -1022,6 +1107,24 @@ class ManualBrowserCase(BrowserCase):
     def _terminal(self, request, terminal):
         super()._terminal(request, terminal)
         row = self._requests.get(request)
+        if row is not None and row.get('manual_kind') in MANUAL_OWNER_KINDS and terminal == 'finished':
+            response = request.response()
+            require(response is not None, 'COMPLETED_MANUAL_REQUEST_HAS_REAL_RESPONSE')
+            length = response.headers.get('content-length', '')
+            require(re.fullmatch(r'[1-9][0-9]{0,7}', length) and int(length) <= 20_000_000,
+                    'BOUNDED_REAL_MANUAL_OWNER_RESPONSE_BODY')
+            raw = response.body()
+            require(len(raw) == int(length), 'EXACT_COMPLETED_MANUAL_OWNER_RESPONSE_BYTES')
+            row['manual_reply_sha256'] = hashlib.sha256(raw).hexdigest()
+            try:
+                body = json.loads(raw.decode('utf-8'))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                row['manual_owner_reply_decode_failed'] = True
+            else:
+                row['manual_owner_reply_decode_failed'] = False
+                if row['status'] == 200 or type(body) is dict and 'authContext' in body:
+                    require(type(body) is dict, 'REAL_MANUAL_OWNER_RESPONSE_OBJECT')
+                    row['confirmed_auth_context_sha256'] = fingerprint(auth_context_value(body.get('authContext')))
         if (row is None or row.get('manual_kind') not in ('price', 'price_links')
                 or terminal != 'finished'):
             return
@@ -1090,6 +1193,37 @@ class ManualBrowserCase(BrowserCase):
                 and peer['session_context_sha256'] == row.get('session_context_sha256')
                 and peer['delivered'] and peer['service_lock_released'] and row['terminal'] == 'finished',
                 'MANUAL_CASE_METHOD_UUID_BODY_SESSION_REPLY_BIJECTION')
+            if peer['kind'] in MANUAL_OWNER_KINDS:
+                self.check(peer['session_context_source'] == row['session_context_source'] == 'request_auth_context'
+                    and peer['manual_auth_context_sha256'] == row['manual_auth_context_sha256']
+                    and peer['manual_auth_header_sha256'] == row['manual_auth_header_sha256']
+                    and peer['reply_sha256'] == row.get('manual_reply_sha256'),
+                    'REAL_MANUAL_HEADER_OWNER_AND_ACTUAL_WIRE_REPLY_JOIN')
+                if row['status'] == 200:
+                    self.check(peer['confirmed_auth_context_sha256'] == peer['manual_auth_context_sha256'],
+                               'ORIGINAL_REAL_HANDLER_CONFIRMED_REQUEST_OWNER_BEFORE_ANY_ACK_FAULT')
+                    fault = peer.get('application_ack_fault')
+                    if fault is None:
+                        self.check(row.get('manual_owner_reply_decode_failed') is False
+                            and row.get('confirmed_auth_context_sha256') == row['manual_auth_context_sha256'],
+                            'SUCCESSFUL_NATIVE_REPLY_CONFIRMS_EXACT_REQUEST_OWNER')
+                    else:
+                        self.check(fault in ('aftercommit_malformed_json', 'completed_status_malformed_json')
+                            and (fault == 'aftercommit_malformed_json' and peer['kind'] == 'save'
+                                 or fault == 'completed_status_malformed_json' and peer['kind'] == 'status'
+                                    and self.case_id == 'MRUI07')
+                            and peer.get('original_reply_sha256') is not None
+                            and row.get('manual_owner_reply_decode_failed') is True
+                            and 'confirmed_auth_context_sha256' not in row,
+                            'ONLY_OWNED_MALFORMED_ACK_HAS_NO_NATIVE_CONFIRMED_OWNER')
+                else:
+                    self.check(peer.get('confirmed_auth_context_sha256') == row.get('confirmed_auth_context_sha256')
+                        and ('confirmed_auth_context_sha256' not in peer
+                             or peer['confirmed_auth_context_sha256'] == peer['manual_auth_context_sha256']),
+                        'OWNED_ERROR_CONFIRMATION_IS_EXACT_AND_UNACCEPTED_OWNER_HAS_NONE')
+            else:
+                self.check(peer['session_context_source'] == row['session_context_source'] == 'global_saved_diagnostic',
+                           'OTHER_ROUTE_GLOBAL_SAVED_HINT_IS_DIAGNOSTIC_ONLY')
             if peer['kind'] in ('price', 'price_links'):
                 self.check(peer.get('wire_sha256') == row.get('wire_sha256')
                     and peer.get('wire_bytes') == row.get('wire_bytes')

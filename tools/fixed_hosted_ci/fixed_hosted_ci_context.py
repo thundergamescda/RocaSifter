@@ -65,7 +65,7 @@ def audit():
         raise ValueError('EXPECTED_CONTEXT_MANIFEST')
     manifest = json.loads(content, object_pairs_hook=unique)
     expected = manifest['files']
-    if len(expected) != 311 or len({row['path'] for row in expected}) != len(expected):
+    if len(expected) != 317 or len({row['path'] for row in expected}) != len(expected):
         raise ValueError('CONTEXT_SELECTION')
     names = set()
     for path in INPUT.rglob('*'):
@@ -89,11 +89,11 @@ def audit():
         raise ValueError('CONTEXT_ADMISSION_NAMES')
     # Complete context validation precedes any output or foreign acquisition.
     project = admission['public_project_sources']
-    if len(project) != 286 or len({row['path'] for row in project}) != 286:
-        raise ValueError('PUBLIC286_SELECTION')
+    if len(project) != 292 or len({row['path'] for row in project}) != 292:
+        raise ValueError('PUBLIC292_SELECTION')
     for row in project:
         save(Path('/runtime-source') / row['path'], raw(INPUT / row['path']))
-    # Six preserved foundation/test paths extend the selected286 current public paths.
+    # Six preserved foundation/test paths extend the selected292 current public paths.
     # Four selected source files carry the separately reviewed ledger16 correction;
     # all pins above bind exact proposed bytes, not an unchanged279 claim.
     foundations = admission['foundation_sources']
@@ -150,7 +150,25 @@ def audit():
         if proposed.count(before) != 1:
             raise ValueError('EXACT_TIMING_EVIDENCE_BEFORE')
         proposed = proposed.replace(before, after)
+    discovery_base_overlay = proposed
+    # Preserve all13 base/POS/timing transforms; discovery is one explicit stage.
+    discovery_changes = (
+        (b'Eleven\ncompanion unit modules run all 155 approved cases (the retained151 plus4 owned-start recorder contracts)', b'Twelve\ncompanion unit modules run all 161 approved cases (the retained155 plus6 bounded discovery contracts)'),
+        (b'POSTGRES_EXPECTED_COUNT = 669', b'POSTGRES_EXPECTED_COUNT = 685'),
+        (b'UNIT_GROUPS = (', b'POS_DISCOVERY_UNIT_MODULE = \'test_hosted_pos_discovery\'\nPOS_DISCOVERY_UNIT_IDS = (\n    \'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U01_default_off_opens_neither_database_nor_transport\',\n    \'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U02_fixed_inclusive_queries_preserve_original_bounds_on_cursor\',\n    \'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U03_actual_streamed_page_keeps_opaque_case_and_missing_version\',\n    \'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U04_malformed_oversized_wrong_scope_and_deadline_fail_closed\',\n    \'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U05_rejected_cursor_requests_restart_whole_fixed_interval_only\',\n    \'test_hosted_pos_discovery.DiscoveryTransportContractTests.test_D23U06_finite_owned_ID_oracle_rejects_substitution_without_global_coverage\',\n)\n\nUNIT_GROUPS = ('),
+        (b'     \'Four owned-start evidence recorder units with deterministic clocks; no PostgreSQL, provider, device or financial acceptance.\'),\n)', b'     \'Four owned-start evidence recorder units with deterministic clocks; no PostgreSQL, provider, device or financial acceptance.\'),\n    (\'unit_pos_discovery\', POS_DISCOVERY_UNIT_MODULE, POS_DISCOVERY_UNIT_IDS, \'unit-pos-discovery\',\n     \'Six bounded discovery transport/plan contracts with fictional responses; no PostgreSQL, provider, device, funding or upstream completeness acceptance.\'),\n)'),
+    )
+    for before, after in discovery_changes:
+        if proposed.count(before) != 1:
+            raise ValueError('EXACT_DISCOVERY_EVIDENCE_BEFORE')
+        proposed = proposed.replace(before, after)
     restored = overlay
+    for before, after in reversed(discovery_changes):
+        if restored.count(after) != 1:
+            raise ValueError('EXACT_DISCOVERY_EVIDENCE_AFTER')
+        restored = restored.replace(after, before)
+    if restored != discovery_base_overlay:
+        raise ValueError('EXACT_DISCOVERY_EVIDENCE_BASE_INVERSE')
     for before, after in reversed(timing_changes):
         if restored.count(after) != 1:
             raise ValueError('EXACT_TIMING_EVIDENCE_AFTER')
@@ -181,9 +199,10 @@ def audit():
               'source_sha': os.environ.get('SS_CI_SOURCE_SHA'),
               'expected_manifest_sha256': wanted, 'files': checked, 'successful': True,
               'foreign_install_started': False, 'application_or_foreign_import': False,
-              'selected_public_count': 286, 'runtime_evidence_overlay_files': 1,
-              'runtime_evidence_literal_changes': 13, 'base_evidence_literal_changes': 6,
+              'selected_public_count': 292, 'runtime_evidence_overlay_files': 1,
+              'runtime_evidence_literal_changes': 17, 'base_evidence_literal_changes': 6,
               'pos_evidence_literal_changes': 4, 'timing_evidence_literal_changes': 3,
+              'discovery_evidence_literal_changes': 4,
               'foundation_addition_count': 6}
     save(Path('/runtime-controls/context-audit.json'),
          (json.dumps(report, sort_keys=True, separators=(',', ':')) + '\n').encode())

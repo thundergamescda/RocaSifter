@@ -14,6 +14,7 @@ import re
 import sys
 import threading
 import time
+import uuid
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -76,6 +77,47 @@ def error_type(error):
         'ConnectionResetError', 'ConnectionAbortedError', 'TimeoutError', 'OSError',
         'ValueError', 'TypeError', 'RuntimeError', 'Error', 'TargetClosedError',
         'KeyboardInterrupt', 'SystemExit') else 'OtherException'
+
+
+AUTH_CONTEXT_KEYS = frozenset(('version', 'installationId', 'generation', 'intentId', 'phase', 'sessionId', 'settled'))
+AUTH_RECEIPT_KEYS = frozenset(('installationId', 'generation', 'intentId'))
+MANUAL_OWNER_KINDS = frozenset(('pending', 'status', 'register', 'save', 'reconcile', 'ack'))
+
+
+def auth_context_value(value):
+    require(type(value) is dict and set(value) == AUTH_CONTEXT_KEYS
+            and type(value['version']) is int and value['version'] == 1
+            and type(value['generation']) is int and 0 <= value['generation'] <= 9007199254740991
+            and all(type(value[k]) is str and re.fullmatch(
+                r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', value[k])
+                for k in ('installationId', 'intentId'))
+            and value['phase'] in ('ADMITTED', 'DISPATCHED', 'MFA_REQUIRED', 'SIGNED_IN',
+                                   'SIGNED_OUT', 'FAILED', 'INTERRUPTED')
+            and type(value['settled']) is bool
+            and value['settled'] == (value['phase'] not in ('ADMITTED', 'DISPATCHED'))
+            and (value['sessionId'] is None or type(value['sessionId']) is str
+                 and re.fullmatch(r'[a-f0-9]{32}', value['sessionId']))
+            and ((value['phase'] == 'SIGNED_IN') == (value['sessionId'] is not None)),
+            'EXACT_REAL_PUBLIC_AUTH_CONTEXT')
+    return value
+
+
+def auth_receipt_value(value, context):
+    auth_context_value(context)
+    require(type(value) is dict and set(value) == AUTH_RECEIPT_KEYS
+            and all(type(value[key]) is type(context[key]) for key in AUTH_RECEIPT_KEYS)
+            and value == {key: context[key] for key in AUTH_RECEIPT_KEYS},
+            'EXACT_ACTUAL_ADMISSION_RECEIPT_CONTEXT')
+    return value
+
+
+def manual_request_context(headers):
+    raw = headers.get('x-ss-auth-context')
+    require(type(raw) is str and 0 < len(raw.encode('utf-8')) <= 2048,
+            'ACTUAL_BOUNDED_MANUAL_OWNER_HEADER_REQUIRED')
+    value = auth_context_value(json.loads(raw))
+    require(value['settled'], 'MANUAL_REQUEST_REQUIRES_SETTLED_OWNER')
+    return value
 
 
 def valid_price_links_reply(body):
@@ -379,6 +421,7 @@ class DesktopFixture:
         self.cleanup_complete = False
         self.setup_lock = threading.RLock()
         self.setup_contract, self.setup_reads, self.setup_contracts = None, {}, []
+        self._setup_admission_local = threading.local()
 
     def _setup_contract_by_id(self, ident):
         found = [cap for cap in self.setup_contracts if cap['id'] == ident]
@@ -393,6 +436,9 @@ class DesktopFixture:
         with self.service.cloud.lock:
             saved = self.service.cloud._saved()
             context = fingerprint(saved['session_id']) if saved else None
+            auth_owner = copy.deepcopy(auth_context_value(self.service.cloud.auth_context()))
+            require(auth_owner['settled'] and (fingerprint(auth_owner['sessionId']) if auth_owner['sessionId'] else None) == context,
+                    'OLD_DURABLE_CONTEXT_MATCHES_ACTUAL_SAVED_SESSION')
             require((auth_route == '/api/cloud/logout' and saved is not None
                      and re.fullmatch(r'[a-f0-9]{32}', saved.get('session_id', '')))
                     or auth_route == '/api/cloud/login' and saved is None,
@@ -411,6 +457,11 @@ class DesktopFixture:
                 'auth_reply_delivered': False, 'auth_wait_outside_locks': False,
                 'case_released': False, 'cleanup_released': False,
                 '_nonce': nonce, '_old_session_id': saved.get('session_id', '') if saved else '',
+                'old_auth_context_sha256': fingerprint(auth_owner), 'admission_dispatches': 0,
+                'admission_reply_delivered': False, 'admission_body_verified': False,
+                'admission_old_context_verified': False, 'admission_wait_outside_locks': False,
+                '_old_auth_context': auth_owner, '_admission_bound': None,
+                '_admission_receipt': None, '_admitted_context': None, '_admission_done': threading.Event(),
                 '_target_ready': threading.Event(), '_auth_bound': None}
             self.setup_contracts.append(cap)
             self.setup_contract = cap
@@ -422,6 +473,7 @@ class DesktopFixture:
             reads = [row for row in self.setup_reads.values() if row['contract_id'] == contract_id]
             require(cap is self.setup_contract and not cap['complete']
                     and cap['case_released'] and not cap['cleanup_released']
+                    and cap['admission_dispatches'] == 1 and cap['admission_reply_delivered']
                     and cap['auth_dispatches'] == 1 and cap['auth_reply_delivered']
                     and 1 < len(reads) <= 8
                     and all(row['wire_finished_at'] is not None
@@ -504,18 +556,147 @@ class DesktopFixture:
             require(cap['case_released'] and not cap['cleanup_released'],
                     'SETUP_REPLY_RELEASED_BY_CASE_ONLY')
 
-    def bind_setup_auth(self, nonce, request_sequence, page_id, headers, data):
+    def bind_setup_admission(self, nonce, request_sequence, page_id, headers, data):
+        require(type(data) is dict, 'REAL_PARSED_ADMISSION_OBJECT')
+        auth_context_value(data.get('expectedContext'))
         with self.setup_lock:
             cap = self.setup_contract
             require(cap is not None and nonce == cap['_nonce'] and cap['page_id'] == page_id
-                    and not cap['complete'] and cap['_auth_bound'] is None and type(data) is dict,
+                    and not cap['complete'] and cap['_admission_bound'] is None
+                    and type(data) is dict and set(data) == {'intentId', 'kind', 'expectedContext'}
+                    and data['kind'] == cap['auth_route'].rsplit('/', 1)[1]
+                    and data['expectedContext'] == cap['_old_auth_context']
+                    and type(data['intentId']) is str
+                    and str(uuid.UUID(data['intentId'])) == data['intentId']
+                    and data['intentId'] != cap['_old_auth_context']['intentId'],
+                    'EXACT_PREREGISTERED_NATIVE_ADMISSION_BODY_AND_OLD_OWNER')
+            cap['_admission_bound'] = {'headers': dict(headers), 'body_hash': fingerprint(data),
+                                       'intent_id': data['intentId']}
+            cap.update(admission_request_sequence=request_sequence,
+                admission_request_identity_sha256=fingerprint((
+                    cap['id'], page_id, request_sequence, 'POST', '/api/cloud/auth-intents')),
+                admission_body_sha256=fingerprint(data),
+                admission_registered_at=time.monotonic())
+
+    def wait_setup_before_admission(self, nonce, headers):
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['_admission_bound'] is not None,
+                    'EXACT_BOUND_ADMISSION_BEFORE_LOCAL_CLEAR')
+            self._setup_headers(cap['_admission_bound']['headers'], headers)
+            cap['admission_original_headers_match'] = True
+            cap['admission_wait_started_at'] = time.monotonic()
+        for lock in (self.service.lock, self.service.cloud.lock):
+            require(callable(getattr(lock, '_is_owned', None)) and not lock._is_owned(),
+                    'ADMISSION_SCHEDULING_WAIT_OUTSIDE_ALL_APP_LOCKS')
+        deadline = time.monotonic() + MAX_HOLD_SECONDS
+        while not cap['_target_ready'].wait(.05):
+            require(not self._cancel.is_set() and time.monotonic() < deadline,
+                    'REAL_SETUP_COMPLETION_BEFORE_NATIVE_ADMISSION_DEADLINE')
+        require(self.session_hash() == cap['old_service_context_sha256']
+                and self.service.cloud.auth_context() == cap['_old_auth_context'],
+                'OLD_REAL_DURABLE_CONTEXT_UNCHANGED_BEFORE_ADMISSION')
+        with self.setup_lock:
+            require(not cap['admission_wait_outside_locks'], 'ADMISSION_GATE_SCHEDULED_ONCE')
+            cap.update(admission_wait_outside_locks=True, admission_old_context_verified=True,
+                       admission_wait_finished_at=time.monotonic())
+
+    def begin_setup_admission_handler(self, nonce, handler):
+        require(getattr(self._setup_admission_local, 'scope', None) is None
+                and handler.command == 'POST' and handler.path == '/api/cloud/auth-intents'
+                and handler.headers.get('X-SS-Fixture-Setup-Read') == nonce,
+                'ONE_EXACT_OWNED_ORIGINAL_DO_POST_ADMISSION_SCOPE')
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['admission_wait_outside_locks']
+                    and not cap['complete'] and cap['admission_dispatches'] == 0,
+                    'PREREGISTERED_ADMISSION_HANDLER_AFTER_OLD_CONTEXT_WAIT')
+            scope = {'nonce': nonce, 'handler': handler, 'service': handler.server.station,
+                     'thread': threading.get_ident(), 'contract_id': cap['id']}
+            cap['admission_http_scope_started_at'] = time.monotonic()
+            self._setup_admission_local.scope = scope
+            return scope
+
+    def finish_setup_admission_handler(self, scope):
+        require(getattr(self._setup_admission_local, 'scope', None) is scope
+                and scope['thread'] == threading.get_ident(),
+                'SAME_ORIGINAL_ADMISSION_HANDLER_SCOPE_FINISH')
+        try:
+            with self.setup_lock:
+                cap = self.setup_contract
+                require(cap is not None and cap['id'] == scope['contract_id']
+                        and cap['admission_dispatches'] == 1 and cap['admission_real_handler_invoked']
+                        and cap['admission_reply_delivered'],
+                        'REAL_DIRECT_ADMISSION_HANDLER_AND_DELIVERY_FINISHED')
+                cap['admission_http_scope_finished_at'] = time.monotonic()
+                cap['_admission_done'].set()
+        finally:
+            self._setup_admission_local.scope = None
+
+    def dispatch_setup_admission(self, nonce, data):
+        with self.setup_lock:
+            cap = self.setup_contract
+            scope = getattr(self._setup_admission_local, 'scope', None)
+            require(cap is not None and scope is not None and scope['nonce'] == nonce
+                    and scope['contract_id'] == cap['id'] and scope['thread'] == threading.get_ident()
+                    and scope['handler'].command == 'POST'
+                    and scope['handler'].path == '/api/cloud/auth-intents'
+                    and cap is not None and nonce == cap['_nonce'] and cap['admission_wait_outside_locks']
+                    and cap['admission_dispatches'] == 0
+                    and fingerprint(data) == cap['_admission_bound']['body_hash'],
+                    'BOUND_NATIVE_ADMISSION_BODY_AND_ONE_REAL_DISPATCH')
+            cap.update(admission_dispatches=1, admission_body_verified=True,
+                       admission_real_handler_invoked=True, admission_dispatch_started_at=time.monotonic())
+
+    def setup_admission_reply(self, nonce, content, status, delivered):
+        require(type(content) is bytes and 0 < len(content) <= 4096, 'BOUNDED_REAL_ADMISSION_REPLY')
+        body = json.loads(content.decode('utf-8'))
+        require(type(body) is dict and set(body) == {'authContext', 'authReceipt'},
+                'ONLY_REAL_PUBLIC_ADMISSION_CONTEXT_AND_RECEIPT')
+        context = auth_context_value(body['authContext'])
+        receipt = auth_receipt_value(body['authReceipt'], context)
+        actual_owner, actual_saved = self.service.cloud.auth_context(), self.session_hash()
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['admission_dispatches'] == 1
+                    and not cap['admission_reply_delivered'] and status == 200 and delivered is True
+                    and context['phase'] == 'ADMITTED' and not context['settled']
+                    and context['installationId'] == cap['_old_auth_context']['installationId']
+                    and context['generation'] == cap['_old_auth_context']['generation'] + 1
+                    and context['intentId'] == cap['_admission_bound']['intent_id']
+                    and actual_owner == context and actual_saved is None,
+                    'ACTUAL_DURABLE_ADMISSION_RECEIPT_AND_LOCAL_CLEAR')
+            cap['_admission_receipt'] = copy.deepcopy(receipt)
+            cap['_admitted_context'] = copy.deepcopy(context)
+            cap.update(admission_reply_sha256=hashlib.sha256(content).hexdigest(),
+                admission_context_sha256=fingerprint(context), admission_receipt_sha256=fingerprint(receipt),
+                admission_reply_delivered=True, admission_status=status,
+                admission_local_session_cleared=True, admission_reply_finished_at=time.monotonic())
+            # The handler-finally witness releases the waiter after do_POST returns.
+
+    def bind_setup_auth(self, nonce, request_sequence, page_id, headers, data):
+        cap = self.setup_contract
+        require(cap is not None and nonce == cap['_nonce'], 'SAME_PREREGISTERED_ADMISSION_CONTRACT')
+        deadline = time.monotonic() + MAX_HOLD_SECONDS
+        while not cap['_admission_done'].wait(.05):
+            require(not self._cancel.is_set() and time.monotonic() < deadline,
+                    'ACTUAL_ADMISSION_DELIVERY_WITNESS_BEFORE_ORIGINAL_MUTATION')
+        with self.setup_lock:
+            cap = self.setup_contract
+            require(cap is not None and nonce == cap['_nonce'] and cap['page_id'] == page_id
+                    and not cap['complete'] and cap['_auth_bound'] is None and type(data) is dict
+                    and cap['admission_reply_delivered']
+                    and data.get('authReceipt') == cap['_admission_receipt'],
                     'ONE_PREREGISTERED_EXACT_NATIVE_AUTH_REQUEST')
+            auth_receipt_value(data['authReceipt'], cap['_admitted_context'])
             if cap['auth_route'] == '/api/cloud/login':
                 email = 'mfa-manager@example.invalid' if self.case_id == 'ASUI01' else 'manager@example.invalid'
-                require(data == {'storeSlug': 'fictional-store', 'email': email, 'password': STAFF_PASSWORD},
+                require(data == {'storeSlug': 'fictional-store', 'email': email, 'password': STAFF_PASSWORD,
+                                 'authReceipt': cap['_admission_receipt']},
                         'EXACT_FICTIONAL_NATIVE_SIGNIN_BODY')
             else:
-                require(set(data) <= {'sessionId', 'challengeId'} and data.get('sessionId') == cap['_old_session_id']
+                require('authReceipt' in data and set(data) <= {'sessionId', 'challengeId', 'authReceipt'}
+                        and data.get('sessionId') == cap['_old_session_id']
                         and data.get('challengeId') in (None, ''), 'EXACT_OWNED_NATIVE_SIGNOUT_BODY')
             cap['_auth_bound'] = {'sequence': request_sequence, 'headers': dict(headers),
                                   'body_hash': fingerprint(data)}
@@ -539,8 +720,10 @@ class DesktopFixture:
         while not cap['_target_ready'].wait(.05):
             require(not self._cancel.is_set() and time.monotonic() < deadline,
                     'REAL_SETUP_COMPLETION_BEFORE_NATIVE_AUTH_DEADLINE')
-        require(self.session_hash() == cap['old_service_context_sha256'],
-                'OLD_REAL_CONTEXT_UNCHANGED_BEFORE_AUTH_DISPATCH')
+        require(cap['admission_old_context_verified'] and cap['admission_reply_delivered']
+                and self.service.cloud.auth_context() == cap['_admitted_context']
+                and self.session_hash() is None,
+                'REAL_ADMITTED_OWNER_STILL_CURRENT_BEFORE_ORIGINAL_AUTH_DISPATCH')
         with self.setup_lock:
             require(not cap['auth_wait_outside_locks'], 'AUTH_GATE_SCHEDULED_ONCE')
             cap['auth_wait_outside_locks'] = True
@@ -558,11 +741,17 @@ class DesktopFixture:
             cap['auth_dispatch_started_at'] = time.monotonic()
 
     def setup_auth_reply(self, nonce, content, status, delivered):
+        body = json.loads(content.decode('utf-8'))
+        context = auth_context_value(body.get('authContext'))
         with self.setup_lock:
             cap = self.setup_contract
             require(cap is not None and nonce == cap['_nonce'] and cap['auth_dispatches'] == 1
-                    and cap['auth_status'] is None and status == 200 and delivered is True,
-                    'ORIGINAL_NATIVE_AUTH_REPLY_FINISHES_200')
+                    and cap['auth_status'] is None and status == 200 and delivered is True
+                    and context['settled'] and all(context[k] == cap['_admitted_context'][k]
+                        for k in ('installationId', 'generation', 'intentId')),
+                    'ORIGINAL_NATIVE_AUTH_REPLY_FINISHES_200_WITH_ADMITTED_OWNER')
+            cap['auth_reply_context_sha256'] = fingerprint(context)
+            cap['auth_receipt_sha256'] = fingerprint(cap['_admission_receipt'])
             cap.update(auth_status=status, auth_reply_sha256=hashlib.sha256(content).hexdigest(),
                        auth_reply_delivered=True, auth_reply_finished_at=time.monotonic())
 
@@ -669,7 +858,11 @@ class DesktopFixture:
             self.before_cards = fingerprint(self.receipt['cards'])
             if self.case_id == 'ASUI01':
                 from test_station_mfa import MfaFixtureTransport
-                self.service.cloud.logout()
+                old_owner = self.service.cloud.auth_context()
+                admission = self.service.cloud.admit_auth({'intentId': str(uuid.uuid4()),
+                    'kind': 'logout', 'expectedContext': old_owner})
+                self.service.cloud.logout(expected_session_id=old_owner['sessionId'],
+                                          auth_receipt=admission['authReceipt'])
                 self.mfa_remote = MfaFixtureTransport()
                 self.broker = AuthSetupBroker(self.remote, self.receipt, self.case_id, self.mfa_remote)
             elif self.case_id == 'ASUI02':
@@ -682,7 +875,8 @@ class DesktopFixture:
             self.service.auth.set_password(DEVICE_PASSWORD)
             self.expected = self.seed.expected
             self.label_path = '/api/receipts/' + self.ident + '/labels'
-            actual_pair, actual_run = OrdinaryLabels._pair, worker.run_pair
+            from station_cloud import CloudClient
+            actual_pair, actual_run, actual_admit = OrdinaryLabels._pair, worker.run_pair, CloudClient.admit_auth
             owner = self
 
             def observed_pair(instance, job, *, staged=False):
@@ -699,10 +893,23 @@ class DesktopFixture:
                 require(callable(MANAGED_WORKER_ADAPTER), 'REVIEWED_MANAGED_WORKER_ADAPTER_REQUIRED')
                 return MANAGED_WORKER_ADAPTER(owner, actual_run, args, kwargs)
 
+            def observed_admit(client, data):
+                scope = getattr(owner._setup_admission_local, 'scope', None)
+                if scope is not None:
+                    require(scope['service'].cloud is client
+                            and scope['handler'].server.station is scope['service']
+                            and scope['thread'] == threading.get_ident(),
+                            'ACTUAL_ADMISSION_METHOD_BELONGS_TO_EXACT_HTTP_HANDLER_CLIENT')
+                    owner.dispatch_setup_admission(scope['nonce'], data)
+                # The original real method receives the original parsed object.
+                # Outside the exact owned HTTP scope this observer records nothing.
+                return actual_admit(client, data)
+
             for item in (patch.object(OrdinaryLabels, '_pair', new=observed_pair),
-                         patch.object(worker, 'run_pair', new=observed_run)):
-                item.start()
+                         patch.object(worker, 'run_pair', new=observed_run),
+                         patch.object(CloudClient, 'admit_auth', new=observed_admit)):
                 self._patches.append(item)
+                item.start()
             base = make_handler(core)
 
             class ObservedHandler(base):
@@ -759,15 +966,27 @@ class DesktopFixture:
                         owner.broker.end_setup(sequence)
 
                 def do_POST(self):
-                    self._setup_auth_nonce = None
+                    self._setup_auth_nonce = self._setup_admission_nonce = None
                     nonce = self.headers.get('X-SS-Fixture-Setup-Read')
                     if nonce is not None:
                         cap = owner.setup_contract
-                        require(cap is not None and self.path == cap['auth_route'] and self.command == 'POST',
-                                'SETUP_NONCE_IS_ONLY_BOUND_NATIVE_AUTH_REQUEST')
-                        owner.wait_setup_before_auth(nonce, self.headers)
-                        self._setup_auth_nonce = nonce
-                    return super().do_POST()
+                        require(cap is not None and self.command == 'POST'
+                                and self.path in ('/api/cloud/auth-intents', cap['auth_route']),
+                                'SETUP_NONCE_IS_ONLY_BOUND_ADMISSION_OR_ORIGINAL_AUTH_REQUEST')
+                        if self.path == '/api/cloud/auth-intents':
+                            owner.wait_setup_before_admission(nonce, self.headers)
+                            self._setup_admission_nonce = nonce
+                        else:
+                            owner.wait_setup_before_auth(nonce, self.headers)
+                            self._setup_auth_nonce = nonce
+                    scope = None
+                    try:
+                        if self._setup_admission_nonce is not None:
+                            scope = owner.begin_setup_admission_handler(self._setup_admission_nonce, self)
+                        return super().do_POST()
+                    finally:
+                        if scope is not None:
+                            owner.finish_setup_admission_handler(scope)
 
                 def dispatch_post(self, data):
                     nonce = getattr(self, '_setup_auth_nonce', None)
@@ -834,6 +1053,10 @@ class DesktopFixture:
                             observation['setup_nonce_sha256'] = scope['nonce_sha256']
                         owner.responses.append(observation)
                     delivered = super().send_bytes(content, status, content_type, cookie=cookie, disposition=disposition)
+                    admission_nonce = getattr(self, '_setup_admission_nonce', None)
+                    if admission_nonce is not None:
+                        owner.setup_admission_reply(admission_nonce, content, status, delivered)
+                        self._setup_admission_nonce = None
                     nonce = getattr(self, '_setup_auth_nonce', None)
                     if nonce is not None:
                         owner.setup_auth_reply(nonce, content, status, delivered)
@@ -1335,7 +1558,7 @@ class ManualDesktopFixture(DesktopFixture):
             item = patch.object(self.core, key, str(root / name))
             item.start()
             self._patches.append(item)
-        service = StationService(self.core)
+        service = StationService(self.core, auth_protocol_quiescent=True)
         service.cloud.transport = self.broker
         service.store.put('preferences', service.preferences() | {'pricingEnabled': False})
         service.auth.set_password(DEVICE_PASSWORD)
@@ -1348,8 +1571,10 @@ class ManualDesktopFixture(DesktopFixture):
                 'NO_UNFINISHED_PROFILE_SWITCH_WORK')
         original = self.service
         wrong = self._manual_profile('wrong')
+        admission = wrong.cloud.admit_auth({'intentId': str(uuid.uuid4()), 'kind': 'login',
+                                            'expectedContext': wrong.cloud.auth_context()})
         wrong.cloud.login({'storeSlug': 'another-store', 'email': 'manager@example.invalid',
-                           'password': STAFF_PASSWORD})
+                           'password': STAFF_PASSWORD, 'authReceipt': admission['authReceipt']})
         with original.store.db() as source, wrong.store.db() as destination:
             row = source.execute('SELECT ' + ','.join(MANUAL_COLUMNS) +
                                  ' FROM manual_item_requests WHERE request_id=?', (key,)).fetchone()
@@ -1438,14 +1663,25 @@ class ManualDesktopFixture(DesktopFixture):
         found = self.manual_kind('GET', value.path) or self.manual_kind('POST', value.path)
         return found[1] if found is not None else super().route(url)
 
-    def manual_begin(self, method, path, data=None):
+    def manual_begin(self, method, path, data=None, *, headers):
         found = self.manual_kind(method, path)
         require(found is not None, 'EXACT_OWNED_MANUAL_ROUTE')
         kind, route, ident = found
         service = self.service
+        if kind in MANUAL_OWNER_KINDS:
+            require(len(headers.get_all('X-SS-Auth-Context', [])) == 1, 'ONE_ACTUAL_MANUAL_OWNER_HEADER')
+        request_owner = manual_request_context({k.lower(): v for k, v in headers.items()}) if kind in MANUAL_OWNER_KINDS else None
+        global_saved = self.session_hash()
+        session_context = (fingerprint(request_owner['sessionId']) if request_owner['sessionId'] else None) if request_owner is not None else global_saved
         row = {'sequence': len(self.manual_rows), 'case_id': self.case_id, 'kind': kind,
                'method': method, 'route': route, 'request_id': ident if kind == 'status' else None,
-               'body_hash': None, 'session_context_sha256': self.session_hash(),
+               'body_hash': None, 'session_context_sha256': session_context,
+               'session_context_source': 'request_auth_context' if request_owner is not None else 'global_saved_diagnostic',
+               'global_saved_context_sha256': global_saved,
+               'manual_auth_context_sha256': fingerprint(request_owner) if request_owner is not None else None,
+               'manual_auth_header_sha256': hashlib.sha256(headers.get('X-SS-Auth-Context').encode('utf-8')).hexdigest()
+                   if request_owner is not None else None,
+               '_manual_auth_context': request_owner,
                'thread_id': threading.get_ident(), 'status': None, 'held': False, 'delivered': False,
                'barrier_kind': None, 'reply_sha256': None, 'has_input': False, 'has_raw': False,
                'has_display': False, 'shape_error': False, 'expected_error': None,
@@ -1510,6 +1746,10 @@ class ManualDesktopFixture(DesktopFixture):
         require(type(content) is bytes and len(content) <= 20_000_000, 'BOUNDED_REAL_MANUAL_REPLY')
         body = json.loads(content.decode('utf-8'))
         require(type(body) is dict, 'ACTUAL_REAL_JSON_OBJECT_REPLY')
+        if row['kind'] in MANUAL_OWNER_KINDS and (status == 200 or 'authContext' in body):
+            confirmed = auth_context_value(body.get('authContext'))
+            require(confirmed == row['_manual_auth_context'], 'REAL_HANDLER_CONFIRMS_EXACT_REQUEST_AUTH_CONTEXT')
+            row['confirmed_auth_context_sha256'] = fingerprint(confirmed)
         state = self._scope_state(row)
         row.update(status=status, reply_sha256=hashlib.sha256(content).hexdigest(),
                    has_input='input' in body, has_raw='requestBodyJson' in body,
@@ -1625,7 +1865,7 @@ class ManualDesktopFixture(DesktopFixture):
                 def dispatch_post(self, data):
                     found = owner.manual_kind(self.command, self.path)
                     if found is not None and self._manual_capture:
-                        self._manual_scope = owner.manual_begin(self.command, self.path, data)
+                        self._manual_scope = owner.manual_begin(self.command, self.path, data, headers=self.headers)
                         if self._manual_scope['kind'] in ('price', 'price_links'):
                             wire = getattr(self, '_price_wire', None)
                             require(wire is not None and wire.reads == 1 and wire.count > 0,
@@ -1656,7 +1896,7 @@ class ManualDesktopFixture(DesktopFixture):
                     self._manual_capture, self._manual_delivery, self._manual_scope = True, None, None
                     delivered = False
                     if self.command == 'GET':
-                        self._manual_scope = owner.manual_begin(self.command, self.path)
+                        self._manual_scope = owner.manual_begin(self.command, self.path, headers=self.headers)
                     try:
                         # This is the unchanged complete production handler, with
                         # real framing/origin/locks/profile/SQLite/error paths.

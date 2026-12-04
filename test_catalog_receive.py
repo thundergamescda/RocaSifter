@@ -18,6 +18,7 @@ from station_store import StationError
 import test_hosted_receive as base_tests
 from test_hosted_receive import ReceivingFixtureTransport
 from test_station_cloud import response
+from test_shared_trade import fixture_station,fixture_sign_in
 
 
 class CatalogReceivingFixtureTransport(ReceivingFixtureTransport):
@@ -169,9 +170,9 @@ class CatalogReceivingTests(unittest.TestCase):
 
     def test_two_computers_explicitly_authorize_same_catalog_operation_once(self):
         catalog=self.commit(self.new_plan());old=catalog['receipt'];other_root=self.root/'other-pc';other_root.mkdir()
-        with patch.object(core,'SETTINGS_FILE',str(other_root/'settings.json')):other=StationService(core)
-        other.store.put('preferences',other.preferences()|{'pricingEnabled':False});other.cloud=CloudClient(other.store.root,transport=self.remote)
-        session=other.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        with patch.object(core,'SETTINGS_FILE',str(other_root/'settings.json')):other=fixture_station(self,transport=self.remote)
+        other.store.put('preferences',other.preferences()|{'pricingEnabled':False})
+        session=fixture_sign_in(other.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
         fresh=other.import_csv('Name,Game,Price,Quantity\nFictional new price,Magic,12.50,2\n','independent.csv','labels')['receipt'];fresh['inventory_intent']='new'
         for card in fresh['cards']:card.update(reviewed=True,operator_price=True)
         other.store.save_receipt(fresh);fresh=other.intake_claims.select_existing(fresh['id'],{'revision':fresh['revision'],'physicalIntakeId':old['intake_claim']['physical_intake_id'],'physicalDeliveryVerified':True},session['sessionId'])['receipt']

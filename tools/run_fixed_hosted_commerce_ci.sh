@@ -460,6 +460,7 @@ required_evidence=(
   host-docker-boundary.json actual-container-boundaries.json owned-resource-cleanup.json
   unit-pos-credit-summary.json unit-pos-credit-tests.log
   unit-postgres-timing-summary.json unit-postgres-timing-tests.log
+  unit-pos-discovery-summary.json unit-pos-discovery-tests.log
 )
 
 sanitize() {

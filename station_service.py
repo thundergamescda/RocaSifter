@@ -83,9 +83,13 @@ class StoredResponse:
 
 
 class StationService:
-    def __init__(self, core):
+    def __init__(self, core, *, auth_protocol_quiescent=False):
         self.core = core
         self.profile = initialize_profile(Path(core.SETTINGS_FILE).parent, Path(core.SETTINGS_FILE))
+        if auth_protocol_quiescent is True:
+            # Trusted startup only, before any consumer caches this policy.
+            from station_cloud import CloudClient
+            self.profile = CloudClient.install_auth_protocol(self.profile._root, profile=self.profile, quiescent=True)
         self.store = Store(Path(core.SETTINGS_FILE).parent / 'station_data')
         self.vault = Vault(self.store.root)
         from station_cloud import CloudClient
@@ -409,7 +413,7 @@ class StationService:
                 self.store.save_receipt(receipt)
             return receipt
 
-    def add_manual_item(self, data, *, registered_only=False):
+    def add_manual_item(self, data, *, registered_only=False, _defer_pricing=False):
         # Trusted direct-service compatibility only. The public handler ALWAYS
         # calls execute_manual_item, which cannot auto-register or save early.
         # Registration commits before validation or any potentially saving work.
@@ -504,7 +508,7 @@ class StationService:
                 return receipt, False
 
             receipt, newly_saved = self.manual_recovery.commit(data, body_hash, payload_hash, build)
-            if newly_saved:
+            if newly_saved and not _defer_pricing:
                 try:
                     self.pricing.enqueue_receipt(copy.deepcopy(receipt))
                 except Exception:
@@ -519,7 +523,53 @@ class StationService:
                         self.manual_recovery.note_pricing(request_id, 'enqueued')
                     except Exception:
                         pass
-            return receipt
+            return (receipt, newly_saved) if _defer_pricing else receipt
+
+    def _owned_manual(self, context, action):
+        with self.cloud.manual_owner_guard(context) as owner:
+            try:
+                result = action()
+            except Exception as error:
+                error.auth_context = owner
+                raise
+            return dict(result, authContext=owner)
+
+    def owned_manual_pending(self, context):
+        return self._owned_manual(context, self.manual_item_pending)
+
+    def owned_manual_status(self, request_id, context):
+        return self._owned_manual(context, lambda: self.manual_item_status(request_id))
+
+    def owned_manual_register(self, data, context):
+        return self._owned_manual(context, lambda: self.register_manual_item(data))
+
+    def owned_manual_reconcile(self, data, context):
+        return self._owned_manual(context, lambda: self.reconcile_manual_item(data))
+
+    def owned_manual_acknowledge(self, data, context):
+        return self._owned_manual(context, lambda: self.acknowledge_manual_item(data))
+
+    def owned_manual_execute(self, data, context):
+        with self.cloud.manual_owner_guard(context) as owner:
+            try:
+                receipt, newly_saved = self.add_manual_item(data, registered_only=True, _defer_pricing=True)
+            except Exception as error:
+                error.auth_context = owner
+                raise
+            outcome = {'receipt': receipt, 'authContext': owner}
+        if not newly_saved:
+            return outcome
+        # Saved-before-pricing-error remains monotone. No provider work is held
+        # under the auth-owner OS lock. Already-saved replay never enqueues again.
+        try:
+            self.pricing.enqueue_receipt(copy.deepcopy(receipt))
+        except Exception:
+            try:self.manual_recovery.note_pricing(data['requestId'], 'retry_required')
+            except Exception:pass
+        else:
+            try:self.manual_recovery.note_pricing(data['requestId'], 'enqueued')
+            except Exception:pass
+        return outcome
 
     def register_manual_item(self, data):
         pref = self.preferences()

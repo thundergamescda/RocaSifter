@@ -13,7 +13,7 @@ from station_intake_claim import required_manifest,source_key_for
 from station_service import StationService
 from station_store import StationError
 from station_cloud import CloudClient,CloudError
-from test_shared_trade import TradeFixtureTransport
+from test_shared_trade import TradeFixtureTransport,fixture_station,fixture_sign_in
 
 
 class OriginalIntakeCaptureTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class OriginalIntakeCaptureTests(unittest.TestCase):
         for target,value in [('SETTINGS_FILE',str(self.root/'settings.json')),('OUTPUT_DIR',str(self.root/'outputs'))]:
             item=patch.object(core,target,value);item.start();self.addCleanup(item.stop)
         item=patch('requests.sessions.Session.request',side_effect=AssertionError('Live provider calls forbidden'));item.start();self.addCleanup(item.stop)
-        self.service=StationService(core);self.service.store.put('preferences',self.service.preferences()|{'pricingEnabled':False})
+        self.service=fixture_station(self);self.service.store.put('preferences',self.service.preferences()|{'pricingEnabled':False})
 
     def csv(self,text=None):
         return self.service.import_csv(text or 'Name,Game,Price,Quantity\nOriginal Card,Riftbound,3.13,2\n','fictional.csv','trade')['receipt']
@@ -88,9 +88,9 @@ class CentralIntakeClaimTests(unittest.TestCase):
     manual=OriginalIntakeCaptureTests.manual
 
     def connect(self):
-        self.remote=TradeFixtureTransport();self.service.cloud=CloudClient(self.service.store.root,transport=self.remote)
-        self.service.shared_trades.cloud=self.service.cloud
-        self.session=self.service.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        self.remote=TradeFixtureTransport();self.remote.trust_env=False
+        self.service.cloud.transport=self.remote
+        self.session=fixture_sign_in(self.service.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
 
     def prepare(self,receipt,**fields):
         return self.service.intake_claims.prepare(receipt['id'],{'revision':receipt['revision'],'physicalReference':'TAG-ORIGINAL','physicalDeliveryVerified':True,**fields},self.session['sessionId'])
@@ -108,7 +108,7 @@ class CentralIntakeClaimTests(unittest.TestCase):
         self.connect();receipt=self.csv();self.remote.drop_after.add('claim')
         with self.assertRaises(CloudError):self.prepare(receipt)
         old=self.service.store.receipt(receipt['id'])['intake_claim'];self.assertEqual(len(self.remote.claims),1)
-        service=StationService(core);service.cloud=CloudClient(service.store.root,transport=self.remote)
+        service=fixture_station(self,transport=self.remote)
         result=service.intake_claims.status(receipt['id'],self.session['sessionId'])
         self.assertEqual(result['receipt']['intake_claim']['request_key'],old['request_key']);self.assertEqual(len(self.remote.claims),1)
         self.assertEqual(service.cloud._intake_pending(),[])
@@ -202,8 +202,8 @@ class CentralIntakeClaimTests(unittest.TestCase):
     def test_same_source_on_other_pc_selects_same_central_claim_and_consumed_source_cannot_reissue(self):
         self.connect();receipt=self.csv();first=self.prepare(receipt)
         with patch.object(core,'SETTINGS_FILE',str(self.root/'other-pc/settings.json')):
-            other=StationService(core);other.cloud=CloudClient(other.store.root,transport=self.remote);other.shared_trades.cloud=other.cloud
-            session=other.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+            other=fixture_station(self,transport=self.remote)
+            session=fixture_sign_in(other.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
             copy_receipt=copy.deepcopy(receipt);other.store.save_receipt(copy_receipt)
             second=other.intake_claims.prepare(copy_receipt['id'],{'revision':copy_receipt['revision'],'physicalReference':'TAG-OTHER-PC','physicalDeliveryVerified':True},session['sessionId'])
             self.assertEqual(first['claim']['physical_intake_id'],second['claim']['physical_intake_id']);self.assertEqual(len(self.remote.claims),1)

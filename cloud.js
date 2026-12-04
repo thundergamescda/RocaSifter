@@ -30,6 +30,68 @@ let cloudSession={signedIn:false},cloudAccount=null,cloudSelected=null,cloudHeal
 let cloudCustomerKey='',cloudEntryKey='',cloudEntryVersion=0,cloudEntryCustomerId=null,cloudSearchTimer,cloudRefreshing=null;
 let cloudSearchSequence=0,cloudAccountSequence=0;
 let cloudMfa=null;
+let cloudAuthContext=null,cloudAdmissionTail=Promise.resolve(),cloudAuthLatest=null;
+const cloudAuthOwned=new Set();
+function cloudContext(value){
+ const keys=['version','installationId','generation','intentId','phase','sessionId','settled'];
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==keys.length||!keys.every(k=>Object.hasOwn(value,k))||value.version!==1||!Number.isSafeInteger(value.generation)||value.generation<0||!['ADMITTED','DISPATCHED','MFA_REQUIRED','SIGNED_IN','SIGNED_OUT','FAILED','INTERRUPTED'].includes(value.phase)||typeof value.settled!=='boolean'||value.settled===['ADMITTED','DISPATCHED'].includes(value.phase)||!['installationId','intentId'].every(k=>typeof value[k]==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value[k]))||(value.sessionId!==null&&(typeof value.sessionId!=='string'||!/^[a-f0-9]{32}$/.test(value.sessionId)))||((value.phase==='SIGNED_IN')!==(value.sessionId!==null)))throw Error('The desktop sign-in status could not be verified.');
+ return {...value};
+}
+function cloudSameOwner(left,right){return !!left&&!!right&&['version','installationId','generation','intentId'].every(k=>left[k]===right[k])}
+function cloudAuthOwn(){const token={revision:cloudRevision};cloudAuthOwned.add(token);cloudAuthLatest=token;return token}
+window.cloudAuthBusy=()=>cloudAuthOwned.size>0;
+window.cloudCurrentAuthContext=()=>cloudAuthContext?{...cloudAuthContext}:null;
+window.cloudAuthContextsEqual=(left,right)=>!!left&&!!right&&Object.keys(left).length===7&&Object.keys(right).length===7&&['version','installationId','generation','intentId','phase','sessionId','settled'].every(k=>Object.hasOwn(left,k)&&Object.hasOwn(right,k)&&left[k]===right[k]);
+window.cloudManualContext=async()=>{
+ if(cloudAuthOwned.size)throw Error('Wait for sign-in to finish before checking pending items.');
+ if(!cloudAuthContext){const revision=cloudRevision,value=cloudContext(await cloudApi('auth-context'));if(cloudAuthOwned.size||revision!==cloudRevision)throw Error('Sign-in changed. Refresh pending items.');cloudAuthContext=value}
+ if(!cloudAuthContext.settled)throw Error('Sign-in needs checking. Refresh the connection or sign out before continuing.');
+ return {...cloudAuthContext};
+};
+async function cloudAuthMutation(kind,data,token){
+ const admitted=cloudAdmissionTail.then(async()=>{
+  if(token.revision!==cloudRevision)throw Error('A newer sign-in action replaced this request.');
+  const expected=cloudAuthContext||cloudContext(await cloudApi('auth-context'));
+  if(token.revision!==cloudRevision)throw Error('A newer sign-in action replaced this request.');
+  if(kind==='logout'&&expected.phase==='SIGNED_IN'&&data.sessionId!==expected.sessionId)throw Error('The signed-in workspace changed. Refresh the connection before signing out.');
+  const request={intentId:crypto.randomUUID(),kind,expectedContext:expected};token.intentId=request.intentId;token.parentContext={...expected};if(data.challengeId)request.challengeId=data.challengeId;
+  const result=await cloudApi('auth-intents',request),context=cloudContext(result.authContext);
+  if(!result.authReceipt||result.authReceipt.installationId!==context.installationId||result.authReceipt.generation!==context.generation||result.authReceipt.intentId!==context.intentId)throw Error('The sign-in request could not be verified.');
+  token.admissionContext={...context};
+  if(token.revision===cloudRevision)cloudAuthContext=context;
+  return result;
+ });
+ cloudAdmissionTail=admitted.catch(()=>{});
+ const admission=await admitted;
+ if(token.revision!==cloudRevision)throw Error('A newer sign-in action replaced this request.');
+ const result=await cloudApi(kind,{...data,authReceipt:admission.authReceipt}),context=cloudContext(result.authContext);
+ if(!cloudSameOwner(context,admission.authContext)||!context.settled)throw Error('The sign-in result changed. Refresh before continuing.');
+ token.settledContext={...context};
+ if(token.revision===cloudRevision)cloudAuthContext=context;
+ return result;
+}
+async function cloudAuthEnd(token){
+ cloudAuthOwned.delete(token);
+ if(cloudAuthOwned.size)return;
+ const revision=cloudRevision,latest=cloudAuthLatest;
+ const stillCurrent=()=>revision===cloudRevision&&!cloudAuthOwned.size&&cloudAuthLatest===latest;
+ try{
+  if(!latest||latest.revision!==revision||!latest.intentId||!latest.parentContext)throw Error('Sign-in needs checking.');
+  const context=cloudContext(await cloudApi('auth-context'));if(!stillCurrent())return;
+  const parent=latest.parentContext;
+  if(context.intentId!==latest.intentId||context.installationId!==parent.installationId||context.generation!==parent.generation+1||
+     (latest.admissionContext&&!cloudSameOwner(context,latest.admissionContext))||
+     (latest.settledContext&&!window.cloudAuthContextsEqual(context,latest.settledContext)))throw Error('Sign-in changed.');
+  if(context.phase==='MFA_REQUIRED'){
+   // Actual current nonsecret status renders uncertain verification cancel-only.
+   const session=await cloudApi('session'),confirmed=cloudContext(session.authContext);if(!stillCurrent())return;
+   if(!window.cloudAuthContextsEqual(context,confirmed))throw Error('Sign-in changed.');
+   cloudSession=session;cloudHealthy=false;cloudRenderSession(false);
+  }
+  cloudAuthContext=context;
+  if(context.settled)window.manualAuthSettled?.();
+ }catch{if(stillCurrent())window.manualAuthUnconfirmed?.()}
+}
 function cloudResetView(message='Choose a customer to view their shared balance.'){
  window.clearTradeRecoveryForAuthChange?.();
  window.clearSharedTradeForAuthChange?.();
@@ -44,7 +106,7 @@ function cloudResetView(message='Choose a customer to view their shared balance.
 function cloudFormStart(form){const operation=Symbol();form.cloudOperation=operation;form.inert=true;return operation}
 function cloudFormEnd(form,operation){if(form.cloudOperation===operation){form.cloudOperation=null;form.inert=false}}
 async function cloudApi(path,data){
- const headers={'X-SS-Local-Session':cloudSession.sessionId||''};if(data!==undefined){headers['Content-Type']='application/json';if(path!=='login')data={...data,sessionId:data.sessionId??cloudSession.sessionId??''}}
+ const headers={'X-SS-Local-Session':cloudSession.sessionId||''};if(data!==undefined){headers['Content-Type']='application/json';if(!['login','auth-intents'].includes(path))data={...data,sessionId:data.sessionId??cloudSession.sessionId??''}}
  let response;try{response=await fetch('/api/cloud/'+path,{method:data===undefined?'GET':'POST',headers,body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'})}catch{const error=Error('The desktop service is not responding. Reopen the app and check saved shared actions before retrying.');error.offline=true;error.pendingRequired=['adjust','customer'].includes(path);throw error}
  let result;try{result=await response.json()}catch{throw Error('The desktop service is not responding. Reopen the app and check the shared history before retrying.')}
  if(!response.ok){const error=Error((result.errors||['The shared-credit action could not complete.']).join('\n'));error.status=response.status;error.offline=result.offline;error.pendingRequired=result.pendingRequired;error.sessionChanged=result.sessionChanged;error.mfaRestartRequired=result.mfaRestartRequired;error.code=result.code;error.physicalIntakeId=result.physicalIntakeId;error.receivingId=result.receivingId;error.tradeId=result.tradeId;throw error}return result;
@@ -132,7 +194,7 @@ async function cloudRefresh(){
  if(cloudRefreshing===cloudRevision)return;let revision=cloudRevision;cloudRefreshing=revision;
  $('cloudRefresh').disabled=true;$('cloudConnection').textContent='Checking store connection…';
  try{
-  const session=await cloudApi('session');if(revision!==cloudRevision)return;
+  const session=await cloudApi('session');if(revision!==cloudRevision)return;cloudAuthContext=cloudContext(session.authContext);
   if(cloudSession.signedIn&&session.signedIn&&(cloudSession.store!==session.store||cloudSession.role!==session.role||cloudSession.sessionId!==session.sessionId)){
    revision=++cloudRevision;cloudResetView();cloudRefreshing=revision;$('cloudRefresh').disabled=true;
   }
@@ -149,7 +211,7 @@ window.refreshCloudSetupSession=async()=>{
  if(!hostedProfile()||window.stationStopping)return false;
  let revision=cloudRevision;
  try{
-  const session=await cloudApi('session');if(revision!==cloudRevision)return false;
+  const session=await cloudApi('session');if(revision!==cloudRevision)return false;cloudAuthContext=cloudContext(session.authContext);
   if(cloudSession.signedIn&&(!session.signedIn||cloudSession.store!==session.store||cloudSession.role!==session.role||cloudSession.sessionId!==session.sessionId)){
    revision=++cloudRevision;cloudResetView();
   }
@@ -160,40 +222,40 @@ window.refreshCloudSetupSession=async()=>{
 };
 $('cloudRefresh').onclick=cloudRefresh;
 $('cloudLoginForm').onsubmit=async event=>{
- event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=++cloudRevision;
+ event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=++cloudRevision,auth=cloudAuthOwn();
  const credentials={storeSlug:$('cloudStore').value,email:$('cloudEmail').value,password:$('cloudPassword').value};$('cloudPassword').value='';
  cloudHealthy=false;cloudSession={signedIn:false};cloudResetView();cloudRenderSession();$('cloudMessage').textContent='';$('cloudLoginMessage').textContent='Signing in…';
- try{const session=await cloudApi('login',credentials);if(revision!==cloudRevision)return;cloudSession=session;$('cloudLoginMessage').textContent='';cloudHealthy=session.signedIn;cloudRenderSession(!session.signedIn);if(session.signedIn)await cloudRefresh();else if(session.mfaRequired)$('cloudMfaCode').focus()}
- catch(error){if(revision===cloudRevision)cloudManualRecoveryMessage($('cloudLoginMessage'),error)}finally{credentials.password='';cloudFormEnd(form,operation)}
+ try{const session=await cloudAuthMutation('login',credentials,auth);if(revision!==cloudRevision)return;cloudSession=session;$('cloudLoginMessage').textContent='';cloudHealthy=session.signedIn;cloudRenderSession(!session.signedIn);if(session.signedIn)await cloudRefresh();else if(session.mfaRequired)$('cloudMfaCode').focus()}
+ catch(error){if(revision===cloudRevision)cloudManualRecoveryMessage($('cloudLoginMessage'),error)}finally{credentials.password='';cloudFormEnd(form,operation);await cloudAuthEnd(auth)}
 };
 $('cloudMfaMethod').onchange=cloudMfaMethod;
 $('cloudMfaForm').onsubmit=async event=>{
- event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=cloudRevision,challengeId=cloudMfa?.challengeId;
+ event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=++cloudRevision,auth=cloudAuthOwn(),challengeId=cloudMfa?.challengeId;cloudResetView();
  let code=$('cloudMfaCode').value;$('cloudMfaCode').value='';$('cloudMfaMessage').textContent='Verifying…';
- try{if(!challengeId)throw Error('Sign in again to request verification.');const session=await cloudApi('mfa-verify',{challengeId,code});if(revision!==cloudRevision)return;cloudSession=session;cloudHealthy=session.signedIn;cloudRenderSession(false);await cloudRefresh()}
+ try{if(!challengeId)throw Error('Sign in again to request verification.');const session=await cloudAuthMutation('mfa-verify',{challengeId,code},auth);if(revision!==cloudRevision)return;cloudSession=session;cloudHealthy=session.signedIn;cloudRenderSession(false);await cloudRefresh()}
  catch(error){if(revision!==cloudRevision)return;if(error.mfaRestartRequired){cloudSession={signedIn:false};cloudHealthy=false;cloudRenderSession();cloudManualRecoveryMessage($('cloudLoginMessage'),error)}else cloudManualRecoveryMessage($('cloudMfaMessage'),error)}
- finally{code='';cloudFormEnd(form,operation)}
+ finally{code='';cloudFormEnd(form,operation);await cloudAuthEnd(auth)}
 };
 $('cloudMfaCancel').onclick=async()=>{
- const challengeId=cloudMfa?.challengeId;if(!challengeId)return;const revision=++cloudRevision;
+ const challengeId=cloudMfa?.challengeId;if(!challengeId)return;const revision=++cloudRevision,auth=cloudAuthOwn();
  cloudSession={signedIn:false};cloudHealthy=false;cloudResetView();cloudRenderSession();$('cloudLoginMessage').textContent='Cancelling sign-in…';
  const form=$('cloudLoginForm'),operation=cloudFormStart(form);
- try{const result=await cloudApi('mfa-cancel',{challengeId});if(revision===cloudRevision){cloudSession=result;cloudRenderSession();$(result.mfaRequired?'cloudMfaMessage':'cloudLoginMessage').textContent=result.message}}
+ try{const result=await cloudAuthMutation('mfa-cancel',{challengeId},auth);if(revision===cloudRevision){cloudSession=result;cloudRenderSession();$(result.mfaRequired?'cloudMfaMessage':'cloudLoginMessage').textContent=result.message}}
  catch(error){if(revision===cloudRevision)$('cloudLoginMessage').textContent=error.message+' Verification has been cleared from this page.'}
- finally{cloudFormEnd(form,operation)}
+ finally{cloudFormEnd(form,operation);await cloudAuthEnd(auth)}
 };
 $('cloudMfaClearLocal').onclick=async()=>{
- const challengeId=cloudMfa?.challengeId;if(!challengeId||!cloudMfa.cancelRequired)return;const revision=++cloudRevision,form=$('cloudMfaForm'),operation=cloudFormStart(form);
+ const challengeId=cloudMfa?.challengeId;if(!challengeId||!cloudMfa.cancelRequired)return;const revision=++cloudRevision,auth=cloudAuthOwn(),form=$('cloudMfaForm'),operation=cloudFormStart(form);cloudResetView();
  $('cloudMfaClearLocal').disabled=$('cloudMfaCancel').disabled=true;
- try{const result=await cloudApi('mfa-clear-local',{challengeId});if(revision!==cloudRevision)return;cloudSession=result;cloudHealthy=false;cloudRenderSession();$('cloudLoginMessage').textContent=result.message}
- catch(error){if(revision===cloudRevision)$('cloudMfaMessage').textContent=error.message}finally{$('cloudMfaClearLocal').disabled=$('cloudMfaCancel').disabled=false;cloudFormEnd(form,operation)}
+ try{const result=await cloudAuthMutation('mfa-clear-local',{challengeId},auth);if(revision!==cloudRevision)return;cloudSession=result;cloudHealthy=false;cloudRenderSession();$('cloudLoginMessage').textContent=result.message}
+ catch(error){if(revision===cloudRevision)$('cloudMfaMessage').textContent=error.message}finally{$('cloudMfaClearLocal').disabled=$('cloudMfaCancel').disabled=false;cloudFormEnd(form,operation);await cloudAuthEnd(auth)}
 };
 $('cloudSignOut').onclick=async()=>{
- const button=$('cloudSignOut'),sessionId=cloudSession.sessionId||'',challengeId=cloudMfa?.challengeId,revision=++cloudRevision;button.disabled=true;
+ const button=$('cloudSignOut'),sessionId=cloudSession.sessionId||'',challengeId=cloudMfa?.challengeId,revision=++cloudRevision,auth=cloudAuthOwn();button.disabled=true;
  cloudSession={signedIn:false};cloudHealthy=false;cloudResetView();$('cloudPassword').value='';cloudRenderSession(false);$('cloudConnection').textContent='Signing out on this computer…';
  const login=$('cloudLoginForm'),operation=cloudFormStart(login);
- try{const result=await cloudApi('logout',{sessionId,challengeId});if(revision!==cloudRevision)return;if(result.mfaRequired)cloudSession=result;cloudRenderSession();$('cloudMessage').textContent=result.message}
- catch(error){if(revision===cloudRevision)$('cloudMessage').textContent=error.message+' Sign-out could not be confirmed. Reopen the app and sign out before sharing this computer.'}finally{if(revision===cloudRevision)button.disabled=false;cloudFormEnd(login,operation)}
+ try{const result=await cloudAuthMutation('logout',{sessionId,challengeId},auth);if(revision!==cloudRevision)return;if(result.mfaRequired)cloudSession=result;cloudRenderSession();$('cloudMessage').textContent=result.message}
+ catch(error){if(revision===cloudRevision)$('cloudMessage').textContent=error.message+' Sign-out could not be confirmed. Reopen the app and sign out before sharing this computer.'}finally{if(revision===cloudRevision)button.disabled=false;cloudFormEnd(login,operation);await cloudAuthEnd(auth)}
 };
 $('cloudSearch').oninput=()=>{clearTimeout(cloudSearchTimer);cloudSearchTimer=setTimeout(()=>cloudLoadCustomers().catch(cloudUnavailable),300)};
 $('cloudCustomers').onclick=event=>{const button=event.target.closest('[data-cloud-customer]');if(button)cloudLoadAccount(button.dataset.cloudCustomer).catch(cloudUnavailable)};

@@ -21,7 +21,7 @@ from station_cloud import CloudClient,CloudError
 from station_service import StationService
 from station_store import StationError
 from test_shared_trade import TradeFixtureTransport
-from test_station_cloud import response,seed_historical_profile
+from test_station_cloud import response,seed_historical_profile,auth_login,auth_logout
 
 
 class ReceivingFixtureTransport(TradeFixtureTransport):
@@ -146,12 +146,12 @@ class HostedReceivingTests(unittest.TestCase):
             seed_historical_profile(self.root/'station_data')
         self.remote=self.transport_type();self.service=self.restart()
         self.service.store.put('preferences',self.service.preferences()|{'pricingEnabled':False})
-        self.session=self.service.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        self.session=auth_login(self.service.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
         self.profile={'stock':'2x1','layout':'side','dpi':203}
 
     def restart(self):
-        service=StationService(core);service.cloud=CloudClient(service.store.root,transport=self.remote)
-        service.shared_trades.cloud=service.cloud;return service
+        service=StationService(core,auth_protocol_quiescent=True);service.cloud.transport=self.remote;service.cloud.transport.trust_env=False
+        return service
 
     def receipt(self,text=None):
         receipt=self.service.import_csv(text or 'Name,Game,Price,Quantity\nFictional A,Magic,3.13,2\nFictional B,Riftbound,4.13,1\n','fictional-receiving.csv','labels',new_delivery=True)['receipt']
@@ -239,7 +239,7 @@ class HostedReceivingTests(unittest.TestCase):
         with self.assertRaises(StationError):self.service.save_receipt(receipt['id'],receipt)
         receipt['cards'][0]['qty']+=1;self.service.store.save_receipt(receipt)
         with self.assertRaises((CloudError,StationError)):self.service.hosted_receiving.status(receipt['id'],self.session['sessionId'])
-        self.service.store.save_receipt(original);self.service.cloud.logout();other=self.service.cloud.login({'storeSlug':'another-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        self.service.store.save_receipt(original);auth_logout(self.service.cloud);other=auth_login(self.service.cloud,{'storeSlug':'another-store','email':'manager@example.invalid','password':'fixture-staff-password'})
         for nonce in (self.session['sessionId'],other['sessionId']):
             with self.assertRaises(CloudError):self.service.hosted_receiving.status(receipt['id'],nonce)
         self.assertEqual(self.remote.stock_calls,0)

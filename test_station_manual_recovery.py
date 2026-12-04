@@ -6,6 +6,8 @@ import hashlib
 import multiprocessing
 from pathlib import Path
 import queue
+import threading
+import requests
 import tempfile
 import unittest
 import uuid
@@ -17,16 +19,51 @@ from station_profile import ProfilePolicyError, SERVICE_ORIGIN
 from station_service import StationService
 from station_store import Store, StationError
 import test_station as fixture_station
-from test_station_cloud import SharedFixtureTransport, fixture_tenant_id
+from test_station_cloud import SharedFixtureTransport, fixture_tenant_id, auth_login, auth_logout, admit
 from station_cloud import CloudError
 import sys
+
+
+def ready_station_setup(case):
+    """Same owned test_station fixture inputs, installed before consumers exist."""
+    case.temp=tempfile.TemporaryDirectory();case.addCleanup(case.temp.cleanup)
+    case.root=Path(case.temp.name)
+    case.settings=patch.object(core,'SETTINGS_FILE',str(case.root/'settings.json'))
+    case.settings.start();case.addCleanup(case.settings.stop)
+    case.outputs=patch.object(core,'OUTPUT_DIR',str(case.root/'outputs'))
+    case.outputs.start();case.addCleanup(case.outputs.stop)
+    case.service=StationService(core,auth_protocol_quiescent=True)
+    case.addCleanup(case.service.stop_event.set)
+
+
+def ready_http_setup(case):
+    """Actual production handler; every successful request carries real owner context."""
+    case.temp=tempfile.TemporaryDirectory();case.addCleanup(case.temp.cleanup)
+    case.path=Path(case.temp.name)
+    case.patcher=patch.object(core,'SETTINGS_FILE',str(case.path/'settings.json'))
+    case.patcher.start();case.addCleanup(case.patcher.stop)
+    outputs=patch.object(core,'OUTPUT_DIR',str(case.path/'outputs'))
+    outputs.start();case.addCleanup(outputs.stop)
+    case.server=core.HTTPServer(('127.0.0.1',0),core.RocaStationHandler)
+    case.addCleanup(case.server.server_close)
+    case.server.station=StationService(core,auth_protocol_quiescent=True)
+    case.addCleanup(case.server.station.stop_event.set)
+    case.thread=threading.Thread(target=case.server.serve_forever,daemon=True);case.thread.start()
+    def close_server():
+        case.server.shutdown();case.thread.join(10)
+        case.assertFalse(case.thread.is_alive(),'Owned manual HTTP server did not stop')
+    case.addCleanup(close_server)
+    case.base=f'http://127.0.0.1:{case.server.server_port}'
+    case.client=requests.Session();case.client.trust_env=False;case.addCleanup(case.client.close)
+    case.manual_context=case.server.station.cloud.auth_context()
+    case.client.headers['X-SS-Auth-Context']=json.dumps(case.manual_context,separators=(',',':'))
 
 
 def process_operation(home, data, operation, ready, go, result):
     """Distinct-process journal-aware writer; no provider or pricing activity."""
     with patch.object(core, 'SETTINGS_FILE', str(Path(home) / 'settings.json')), \
          patch.object(core, 'OUTPUT_DIR', str(Path(home) / 'outputs')):
-        service = StationService(core)
+        service = StationService(core, auth_protocol_quiescent=True)
         with patch.object(service.pricing, 'enqueue_receipt', return_value=None):
             ready.set()
             if not go.wait(10):
@@ -46,7 +83,7 @@ def process_first_binding(home, data, operation, ready, go, result):
     """Race only real profile/SQLite operations in distinct fictional processes."""
     with patch.object(core, 'SETTINGS_FILE', str(Path(home) / 'settings.json')), \
          patch.object(core, 'OUTPUT_DIR', str(Path(home) / 'outputs')):
-        service = StationService(core)
+        service = StationService(core, auth_protocol_quiescent=True)
         ready.set()
         if not go.wait(10):
             result.put({'operation': operation, 'error': 'START_TIMEOUT'})
@@ -63,8 +100,8 @@ def process_first_binding(home, data, operation, ready, go, result):
 
 
 class ManualRecoveryServiceTests(unittest.TestCase):
-    setUpBase = fixture_station.StationTests.setUp
-    tearDown = fixture_station.StationTests.tearDown
+    setUpBase = ready_station_setup
+    tearDown = unittest.TestCase.tearDown
     def manual_data(self, receipt=None, **item):
         data = fixture_station.StationTests.manual_data(self, receipt)
         data['item'].update(item)
@@ -97,7 +134,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         ack = self.register(data)
         self.assertEqual(ack['state'], 'pending')
         self.assertEqual(self.counts(), (0, 0, 0))
-        restarted = StationService(core)
+        restarted = StationService(core, auth_protocol_quiescent=True)
         self.assertEqual(restarted.manual_item_pending()['operations'][0]['requestId'], data['requestId'])
         self.assertEqual(restarted.manual_item_status(data['requestId'])['input']['item'], data['item'])
 
@@ -106,7 +143,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         self.register(data)
         saved = self.service.execute_manual_item(data)  # discard the browser acknowledgement
         original = self.counts()
-        restarted = StationService(core)
+        restarted = StationService(core, auth_protocol_quiescent=True)
         with patch.object(restarted.pricing, 'enqueue_receipt', return_value=None):
             again = restarted.execute_manual_item(data)
         outcome = restarted.reconcile_manual_item(data)
@@ -220,7 +257,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         with self.service.store.db() as db:
             db.execute('DELETE FROM manual_item_requests WHERE request_id=?', (data['requestId'],))
         counts = self.counts()
-        restarted = StationService(core)
+        restarted = StationService(core, auth_protocol_quiescent=True)
         self.assertEqual(restarted.register_manual_item(data)['state'], 'saved')
         self.assertEqual(restarted.execute_manual_item(data), body)
         self.assertEqual(self.service.store.receipt(saved['id']), body)
@@ -245,7 +282,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         data['game'] = 'Sports'
         self.register(data)
         saved = self.service.execute_manual_item(data)
-        restarted = StationService(core)
+        restarted = StationService(core, auth_protocol_quiescent=True)
         again = restarted.execute_manual_item(data)
         self.assertEqual(again['id'], saved['id'])
         self.assertEqual(again['cards'][0]['cert_number'], '000001234')
@@ -255,13 +292,13 @@ class ManualRecoveryServiceTests(unittest.TestCase):
     def test_actual_same_store_signout_and_reauthentication_preserve_durable_ownership(self):
         self.service.cloud.transport = SharedFixtureTransport()
         credentials = {'storeSlug': 'fictional-store', 'email': 'manager@example.invalid', 'password': 'fixture-staff-password'}
-        self.service.cloud.login(credentials)
+        auth_login(self.service.cloud,credentials)
         data = self.manual_data()
         self.register(data)
         original_session = self.service.cloud.status()['sessionId']
-        self.service.cloud.logout()
+        auth_logout(self.service.cloud,)
         self.assertEqual(self.service.manual_item_status(data['requestId'])['state'], 'pending')
-        self.service.cloud.login(credentials)
+        auth_login(self.service.cloud,credentials)
         self.assertNotEqual(self.service.cloud.status()['sessionId'], original_session)
         self.assertEqual(self.service.execute_manual_item(data)['cards'][0]['row_id'],
                          self.service.manual_recovery.row_id(data['requestId']))
@@ -277,7 +314,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         home = Path(temporary.name)
         with patch.object(core, 'SETTINGS_FILE', str(home / 'settings.json')), \
              patch.object(core, 'OUTPUT_DIR', str(home / 'outputs')):
-            other = StationService(core)
+            other = StationService(core, auth_protocol_quiescent=True)
         other.profile.bind_verified_store(fixture_tenant_id('fictional-store'), SERVICE_ORIGIN)
         original_profile = self.service.profile
         self.addCleanup(setattr, self.service, 'profile', original_profile)
@@ -376,11 +413,11 @@ class ManualRecoveryServiceTests(unittest.TestCase):
             (home / 'settings.json').write_text(json.dumps({'squareLocationId': 'fictional-location'}), encoding='utf-8')
             with patch.object(core, 'SETTINGS_FILE', str(home / 'settings.json')), \
                  patch.object(core, 'OUTPUT_DIR', str(home / 'outputs')):
-                legacy = StationService(core)
+                legacy = StationService(core, auth_protocol_quiescent=True)
                 self.assertEqual(legacy.profile.mode, 'legacy_compatibility')
                 data = self.manual_data()
                 self.assertEqual(legacy.register_manual_item(data)['state'], 'pending')
-                reopened = StationService(core)
+                reopened = StationService(core, auth_protocol_quiescent=True)
                 self.assertEqual(reopened.profile.mode, 'legacy_compatibility')
                 with patch.object(reopened.pricing, 'enqueue_receipt', return_value=None):
                     saved = reopened.execute_manual_item(data)
@@ -393,14 +430,14 @@ class ManualRecoveryServiceTests(unittest.TestCase):
             home = Path(folder)
             with patch.object(core, 'SETTINGS_FILE', str(home / 'settings.json')), \
                  patch.object(core, 'OUTPUT_DIR', str(home / 'outputs')):
-                other = StationService(core)
+                other = StationService(core, auth_protocol_quiescent=True)
                 status = other.manual_item_status(data['requestId'])
                 self.assertEqual(status['state'], 'unknown')
                 self.assertNotIn('input', status)
                 with self.assertRaises(ManualRecoveryError):
                     other.execute_manual_item(data)
                 self.assertEqual(other.store.summaries(), [])
-        returned = StationService(core)
+        returned = StationService(core, auth_protocol_quiescent=True)
         self.assertEqual(returned.manual_item_status(data['requestId'])['input']['item'], data['item'])
         with patch.object(returned.pricing, 'enqueue_receipt', return_value=None):
             self.assertEqual(len(returned.execute_manual_item(data)['cards']), 1)
@@ -415,7 +452,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         with self.service.store.db() as db:
             db.execute('CREATE TABLE unexpected_manual_authority (value TEXT)')
         with self.assertRaises(ProfilePolicyError):
-            StationService(core)
+            StationService(core, auth_protocol_quiescent=True)
 
     def test_independent_sqlite_writer_blocks_execute_until_its_transaction_releases(self):
         data = self.manual_data()
@@ -508,7 +545,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
                 home = Path(folder)
                 with patch.object(core, 'SETTINGS_FILE', str(home / 'settings.json')), \
                      patch.object(core, 'OUTPUT_DIR', str(home / 'outputs')):
-                    service = StationService(core)
+                    service = StationService(core, auth_protocol_quiescent=True)
                     remote = SharedFixtureTransport()
                     service.cloud.transport = remote
                     data = self.manual_data()
@@ -522,19 +559,19 @@ class ManualRecoveryServiceTests(unittest.TestCase):
                     policy = service.profile._root / 'profile-policy.json'
                     policy_bytes = policy.read_bytes()
                     with self.assertRaises(CloudError) as caught:
-                        service.cloud.login(credentials)
+                        auth_login(service.cloud,credentials)
                     self.assertEqual(caught.exception.code, 'MANUAL_RECOVERY_BEFORE_STORE_BINDING')
                     self.assertEqual(policy.read_bytes(), policy_bytes)
                     self.assertIsNone(service.profile.binding())
                     self.assertIsNone(service.cloud._saved())
-                    self.assertTrue(remote.sessions)  # remote auth may already have completed
+                    self.assertEqual(remote.sessions,{})  # available provider revoked only the rejected issued token
                     self.assertEqual(service.manual_item_status(data['requestId']), before)
                     if state != 'saved':
                         self.assertIn('input', before)
                     if state == 'pending':
                         self.assertTrue(service.reconcile_manual_item(data)['provenNotSaved'])
                     service.acknowledge_manual_item(data)
-                    self.assertTrue(service.cloud.login(credentials)['signedIn'])
+                    self.assertTrue(auth_login(service.cloud,credentials)['signedIn'])
                     self.assertEqual(service.profile.binding()['tenant_id'], fixture_tenant_id('fictional-store'))
 
     def test_distinct_process_registration_and_first_binding_linearize_without_orphaning(self):
@@ -587,8 +624,8 @@ class ManualRecoveryServiceTests(unittest.TestCase):
                 values.extend(ids(item)) if isinstance(item, unittest.TestSuite) else values.append(item.id())
             return values
         loaded = ids(suite)
-        self.assertEqual(len(loaded), 36)
-        self.assertEqual(len(set(loaded)), 36)
+        self.assertEqual(len(loaded), 40)
+        self.assertEqual(len(set(loaded)), 40)
         self.assertEqual({value.split('.')[-2] for value in loaded},
                          {'ManualRecoveryServiceTests', 'ManualRecoveryHTTPTests'})
 
@@ -699,7 +736,7 @@ class ManualRecoveryServiceTests(unittest.TestCase):
             home = Path(folder)
             with patch.object(core, 'SETTINGS_FILE', str(home / 'settings.json')), \
                  patch.object(core, 'OUTPUT_DIR', str(home / 'outputs')):
-                other = StationService(core)
+                other = StationService(core, auth_protocol_quiescent=True)
             with patch.object(self.service, 'profile', other.profile):
                 held = self.service.manual_item_status(data['requestId'])
                 self.assertEqual(held['state'], 'held')
@@ -723,9 +760,115 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         self.assertEqual(self.service.store.receipt(saved['id'])['id'], saved['id'])
 
 
+    def test_DAIM01_auth_tombstone_changes_request_owner_without_changing_journal_owner(self):
+        data=self.manual_data(card_name='Private retained original')
+        before=self.service.cloud.auth_context()
+        registered=self.service.owned_manual_register(data,before)
+        self.assertEqual(registered['authContext'],before)
+        retained=self.service.manual_item_status(data['requestId'])
+        auth_logout(self.service.cloud)
+        current=self.service.cloud.auth_context()
+        self.assertNotEqual(current,before);self.assertEqual(self.counts(),(0,0,0))
+        with self.assertRaises(CloudError) as caught:self.service.owned_manual_status(data['requestId'],before)
+        self.assertEqual(caught.exception.code,'AUTH_CONTEXT_CHANGED')
+        self.assertEqual(self.service.manual_item_status(data['requestId']),retained)
+        recovered=self.service.owned_manual_status(data['requestId'],current)
+        self.assertEqual(recovered['authContext'],current);self.assertEqual(recovered['input']['item'],data['item'])
+        saved=self.service.owned_manual_execute(data,current)
+        self.assertEqual(saved['authContext'],current)
+        again=self.service.owned_manual_execute(data,current)
+        self.assertEqual(again['receipt']['id'],saved['receipt']['id'])
+        self.assertEqual(self.counts(),(1,1,1))
+
+    def test_DAIM02_pending_read_proof_stays_request_bound_after_auth_owner_changes(self):
+        data=self.manual_data(card_name='Private earlier snapshot')
+        context=self.service.cloud.auth_context()
+        self.service.owned_manual_register(data,context)
+        snapshot=self.service.owned_manual_pending(context)
+        self.assertEqual(snapshot['authContext'],context)
+        self.assertEqual(snapshot['operations'][0]['input']['item'],data['item'])
+        auth_logout(self.service.cloud)
+        current=self.service.cloud.auth_context()
+        # The actual old response remains truthful; it is not retrospectively relabeled.
+        self.assertEqual(snapshot['authContext'],context);self.assertNotEqual(snapshot['authContext'],current)
+        with self.assertRaises(CloudError):self.service.owned_manual_pending(context)
+        self.assertEqual(self.service.owned_manual_pending(current)['authContext'],current)
+
+    def test_DAIM03_saved_outcome_and_old_reply_survive_auth_during_postcommit_pricing_error(self):
+        data=self.manual_data(card_name='Saved before pricing')
+        context=self.service.cloud.auth_context()
+        self.service.owned_manual_register(data,context)
+        enqueue_entered=threading.Event();release_enqueue=threading.Event();auth_done=threading.Event()
+        values=[];errors=[];auth_values=[]
+        def enqueue(receipt):
+            enqueue_entered.set()
+            if not release_enqueue.wait(10):raise AssertionError('ENQUEUE_RELEASE_TIMEOUT')
+            raise RuntimeError('Owned pricing dispatch failure after local commit')
+        def execute():
+            try:values.append(self.service.owned_manual_execute(data,context))
+            except BaseException as error:errors.append(('execute',type(error).__name__))
+        def change_owner():
+            try:auth_values.append(auth_logout(self.service.cloud,expected_context=context))
+            except BaseException as error:errors.append(('auth',type(error).__name__))
+            finally:auth_done.set()
+        first=threading.Thread(target=execute,daemon=True);second=threading.Thread(target=change_owner,daemon=True)
+        def close():
+            release_enqueue.set()
+            if first.ident is not None:first.join(10)
+            if second.ident is not None:second.join(10)
+            self.assertFalse(first.is_alive() or second.is_alive())
+        self.addCleanup(close)
+        with patch.object(self.service.pricing,'enqueue_receipt',side_effect=enqueue):
+            first.start();self.assertTrue(enqueue_entered.wait(5))
+            self.assertEqual(self.service.manual_item_status(data['requestId'])['state'],'saved')
+            self.assertEqual(self.counts(),(1,1,1))
+            second.start()
+            self.assertTrue(auth_done.wait(5),'Pricing must not retain the owner guard')
+            self.assertFalse(release_enqueue.is_set())
+            current=self.service.cloud.auth_context()
+            self.assertNotEqual(current,context);self.assertEqual(current['phase'],'SIGNED_OUT')
+            release_enqueue.set();first.join(10);second.join(10)
+        self.assertFalse(first.is_alive() or second.is_alive());self.assertEqual(errors,[])
+        self.assertEqual(len(auth_values),1);self.assertEqual(len(values),1)
+        self.assertEqual(values[0]['authContext'],context)
+        self.assertEqual(self.service.cloud.auth_context(),current)
+        self.assertEqual(self.service.manual_item_status(data['requestId'])['state'],'saved')
+        repeated=self.service.owned_manual_execute(data,current)
+        self.assertEqual(repeated['receipt']['id'],values[0]['receipt']['id'])
+        self.assertEqual(self.counts(),(1,1,1))
+
+    def test_DAIM04_quiescent_upgrade_reconstructs_consumers_and_preserves_real_manual_anchor(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home=Path(folder)
+            with patch.object(core,'SETTINGS_FILE',str(home/'settings.json')), \
+                 patch.object(core,'OUTPUT_DIR',str(home/'outputs')):
+                old=StationService(core)
+                self.addCleanup(old.stop_event.set)
+                data=self.manual_data(card_name='Owned pre-protocol journal')
+                old.register_manual_item(data)
+                before=old.manual_item_status(data['requestId'])
+                with old.profile.manual_recovery_guard() as anchor:original_anchor=anchor
+                with old.store.db() as db:
+                    rows=[dict(row) for row in db.execute('SELECT * FROM manual_item_requests ORDER BY request_id')]
+                old.stop_event.set()  # fixture maintenance boundary; no HTTP consumer was started.
+                upgraded=StationService(core,auth_protocol_quiescent=True)
+                self.addCleanup(upgraded.stop_event.set)
+                self.assertEqual(upgraded.profile.auth_protocol()['state'],'READY')
+                self.assertEqual(upgraded.cloud.profile.safe_snapshot(),upgraded.profile.safe_snapshot())
+                with upgraded.profile.manual_recovery_guard() as anchor:self.assertEqual(anchor,original_anchor)
+                with upgraded.store.db() as db:
+                    self.assertEqual([dict(row) for row in db.execute('SELECT * FROM manual_item_requests ORDER BY request_id')],rows)
+                self.assertEqual(upgraded.manual_item_status(data['requestId']),before)
+                current=upgraded.cloud.auth_context()
+                proof=upgraded.owned_manual_status(data['requestId'],current)
+                self.assertEqual(proof['authContext'],current);self.assertEqual(proof['input']['item'],data['item'])
+                # Setup exercises the reconstructed READY consumer, not an old cached policy.
+                self.assertIsInstance(upgraded.setup.snapshot(''),dict)
+
+
 class ManualRecoveryHTTPTests(unittest.TestCase):
-    setUpBase = fixture_station.AdminHTTPTests.setUp
-    tearDown = fixture_station.AdminHTTPTests.tearDown
+    setUpBase = ready_http_setup
+    tearDown = unittest.TestCase.tearDown
     post = fixture_station.AdminHTTPTests.post
 
     def setUp(self):
@@ -762,7 +905,7 @@ class ManualRecoveryHTTPTests(unittest.TestCase):
         self.assertEqual(self.post('/api/manual-items/register', data).status_code, 200)
         saved = self.post('/api/manual-items', data)
         self.assertEqual(saved.status_code, 200)
-        self.assertEqual(set(saved.json()), {'receipt'})
+        self.assertEqual(set(saved.json()), {'receipt','authContext'});self.assertEqual(saved.json()['authContext'],self.manual_context)
         self.assertEqual(len(saved.json()['receipt']['cards']), 1)
 
 

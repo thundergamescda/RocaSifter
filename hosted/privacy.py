@@ -24,6 +24,7 @@ SCOPE_LIMITATIONS = [
     'Receiving operations, plan revisions, requests, outcomes, exceptions and safe step/proof metadata are selected only for accepted-trade receiving on that same consumed, customer-bound claim. Inventory-only operations, unlinked operations and competing drafts are withheld for separate owner review.',
     'Plan-intent hashes and retirement metadata require an explicitly classified accepted-trade intent matching that consumed claim\'s bound trade and receipt hash. Legacy unclassified intents, inventory-only intents, competing drafts and unregistered retirement tombstones are withheld for separate owner review.',
     'Receiving JSON is an explicit reviewed-field projection. Raw catalog parents/siblings, encrypted provider bodies, staff session bindings and authorization material are excluded; stored plan/receipt/proof hashes refer to original evidence, not the projected copy.',
+    'Discovery projections include only order items and dispatch receipts with exact order-resource equality joined to same-store, same-customer, effect-backed POS observations. Refund discovery hints and dispatches lack an independent native refund-source ownership edge and remain tenant-only for owner review, even if a JSON event hint matches. Independently linked POS refund records remain in their own dataset. Other unproved records, discovery runs, page-wide data, cursors and session bindings are withheld.',
     'Local desktop databases, pending journals, scanner files, printer queues, generated files and previous downloads are not inspected.',
     'Backups, support copies, unlinked events and records held by Square or other providers are not searched. This export makes no provider calls.',
     'Staff credentials, passwords, sessions, MFA/recovery material and provider tokens are excluded. Customer-related audit details use an explicit field projection.',
@@ -168,6 +169,34 @@ POS_INTEGRITY = (
     "SELECT 1 FROM ss_pos_credit_resolutions r JOIN ss_pos_credit_effects e ON e.tenant_id=r.tenant_id AND e.id=r.effect_id WHERE r.tenant_id=%(tenant)s AND (r.customer_id=%(customer)s OR e.customer_id=%(customer)s) AND r.customer_id IS DISTINCT FROM e.customer_id LIMIT 1",
     "SELECT 1 FROM ss_credit_order_owners o LEFT JOIN ss_pos_credit_effects e ON e.tenant_id=o.tenant_id AND e.id=o.owner_id WHERE o.tenant_id=%(tenant)s AND o.domain='POS' AND (o.customer_id=%(customer)s OR e.customer_id=%(customer)s) AND (e.id IS NULL OR o.customer_id IS DISTINCT FROM e.customer_id OR o.environment<>e.environment OR o.merchant_id<>e.merchant_id OR o.order_id<>e.order_id) LIMIT 1",
 )
+# Operational discovery records require an existing validated customer/effect edge.
+# Discovery installation/enablement flags never hide retained installed evidence.
+OWN_DISCOVERY_ITEMS = """SELECT di.id FROM ss_discovery_items di
+ JOIN ss_discovery_runs dr ON dr.tenant_id=di.tenant_id AND dr.id=di.run_id
+ WHERE di.tenant_id=%(tenant)s AND EXISTS(
+  SELECT 1 FROM ss_pos_credit_observations o JOIN ss_pos_credit_effects e
+   ON e.tenant_id=o.tenant_id AND e.id=o.effect_id AND e.customer_id=o.customer_id
+  WHERE o.tenant_id=di.tenant_id AND o.customer_id=%(customer)s AND e.customer_id=%(customer)s
+   AND o.facts->>'event_id'=di.event_id
+   AND di.kind='order' AND di.resource_id=o.order_id
+   AND o.environment=dr.plan->>'environment' AND o.merchant_id=dr.plan->>'merchant_id'
+   AND NOT EXISTS(SELECT 1 FROM ss_pos_credit_observations other
+    WHERE other.tenant_id=di.tenant_id AND other.facts->>'event_id'=di.event_id
+     AND other.customer_id IS NOT NULL AND other.customer_id<>o.customer_id))"""
+DISCOVERY_DATASETS = (
+    dataset('pos_discovery_items',
+            'i.id,i.run_id,i.epoch,i.kind,i.resource_id,i.hint_sha256,i.latest_hint_sha256,'
+            'i.dirty,i.result_state,i.result_code,i.created_at',
+            'ss_discovery_items i', f'i.tenant_id=%(tenant)s AND i.id IN ({OWN_DISCOVERY_ITEMS})',
+            'i.created_at,i.id'),
+    dataset('pos_discovery_dispatches',
+            'd.id,d.item_id,d.event_id,d.attempt,d.control_revision,d.authority_sha256,d.authorized_at',
+            'ss_discovery_dispatches d JOIN ss_discovery_items i '
+            'ON i.tenant_id=d.tenant_id AND i.run_id=d.run_id AND i.id=d.item_id AND i.event_id=d.event_id',
+            f'd.tenant_id=%(tenant)s AND i.id IN ({OWN_DISCOVERY_ITEMS})', 'd.authorized_at,d.id'),
+)
+DISCOVERY_DATASET_NAMES = tuple(item.name for item in DISCOVERY_DATASETS)
+
 AUDIT_DETAIL_FIELDS = frozenset(('customer_id','entry_id','credit_entry_id','reservation_id','amount_cents','restored_cents',
     'kind','offer_type','code','order_version','version','line_count','receipt_hash','terms_hash','proof_hash','discount_uid',
     'policy_reference','export_id','purpose','verification_method','case_reference_sha256','outcome','failure_code',
@@ -313,7 +342,8 @@ class Privacy:
         if (not isinstance(data,dict) or set(data)!={'start_audit_id','content_chain_sha256','record_counts'}
                 or type(data['start_audit_id']) is not int or data['start_audit_id']<1
                 or not isinstance(data['content_chain_sha256'],str) or not re.fullmatch('[a-f0-9]{64}',data['content_chain_sha256'])
-                or not isinstance(data['record_counts'],dict) or set(data['record_counts']) not in (set(DATASET_NAMES),set(DATASET_NAMES+POS_DATASET_NAMES))
+                or not isinstance(data['record_counts'],dict) or set(data['record_counts']) not in (set(DATASET_NAMES),set(DATASET_NAMES+POS_DATASET_NAMES),
+                    set(DATASET_NAMES+POS_DATASET_NAMES+DISCOVERY_DATASET_NAMES))
                 or any(type(count) is not int or count<0 for count in data['record_counts'].values())):
             raise ServiceError('A complete counted and hash-verified export footer is required.')
         with self.database.transaction() as db:
@@ -380,6 +410,11 @@ class Export:
                 self.check()
                 if self.db.execute('/* privacy-pos-integrity */ '+query,self.params).fetchone():
                     raise ServiceError('Linked POS credit evidence is inconsistent. Owner review is required before export.',409)
+        from .pos_discovery_schema import readiness as discovery_readiness
+        if discovery_readiness(self.db)=='installed':
+            # Optional installed evidence is selected even while processing is OFF.
+            self.datasets=self.datasets+DISCOVERY_DATASETS
+            self.counts.update({name:0 for name in DISCOVERY_DATASET_NAMES})
         # Foreign keys prove tenant links, not that a corrupted association belongs
         # to the same customer. Fail rather than exporting a cross-customer edge.
         checks=(

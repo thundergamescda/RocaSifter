@@ -154,7 +154,8 @@ def native_admin_workspace_change(ctx):
 def wait_native_logout_setup(ctx, page, cap):
     page_id = ctx.pages.index(page)
     ctx.check(cap['_page'] is page and cap['old_service_context_sha256'] is not None
-              and cap['_auth_request'] is None, 'OLD_SIGNED_IN_CONTEXT_REQUIRED_FOR_PRIMING')
+              and cap['_admission_request'] is None and cap['_auth_request'] is None,
+              'OLD_SIGNED_IN_CONTEXT_REQUIRED_FOR_PRIMING')
 
     def ready():
         target = ctx._requests.get(cap['_target_request'])
@@ -164,7 +165,7 @@ def wait_native_logout_setup(ctx, page, cap):
                 and target['owned_page_id'] == page_id and target['terminal'] is None
                 and target['request_started_at'] >= cap['gesture_started_at']
                 and target['session_context_sha256'] == cap['old_service_context_sha256']
-                and cap['_auth_request'] is None
+                and cap['_admission_request'] is None and cap['_auth_request'] is None
                 and any(row['contract_id'] == cap['id'] and row['target']
                     and row['client_request_sequence'] == target['sequence']
                     and row['nonce_sha256'] == target['setup_nonce_sha256']
@@ -354,6 +355,10 @@ def public_auth_reply(ctx, response, *, challenge):
         elif type(value) is list:
             stack.extend(value)
     ctx.check(type(body) is dict and body.get('signedIn') is (not challenge), 'EXPECTED_NATIVE_AUTH_STATE')
+    from tools.desktop_label_browser_fixture import auth_context_value
+    context = auth_context_value(body.get('authContext'))
+    ctx.check(context['settled'] and context['phase'] == ('MFA_REQUIRED' if challenge else 'SIGNED_IN'),
+              'NATIVE_AUTH_REPLY_HAS_REAL_SETTLED_DURABLE_OWNER')
     if challenge:
         ctx.check(body.get('mfaRequired') is True and 'totp' in body.get('methods', [])
                   and re.fullmatch(r'[a-f0-9]{32}', body.get('challengeId', '')) is not None,

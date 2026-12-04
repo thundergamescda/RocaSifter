@@ -19,6 +19,42 @@ from hosted.trades import normalize_lines,calculate_offer
 from intake_manifest import validate_manifest,manifest_digest,semantic_fingerprint,source_lines
 
 
+def fixture_station(test, *, transport=None):
+    """New service in this test's owned temporary profile, before consumers.
+
+    This is fixture setup, never production startup or old-process detection.
+    Already-installed restarts do not re-attest an installation cutoff.
+    """
+    from station_profile import initialize_profile
+    home = Path(core.SETTINGS_FILE).resolve().parent
+    owned = test.root.resolve()
+    if home != owned and owned not in home.parents:
+        raise AssertionError('Fixture settings must remain in the owned temporary tree')
+    policy = initialize_profile(home, Path(core.SETTINGS_FILE))
+    if policy.auth_protocol() is None:
+        CloudClient.install_auth_protocol(policy._root, profile=policy, quiescent=True)
+    service = StationService(core)
+    if transport is not None:
+        transport.trust_env = False
+        service.cloud.transport = transport
+    return service
+
+
+def fixture_sign_in(client, credentials):
+    context = client.auth_context()
+    admitted = client.admit_auth({'intentId': str(uuid.uuid4()), 'kind': 'login',
+                                 'expectedContext': context})
+    return client.login(dict(credentials, authReceipt=admitted['authReceipt']))
+
+
+def fixture_sign_out(client):
+    context = client.auth_context()
+    admitted = client.admit_auth({'intentId': str(uuid.uuid4()), 'kind': 'logout',
+                                 'expectedContext': context})
+    return client.logout(expected_session_id=context['sessionId'] or '',
+                         auth_receipt=admitted['authReceipt'])
+
+
 class TradeFixtureTransport(SharedFixtureTransport):
     """A strict local fixture; real hosted transactions have separate PG tests."""
     def __init__(self):
@@ -174,13 +210,12 @@ class SharedTradeTests(unittest.TestCase):
             seed_historical_profile(self.root/'station_data')
         self.remote=TradeFixtureTransport();self.service=self.restart()
         self.service.store.put('preferences',self.service.preferences()|{'pricingEnabled':False})
-        self.session=self.service.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        self.session=fixture_sign_in(self.service.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
         created=self.service.cloud.create_customer({'request_key':'fixture-customer','display_name':'Fictional Trade Customer','permission_confirmed':True})
         self.customer=created['customer_id']
 
     def restart(self):
-        service=StationService(core);service.cloud=CloudClient(service.store.root,transport=self.remote)
-        service.shared_trades.cloud=service.cloud;return service
+        return fixture_station(self,transport=self.remote)
 
     def receipt(self):
         receipt=self.service.import_csv('Name,Game,Set,Number,Condition,Printing,Language,Price,Quantity\nFictional Trade,Riftbound,Fixture,001,Near Mint,Normal,English,8.13,2\n','fictional-trade.csv','trade',new_delivery=True)['receipt']
@@ -280,7 +315,7 @@ class SharedTradeTests(unittest.TestCase):
             with self.assertRaisesRegex(StationError,'Confirm customer agreement and physical receipt'):
                 self.service.shared_trades.accept(ident,valid|fields,self.session['sessionId'])
         self.assertNotIn('accept_key',self.service.store.receipt(ident)['shared_trade'])
-        self.service.cloud.logout();self.session=self.service.cloud.login({'storeSlug':'fictional-store','email':'buyer@example.invalid','password':'fixture-staff-password'})
+        fixture_sign_out(self.service.cloud);self.session=fixture_sign_in(self.service.cloud,{'storeSlug':'fictional-store','email':'buyer@example.invalid','password':'fixture-staff-password'})
         with self.assertRaises(CloudError) as caught:self.accept(prepared)
         self.assertEqual(caught.exception.status,403);self.assertEqual(self.remote.issuances,0)
 
@@ -301,7 +336,7 @@ class SharedTradeTests(unittest.TestCase):
         self.assertEqual(result['trade']['state'],'voided');self.assertFalse(locked(result['receipt']));self.assertEqual(self.remote.issuances,0)
 
     def test_wrong_store_or_stale_session_cannot_recover_or_change_trade(self):
-        prepared=self.prepare();self.service.cloud.logout();other=self.service.cloud.login({'storeSlug':'another-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        prepared=self.prepare();fixture_sign_out(self.service.cloud);other=fixture_sign_in(self.service.cloud,{'storeSlug':'another-store','email':'manager@example.invalid','password':'fixture-staff-password'})
         with self.assertRaises(CloudError):self.service.shared_trades.status(prepared['receipt']['id'],self.session['sessionId'])
         with self.assertRaises(CloudError):self.service.shared_trades.status(prepared['receipt']['id'],other['sessionId'])
         self.assertEqual(self.remote.issuances,0)
@@ -402,7 +437,7 @@ class SharedTradeTests(unittest.TestCase):
         original=self.receipt();first=self.accept(self.prepare(original));source=first['receipt']['shared_trade']['source_reference']
         with patch.object(core,'SETTINGS_FILE',str(self.root/'other-desktop'/'settings.json')):
             other=self.restart();other.store.put('preferences',other.preferences()|{'pricingEnabled':False})
-            session=other.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+            session=fixture_sign_in(other.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
             copied=copy.deepcopy(original);copied.pop('shared_trade',None);copied['purchase']=None;other.store.save_receipt(copied)
             copied=other.intake_claims.prepare(copied['id'],{'revision':copied['revision'],'physicalIntakeId':first['receipt']['intake_claim']['physical_intake_id'],'physicalDeliveryVerified':True},session['sessionId'])['receipt']
             bound=other.shared_trades.prepare(copied['id'],{'revision':copied['revision'],'customerId':self.customer},session['sessionId'])
@@ -412,7 +447,7 @@ class SharedTradeTests(unittest.TestCase):
         # must not be deduplicated into that unrelated accepted receipt.
         with patch.object(core,'SETTINGS_FILE',str(self.root/'collision-desktop'/'settings.json')):
             other=self.restart();other.store.put('preferences',other.preferences()|{'pricingEnabled':False})
-            session=other.cloud.login({'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+            session=fixture_sign_in(other.cloud,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
             collision=other.import_csv('Name,Game,Price,Quantity\nDifferent original stack,Riftbound,8.13,2\n','different.csv','trade')['receipt']
             collision['id']=original['id'];collision['cards'][0]['reviewed']=True
             other.store.save_receipt(collision)

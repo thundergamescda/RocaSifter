@@ -29,13 +29,14 @@ class AuthorizationPending(Exception):
 
 
 class Reconciler:
-    def __init__(self, database, square, *, enabled=False, pos_enabled=False, lease_seconds=90, max_attempts=8):
-        if type(enabled) is not bool or type(pos_enabled) is not bool or type(lease_seconds) is not int or not 30 <= lease_seconds <= 600 or type(max_attempts) is not int or not 1 <= max_attempts <= 20:
+    def __init__(self, database, square, *, enabled=False, pos_enabled=False, discovery_enabled=False, lease_seconds=90, max_attempts=8):
+        if type(enabled) is not bool or type(pos_enabled) is not bool or type(discovery_enabled) is not bool or type(lease_seconds) is not int or not 30 <= lease_seconds <= 600 or type(max_attempts) is not int or not 1 <= max_attempts <= 20:
             raise ValueError('Invalid reconciliation worker settings.')
         self.database, self.square, self.enabled = database, square, enabled
         self.lease_seconds, self.max_attempts = lease_seconds, max_attempts
         self.settlement = Settlement(database)
         self.pos_enabled = enabled and pos_enabled
+        self.discovery_enabled = discovery_enabled
 
     def run_once(self, *, tenant_id=None):
         if not self.enabled:
@@ -49,6 +50,9 @@ class Reconciler:
         if not job:
             return {'status': 'idle', 'processed': False}
         try:
+            if (job['event_type'] in ('resource.order.refresh', 'resource.refund.refresh')
+                    and not (self.enabled and self.pos_enabled and self.discovery_enabled)):
+                return self._pause_discovery(job)
             if job['attempts'] > self.max_attempts:
                 return self._finish(job, 'exception', 'retry_budget_exhausted')
             result = self._process(job)
@@ -64,6 +68,12 @@ class Reconciler:
         except ResourceError as error:
             return self._retry(job, error.code) if error.transient else self._finish(job, 'exception', error.code)
         except ServiceError as error:
+            if job['event_type'] in ('resource.order.refresh','resource.refund.refresh'):
+                from .pos_discovery import DiscoveryPaused,DiscoveryError
+                if isinstance(error,DiscoveryPaused):
+                    return self._pause_discovery(job)
+                if isinstance(error,DiscoveryError):
+                    return self._finish(job,'exception',error.code)
             if error.status in (429, 500, 502, 503, 504):
                 return self._retry(job, 'provider_or_service_unavailable')
             return self._finish(job, 'exception', 'authorization_or_ledger_review_required')
@@ -120,8 +130,25 @@ class Reconciler:
             raise ResourceError('retrieved_resource_mismatch')
         return resource
 
+    def _pause_discovery(self,job):
+        # No provider call, monetary change or retry-budget consumption while OFF.
+        with self.database.transaction() as db:
+            row=db.execute("""UPDATE ss_square_jobs SET state='pending',
+                attempts=GREATEST(attempts-1,0),lease_token=NULL,lease_until=NULL,finished_at=NULL,
+                available_at=clock_timestamp()+interval '60 seconds',last_error_code='discovery_disabled'
+                WHERE tenant_id=%s AND event_id=%s AND lease_token=%s AND state='processing'
+                AND event_type IN ('resource.order.refresh','resource.refund.refresh') RETURNING event_id""",
+                (job['tenant_id'],job['event_id'],job['lease_token'])).fetchone()
+        return {'status':'pending' if row else 'lease_lost','processed':True,
+                'event_id':job['event_id'],'code':'discovery_disabled'}
+
     def _process(self, job):
         event = job['event_type']
+        if event in ('resource.order.refresh','resource.refund.refresh'):
+            from .pos_discovery import Discovery
+            discovery=Discovery(self.database,self.square,flag_reader=lambda:(
+                self.discovery_enabled,self.enabled,self.pos_enabled))
+            return discovery.dispatch(job,self)
         if event in ('order.created', 'order.updated'):
             return self._order(job, self._get(job, 'orders', job['resource_id']))
         if event in ('payment.created', 'payment.updated'):
@@ -333,7 +360,8 @@ def main():
                   PUBLIC_BASE_URL=os.environ.get('PUBLIC_BASE_URL') or os.environ.get('RENDER_EXTERNAL_URL', ''))
     database = Database(url)
     worker = Reconciler(database, Square(database, config), enabled=True,
-                        pos_enabled=os.environ.get('SS_POS_CREDIT_RECONCILIATION_ENABLED') == '1')
+                        pos_enabled=os.environ.get('SS_POS_CREDIT_RECONCILIATION_ENABLED') == '1',
+                        discovery_enabled=os.environ.get('SS_POS_CREDIT_DISCOVERY_ENABLED') == '1')
     try:
         while True:
             result = worker.run_once(tenant_id=args.tenant)

@@ -1,7 +1,10 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id),encoder=new TextEncoder();
-const names=['customer','credit_entries','credit_lots','lot_mutations','reservations','lot_reservations','reservation_terms','square_settlements','credit_returns','trade_receipts','trade_lines','physical_intakes','physical_intake_requests','receiving_plan_intents','receiving_operations','receiving_plan_revisions','receiving_steps','receiving_requests','receiving_request_outcomes','receiving_attempts','receiving_exceptions','idempotency_records','reconciliation_exceptions','origin_policies','policy_revocations','audit'];
+const BASE_NAMES=Object.freeze(["customer","credit_entries","credit_lots","lot_mutations","reservations","lot_reservations","reservation_terms","square_settlements","credit_returns","trade_receipts","trade_lines","physical_intakes","physical_intake_requests","receiving_plan_intents","receiving_operations","receiving_plan_revisions","receiving_steps","receiving_requests","receiving_request_outcomes","receiving_attempts","receiving_exceptions","idempotency_records","reconciliation_exceptions","origin_policies","policy_revocations","audit"]);
+const POS_NAMES=Object.freeze(['pos_credit_effects','pos_credit_observations','pos_credit_allocations','pos_credit_returns','pos_credit_resolutions']);
+const DISCOVERY_NAMES=Object.freeze(['pos_discovery_items','pos_discovery_dispatches']);
+const SUPPORTED_SCHEMAS=Object.freeze([BASE_NAMES,Object.freeze([...BASE_NAMES,...POS_NAMES]),Object.freeze([...BASE_NAMES,...POS_NAMES,...DISCOVERY_NAMES])]);
 const maximum=Math.min(64*1024*1024,Number($('privacyApp').dataset.browserMaxBytes)||32*1024*1024);
 const limitLabel=maximum>=1024*1024?(maximum/1024/1024).toFixed(0)+' MiB':Math.ceil(maximum/1024)+' KiB';
 $('privacyLimit').textContent=limitLabel;
@@ -55,27 +58,29 @@ async function search(){
   message('privacySearchStatus',result.customers.length?result.customers.length+' matching accounts. Select the independently verified person.':'No matching accounts in this store.');
  }catch(error){if(epoch===generation&&sequence===searchSequence&&error.name!=='AbortError')message('privacySearchStatus',error.message,true)}
 }
-function counts(value){return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===names.length&&names.every(name=>Number.isSafeInteger(value[name])&&value[name]>=0)}
-function sameCounts(one,two){return counts(one)&&counts(two)&&names.every(name=>one[name]===two[name])}
+function counts(value,names){return value&&typeof value==='object'&&!Array.isArray(value)&&Array.isArray(names)&&Object.keys(value).length===names.length&&names.every(name=>Object.prototype.hasOwnProperty.call(value,name)&&Number.isSafeInteger(value[name])&&value[name]>=0)}
+function schemaNames(value){return SUPPORTED_SCHEMAS.find(names=>counts(value,names))||null}
+function sameCounts(one,two,names){return counts(one,names)&&counts(two,names)&&names.every(name=>one[name]===two[name])}
 function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}
 async function nextHash(previous,line){const raw=encoder.encode(line+'\n'),combined=new Uint8Array(previous.length+raw.length);combined.set(previous);combined.set(raw,previous.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',combined))}
 function guard(epoch,run,authStamp,context,customer){if(epoch!==generation||run!==runSequence||authStamp!==stamp()||me?.csrf_token!==context.csrf_token||selected?.id!==customer.id)throw Error('The selected customer or owner session changed. No completed copy was downloaded.')}
 async function receive(response,epoch,run,authStamp,context,customer){
  if(!response.body)throw Error('Streaming is unavailable in this browser. No copy was downloaded.');
- const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let carry='',total=0,priorBytes=0,chain=new Uint8Array(32),manifest=null,footer=null,pages=0;
- const observed=Object.fromEntries(names.map(name=>[name,0]));chunks=[];
+ const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let carry='',total=0,priorBytes=0,chain=new Uint8Array(32),manifest=null,footer=null,pages=0,names=null,observed=null;
+ chunks=[];
  async function line(raw){
   guard(epoch,run,authStamp,context,customer);if(!raw||footer)throw Error('The export contained unexpected trailing or empty data.');
   const value=JSON.parse(raw),length=encoder.encode(raw+'\n').length;
   if(value.kind==='error'){if(value.code==='authorization_changed')invalidate(value.error);throw Error(value.error||'The export stopped before completion.')}
   if(value.kind==='manifest'){
-   if(manifest||priorBytes||value.schema!=='stock-and-sleeve.hosted-customer-export'||value.version!==4||value.customer_id!==customer.id||value.store!==context.store||!counts(value.record_counts)||!Number.isSafeInteger(value.start_audit_id)||value.start_audit_id<1||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value.export_id))throw Error('The export identity or manifest is invalid.');
-   manifest=value;
+   const matchedNames=schemaNames(value.record_counts);
+   if(manifest||priorBytes||value.schema!=='stock-and-sleeve.hosted-customer-export'||value.version!==4||value.customer_id!==customer.id||value.store!==context.store||!matchedNames||!Number.isSafeInteger(value.start_audit_id)||value.start_audit_id<1||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value.export_id))throw Error('The export identity or manifest is invalid.');
+   names=matchedNames;observed=Object.fromEntries(names.map(name=>[name,0]));manifest=value;
   }else if(value.kind==='page'){
    if(!manifest||!names.includes(value.dataset)||value.page!==pages+1||!Array.isArray(value.records)||value.records.length!==value.count||!Number.isSafeInteger(value.count)||value.count<1||value.count>100)throw Error('The export page sequence is invalid.');
    observed[value.dataset]+=value.count;if(observed[value.dataset]>manifest.record_counts[value.dataset])throw Error('The export contains unexpected records.');pages++;
   }else if(value.kind==='complete'){
-   if(!manifest||value.schema!==manifest.schema||value.version!==4||value.export_id!==manifest.export_id||value.start_audit_id!==manifest.start_audit_id||value.pages!==pages||value.bytes_before_footer!==priorBytes||!sameCounts(value.record_counts,observed)||!sameCounts(value.record_counts,manifest.record_counts)||value.content_chain_sha256!==hex(chain))throw Error('Export footer counts or hash did not verify. No completed copy was downloaded.');
+   if(!manifest||value.schema!==manifest.schema||value.version!==4||value.export_id!==manifest.export_id||value.start_audit_id!==manifest.start_audit_id||value.pages!==pages||value.bytes_before_footer!==priorBytes||!sameCounts(value.record_counts,observed,names)||!sameCounts(value.record_counts,manifest.record_counts,names)||value.content_chain_sha256!==hex(chain))throw Error('Export footer counts or hash did not verify. No completed copy was downloaded.');
    footer=value;return;
   }else throw Error('The export format is not supported.');
   chain=await nextHash(chain,raw);guard(epoch,run,authStamp,context,customer);priorBytes+=length;

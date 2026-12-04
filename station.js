@@ -767,12 +767,17 @@ function manualOutcome(value,id){
 }
 async function manualApi(path,bodyText,operation){
  if(!/^\/api\/manual-items(?:\/(?:register|reconcile|acknowledge|pending)|\/requests\/[a-f0-9-]{36})?$/.test(path))manualFail();
+ const context=await window.cloudManualContext(),owner=JSON.stringify(context);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  operation?.controllers.add(controller);
  try{
-  const response=await fetch(path,{method:bodyText===undefined?'GET':'POST',headers:bodyText===undefined?{}:{'Content-Type':'application/json'},body:bodyText,signal:controller.signal,cache:'no-store',redirect:'error'});
+  const headers={'X-SS-Auth-Context':owner};if(bodyText!==undefined)headers['Content-Type']='application/json';
+  const response=await fetch(path,{method:bodyText===undefined?'GET':'POST',headers,body:bodyText,signal:controller.signal,cache:'no-store',redirect:'error'});
   const raw=await response.text();if(raw.length>20000000)manualFail();let value;try{value=JSON.parse(raw)}catch{manualFail()}
   if(!value||typeof value!=='object'||Array.isArray(value))manualFail();
+  const confirmed=value.authContext,current=window.cloudCurrentAuthContext?.();
+  const proof=window.cloudAuthContextsEqual?.(confirmed,context)&&window.cloudAuthContextsEqual?.(current,context)&&!window.cloudAuthBusy?.();
+  if((response.ok||value.manualOutcome)&&!proof)throw Error('The workspace changed. Refresh pending items before continuing.');
   if(!response.ok){
    const messages=Array.isArray(value.errors)?value.errors.filter(v=>typeof v==='string'&&v.length<=1000).slice(0,5):[];
    const error=Error(messages.join('\n')||'The item request needs checking. Keep its original details.');
@@ -884,7 +889,11 @@ function manualPaint(){
  }
  $('closeManualItem').disabled=false;
 }
+let manualAuthRefreshWanted=false;
+window.manualAuthSettled=()=>{if(manualAuthRefreshWanted&&!window.cloudAuthBusy?.()){manualAuthRefreshWanted=false;void manualRefreshPending()}};
+window.manualAuthUnconfirmed=()=>{manualPendingError='Sign-in could not be confirmed. Refresh the connection before checking pending items.';manualPaint()};
 async function manualRefreshPending(){
+ if(window.cloudAuthBusy?.()){manualAuthRefreshWanted=true;return false}
  const session=drawerSession(),at=++manualPendingRequest;
  try{
   const data=await manualApi('/api/manual-items/pending');
@@ -900,7 +909,8 @@ function manualContextChanged(){
  for(const operation of manualOperations.values()){operation.canReveal=false;operation.presentation=null;operation.openToken=null;manualForgetReplay(operation,operation.saved||operation.outcome?.acknowledged)}
  if($('manualItemDialog')?.open)$('manualItemDialog').close();
  if(priceResearchOrigin==='manual'&&$('priceResearchDialog')?.open)$('priceResearchDialog').close();
- void manualRefreshPending();
+ manualAuthRefreshWanted=true;
+ if(!window.cloudAuthBusy?.()){manualAuthRefreshWanted=false;void manualRefreshPending()}
 }
 async function manualCheck(operation){
  const session=drawerSession(),data=await manualApi('/api/manual-items/requests/'+operation.id,undefined,operation),result=manualOutcome(data,operation.id);
