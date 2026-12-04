@@ -1,9 +1,9 @@
 {
-  "format": "stock-and-sleeve:manual-recovery36-root-grant:v1",
-  "execution_hold": "SOURCE_ONLY_TWO_AUTH_TRANSITIONS_PENDING_ROOT_REVIEW_AND_FRESH_SCOPE",
-  "host_execution_admitted": false,
-  "controls_sha256": "68c9d08cd872a49726d9e2c099aca37cd550d469b592100960f91171bc66c896",
-  "source_review_sha256": null,
-  "runtime_source_review_sha256": null,
-  "foundation_scope": "fresh-github-ubuntu24-manual-recovery36-functional-only"
+  "format": "stock-and-sleeve:portable-auth175-root-grant:v1",
+  "execution_hold": null,
+  "host_execution_admitted": true,
+  "controls_sha256": "a28fc4f579b3892e4b3ecdbd147b9e0fe3bc42f1fe818dacf90f79305ff5691c",
+  "source_review_sha256": "f247ba1fe068644b343bddc13ea7a68e94b8ed9dec69c8f2fa2d0cce03976b15",
+  "runtime_source_review_sha256": "bcf3287fd6ca9b4d5c8554cadb09a0bb3b24c175065d0aca33b48cdd4d97a08a",
+  "foundation_scope": "fresh-github-ubuntu24-portable-auth175-functional-only"
 }

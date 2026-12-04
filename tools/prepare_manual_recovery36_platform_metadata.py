@@ -15,7 +15,7 @@ import time
 
 REPOSITORY = 'thundergamescda/RocaSifter'
 JOB_KEY = 'manual_recovery36'
-JOB_NAME = 'Stock & Sleeve manual recovery 36'
+JOB_NAME = 'Stock & Sleeve portable auth 175'
 WORKFLOW = '.github/workflows/manual-recovery36.yml'
 START = time.monotonic()
 MAX_JSON = 8 * 1024 * 1024
@@ -80,7 +80,7 @@ def main():
     source_sha, run_id = os.environ['GITHUB_SHA'], os.environ['GITHUB_RUN_ID']
     check(re.fullmatch(r'[a-f0-9]{40}', source_sha) and re.fullmatch(r'[0-9]{1,24}', run_id)
           and os.environ['GITHUB_REF'] == 'refs/heads/' + os.environ['GITHUB_REF_NAME']
-          and re.fullmatch(r'stock-sleeve-manual-recovery36-[A-Za-z0-9._-]{1,80}', os.environ['GITHUB_REF_NAME']),
+          and re.fullmatch(r'stock-sleeve-portable-auth175-[A-Za-z0-9._-]{1,80}', os.environ['GITHUB_REF_NAME']),
           'FIXED_PREVIEW_BRANCH_SOURCE_RUN')
     repo, temporary = Path(os.environ['GITHUB_WORKSPACE']), Path(os.environ['RUNNER_TEMP'])
     check(repo.resolve(strict=True) == repo and temporary.resolve(strict=True) == temporary
@@ -99,9 +99,9 @@ def main():
     check(type(grant) is dict and set(grant) == {
               'format', 'execution_hold', 'host_execution_admitted', 'controls_sha256',
               'source_review_sha256', 'runtime_source_review_sha256', 'foundation_scope'}
-          and grant['format'] == 'stock-and-sleeve:manual-recovery36-root-grant:v1'
+          and grant['format'] == 'stock-and-sleeve:portable-auth175-root-grant:v1'
           and grant['execution_hold'] is None and grant['host_execution_admitted'] is True
-          and grant['foundation_scope'] == 'fresh-github-ubuntu24-manual-recovery36-functional-only',
+          and grant['foundation_scope'] == 'fresh-github-ubuntu24-portable-auth175-functional-only',
           'ROOT_METADATA_AND_PLATFORM_GRANT_HOLD')
     for key in ('controls_sha256', 'source_review_sha256', 'runtime_source_review_sha256'):
         check(re.fullmatch(r'[a-f0-9]{64}', grant[key]), 'EXACT_ROOT_SOURCE_AND_API_GRANT_FIELDS')

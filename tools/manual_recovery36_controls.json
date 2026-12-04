@@ -1,21 +1,21 @@
 {
-  "format": "stock-and-sleeve:manual-recovery36-controls:v1",
-  "source_count": 115,
+  "format": "stock-and-sleeve:portable-auth175-controls:v1",
+  "source_count": 119,
   "files": [
     {
       "path": "tools/manual_recovery36_host.py",
-      "bytes": 21757,
-      "sha256": "b5f3587f238381bc9d1c9022a4aa3db3b412fd318501e9106082539aba646058"
+      "bytes": 22277,
+      "sha256": "0f327f0a2356178cbf27f17de5a0f05e7bfe4ed986a44d289b96659277a6b747"
     },
     {
       "path": "tools/manual_recovery36_runtime.py",
-      "bytes": 26056,
-      "sha256": "b7002405d9a97b6f3097f8422b208aa5732db0776237af51964bcee1b96f94f5"
+      "bytes": 42846,
+      "sha256": "24a3b6906b0c49c9433a96cc94c517c297e89951d8e057dd622d1477215c4a5c"
     },
     {
       "path": "tools/manual_recovery36_spawn.py",
-      "bytes": 39964,
-      "sha256": "26711fa461183eb894a2023070a06c69a97eedf7b0db1fd7b732f6fa9470ff88"
+      "bytes": 58839,
+      "sha256": "458e931ac91232c649434618afaa48e89600885a911c4e1e4862e63e8489286f"
     },
     {
       "path": "tools/scanner_intake79_desktop_host_helper.py",
@@ -39,13 +39,13 @@
     },
     {
       "path": "tools/manual_recovery36_inputs.json",
-      "bytes": 18931,
-      "sha256": "f660cdb03235d927d8edd85295023c6fa2ff54cfd1d0cf2601d5b1545802b308"
+      "bytes": 18985,
+      "sha256": "6824f5fb6009e3058b3da20e152c2e3cba1a20b48ee6f48d715d8fc288bae3ae"
     },
     {
       "path": "tools/manual_recovery36_cases.json",
-      "bytes": 4879,
-      "sha256": "9d75dd02042a0955bc43f8ef9c04e25b9c2d450cd4aa26db03f616b59d4f699f"
+      "bytes": 21386,
+      "sha256": "2c96e38e5a8e6b6f7bb674809edb49a570e760dd6742eebd3cb2a806b3b2f204"
     }
   ]
 }

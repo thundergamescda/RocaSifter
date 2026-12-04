@@ -1,24 +1,24 @@
-name: Stock & Sleeve manual recovery functional acceptance
-run-name: Manual recovery36 source ${{ github.sha }}
+name: Stock & Sleeve portable auth acceptance
+run-name: Portable auth175 source ${{ github.sha }}
 
 'on':
   push:
     branches:
-      - 'stock-sleeve-manual-recovery36-*'
+      - 'stock-sleeve-portable-auth175-*'
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: manual-recovery36-${{ github.ref }}
+  group: portable-auth175-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   manual_recovery36:
-    name: 'Stock & Sleeve manual recovery 36'
+    name: 'Stock & Sleeve portable auth 175'
     # Source-only packet. Root must review the exact source, grant and final tree.
-    if: ${{ false && github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -33,17 +33,17 @@ jobs:
           GIT_NO_REPLACE_OBJECTS: '1'
         run: |
           set -Eeuo pipefail
-          expected_parent='800a58f39d04e684f1b48e077996f95030293ae1'
+          expected_parent='19e7d36973df84857449ac472788b27bbbe53419'
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
       - name: Bind the actual current run and numeric job through read-only GitHub API
         id: manual_metadata
         env:
-          SS_PLATFORM_METADATA_SOURCE_SHA256: a02695bfe5292af09e7721feec14996b9e199fc1531dddf3f1609aaccf26175a
-          SS_PLATFORM_ROOT_GRANT_SHA256: aa854f0f8014deccc2d9739ff64ea036d5940346c4318573ca15fb004d4ad7ca
+          SS_PLATFORM_METADATA_SOURCE_SHA256: 7ddbe2b5fa714f331a9cca7c1d4eb4730cf0eee0cc461711e1dfc579eb499117
+          SS_PLATFORM_ROOT_GRANT_SHA256: 95de9060305a840049b7095a3dcb426639a3cb6d84c05cae3dcf71ad908206de
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_manual_recovery36_platform_metadata.py
-      - name: Run all 36 manual recovery cases with owned evidence and cleanup
+      - name: Run 175 portable auth cases with owned evidence and cleanup
         env:
           SS_PLATFORM_HOST_METADATA: ${{ steps.manual_metadata.outputs.metadata_path }}
           SS_PLATFORM_HOST_METADATA_SHA256: ${{ steps.manual_metadata.outputs.metadata_sha256 }}

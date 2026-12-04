@@ -1,4 +1,4 @@
-"""Fixed manual36 sibling host. Source-only candidate; a new external grant is mandatory."""
+"""Fixed portable175 host in legacy manual36 paths; a new external grant is mandatory."""
 import hashlib
 from types import ModuleType
 import os
@@ -114,16 +114,17 @@ def run_child(h, argv, environment, source, delivery):
                 known = {(children.root['pid'], int(children.root['start_ticks']))}
                 known.update((row['identity']['pid'], int(row['identity']['start_ticks'])) for row in roles)
                 observed = {(item['first']['pid'], int(item['first']['start_ticks'])) for item in children.records.values()}
-                exact_one_original_child = (proof['successful'] is True and proof['worker_births'] == 7
-                    and proof['tracker_births'] == 1 and len(roles) == 8 and len(known) == 9
+                exact_one_original_child = (proof['successful'] is True and proof['worker_births'] == 13
+                    and proof['tracker_births'] == 1 and len(roles) == 14 and len(known) == 15
+                    and proof['direct_test_payloads'] == 13 and proof['named_expected_crashes'] == 3
                     and proof['root_identity']['pid'] == children.root['pid']
                     and int(proof['root_identity']['start_ticks']) == int(children.root['start_ticks'])
-                    and root_key in children.records and len(children.records) <= 9 and observed <= known)
+                    and root_key in children.records and len(children.records) <= 15 and observed <= known)
             except BaseException as error:
                 post_errors.append(h.safe_error(error))
         cleanup['tracked_births'] = tracked
-        cleanup['exact_finite_root_seven_workers_one_tracker'] = exact_one_original_child
-        cleanup['total_birth_bound'] = 9
+        cleanup['exact_finite_root_thirteen_payloads_one_tracker'] = exact_one_original_child
+        cleanup['total_birth_bound'] = 15
         cleanup['effective_child_budget_seconds'] = 900
         cleanup['cleanup_signal_budgets_seconds'] = [3, 7, 1]
         try:
@@ -179,15 +180,15 @@ def main():
     grant, grant_pin = h.read_json(grant_path, metadata['root_grant_sha256'])
     h.check(set(grant) == {'format', 'execution_hold', 'host_execution_admitted', 'controls_sha256',
                          'source_review_sha256', 'runtime_source_review_sha256', 'foundation_scope'}
-        and grant['format'] == 'stock-and-sleeve:manual-recovery36-root-grant:v1'
+        and grant['format'] == 'stock-and-sleeve:portable-auth175-root-grant:v1'
         and grant['execution_hold'] is None and grant['host_execution_admitted'] is True
-        and grant['foundation_scope'] == 'fresh-github-ubuntu24-manual-recovery36-functional-only', 'MANUAL36_NEW_GRANT_REQUIRED')
+        and grant['foundation_scope'] == 'fresh-github-ubuntu24-portable-auth175-functional-only', 'MANUAL36_NEW_GRANT_REQUIRED')
     for key in ('source_review_sha256', 'runtime_source_review_sha256'):
         h.digest(grant[key])
     controls_path = repo / 'tools/manual_recovery36_controls.json'
     controls, controls_pin = h.read_json(controls_path, grant['controls_sha256'])
-    h.check(set(controls) == {'format', 'source_count', 'files'} and controls['format'] == 'stock-and-sleeve:manual-recovery36-controls:v1'
-        and type(controls['source_count']) is int and controls['source_count'] == 115
+    h.check(set(controls) == {'format', 'source_count', 'files'} and controls['format'] == 'stock-and-sleeve:portable-auth175-controls:v1'
+        and type(controls['source_count']) is int and controls['source_count'] == 119
         and type(controls['files']) is list and len(controls['files']) == 9
         and {row['path'] for row in controls['files']} == CONTROL_NAMES, 'MANUAL36_EXACT_CONTROLS')
     pins, rows = [], {}
@@ -228,10 +229,12 @@ def main():
             'grant_pin': grant_pin, 'controls_pin': controls_pin, 'subreaper': subreaper, 'tools': tools})
         inputs, _ = h.read_json(repo / 'tools/manual_recovery36_inputs.json')
         cases, _ = h.read_json(repo / 'tools/manual_recovery36_cases.json')
-        h.check(set(inputs) == {'format', 'sources'} and inputs['format'] == 'stock-and-sleeve:manual-recovery36-inputs:v1'
-            and type(inputs['sources']) is list and len(inputs['sources']) == 115, 'MANUAL36_SOURCE115')
-        h.check(set(cases) == {'format', 'expected_ids'} and cases['format'] == 'stock-and-sleeve:manual-recovery36-cases:v1'
-            and type(cases['expected_ids']) is list and len(cases['expected_ids']) == len(set(cases['expected_ids'])) == 36, 'MANUAL36_IDS36')
+        h.check(set(inputs) == {'format', 'sources'} and inputs['format'] == 'stock-and-sleeve:portable-auth175-inputs:v1'
+            and type(inputs['sources']) is list and len(inputs['sources']) == 119, 'MANUAL36_SOURCE115')
+        h.check(set(cases) == {'format', 'expected_ids', 'required_windows_ids'} and cases['format'] == 'stock-and-sleeve:portable-auth175-cases:v1'
+            and type(cases['expected_ids']) is list and len(cases['expected_ids']) == len(set(cases['expected_ids'])) == 175
+            and cases['required_windows_ids'] == ['test_station_cloud.CloudTests.test_windows_vault_encrypts_staff_session_and_reopens']
+            and not set(cases['expected_ids']).intersection(cases['required_windows_ids']), 'MANUAL36_IDS36')
         wheel_spec, _ = h.read_json(repo / 'tools/desktop_label_platform_wheels.json', WHEELS_SHA)
         ledger, _ = h.read_json(repo / 'tools/desktop_label_browser_installed_files.json', INSTALLED_SHA)
         h.check(len(ledger['files']) == 1202 and len(ledger['distributions']) == 18 and ledger['install_root'] == 'packages'
@@ -264,7 +267,7 @@ def main():
         for path in sorted((p for p in packages.rglob('*') if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
             os.chmod(path, 0o555)
         stage_pins += list(installed.values())
-        h.save(delivery / 'manual36-stage.json', {'source_inputs': 115, 'distributions': 18, 'package_files': 1202,
+        h.save(delivery / 'manual36-stage.json', {'source_inputs': 119, 'distributions': 18, 'package_files': 1202,
             'source_and_package_pins': stage_pins, 'archives': downloads, 'controls_pin': controls_pin})
         child_env = {'PATH': '/usr/bin:/bin', 'HOME': str(runroot / 'home'), 'USER': 'ss-ci', 'LOGNAME': 'ss-ci',
             'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TMPDIR': str(runroot / 'tmp'),
@@ -281,8 +284,10 @@ def main():
         observed_cases, _ = h.read_json(evidence / 'manual36-cases.json')
         h.check({p.name for p in evidence.iterdir()} == CHILD_REPORTS, 'MANUAL36_EXACT_CHILD_REPORTS')
         h.check(child_ok and summary['successful'] is True and summary['primary_outcome'] == 'PASS'
-            and summary['source_sha'] == metadata['source_sha'] and summary['counts']['run'] == 36
+            and summary['source_sha'] == metadata['source_sha'] and summary['counts']['run'] == 175
             and summary['loaded_ids'] == cases['expected_ids'] and not summary['postflight_errors']
+            and summary['required_windows_ids'] == cases['required_windows_ids']
+            and summary['windows_acceptance'] == 'REQUIRED_OPEN_SEPARATE_PLATFORM'
             and observed_cases['expected_ids'] == cases['expected_ids']
             and [row['id'] for row in observed_cases['records']] == cases['expected_ids']
             and all(row['stop'] is not None and row['outcomes'] == ['PASS'] for row in observed_cases['records'])
