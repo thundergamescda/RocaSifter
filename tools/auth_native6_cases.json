@@ -1,0 +1,11 @@
+{
+  "format": "stock-and-sleeve:auth-native6-cases:v1",
+  "expected_ids": [
+    "tools.test_cloud_races.CloudRaceAcceptance.test_reverse_account_responses_cannot_correct_the_wrong_customer",
+    "tools.test_cloud_races.CloudRaceAcceptance.test_old_account_error_cannot_sign_out_the_newer_selection",
+    "tools.test_cloud_races.CloudRaceAcceptance.test_reverse_search_results_keep_the_latest_query",
+    "tools.test_cloud_races.CloudRaceAcceptance.test_logout_immediately_hides_balances_and_discards_old_store_responses",
+    "tools.test_cloud_races.CloudRaceAcceptance.test_selection_clears_old_balance_before_outage_response",
+    "tools.test_cloud_races.CloudRaceAcceptance.test_latest_cancel_settled_before_old_verify_refreshes_pending_once"
+  ]
+}

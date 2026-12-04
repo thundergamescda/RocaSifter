@@ -1,0 +1,10 @@
+{
+  "format": "stock-and-sleeve:auth-native6-root-grant:v1",
+  "execution_hold": null,
+  "host_execution_admitted": true,
+  "source_manifest_sha256": "03ccce1bfa30f16528115a4c13065862693029b5a2c8d27461ca8288fd65b1d3",
+  "source_review_sha256": "d158e50c3e1be7062f1778ccee33aec50170687ee929643bc07abf60cd9ff3b1",
+  "runtime_source_review_sha256": "97ec4ff5a4b9c59f35d1c8c03d888ae72a8d488f78fc98a60b3d8912e078a45e",
+  "node_api_scope_sha256": "97ec4ff5a4b9c59f35d1c8c03d888ae72a8d488f78fc98a60b3d8912e078a45e",
+  "foundation_scope": "fresh-github-ubuntu24-auth-native6-functional-only"
+}

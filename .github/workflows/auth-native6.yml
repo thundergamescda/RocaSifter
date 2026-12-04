@@ -1,0 +1,52 @@
+name: Stock & Sleeve native auth acceptance
+run-name: Native auth6 source ${{ github.sha }}
+
+'on':
+  push:
+    branches:
+      - 'stock-sleeve-native-auth6-*'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-auth6-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  auth_native6:
+    name: 'Stock & Sleeve native auth 6'
+    # Source-only packet. Root must review the exact source, grant and final tree.
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out the exact reviewed source and its sole parent
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the reviewed source and exact sole parent
+        env:
+          GIT_NO_REPLACE_OBJECTS: '1'
+        run: |
+          set -Eeuo pipefail
+          expected_parent='37c4f2fe7b1a85c0a17c914e49480391d2dc417b'
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
+      - name: Bind the actual current run and numeric job through read-only GitHub API
+        id: auth_metadata
+        env:
+          SS_PLATFORM_METADATA_SOURCE_SHA256: 84f96e9b34e7fa6680b181e89f650a18e73fb35b25abf9390efe0a8fa17a0380
+          SS_PLATFORM_ROOT_GRANT_SHA256: 6300067153694178f88df60de9e015445cd07a4441575cf039ff9198efc6139d
+          SS_PLATFORM_API_TOKEN: ${{ github.token }}
+        run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_auth_native6_platform_metadata.py
+      - name: Run six native auth scenarios with owned evidence and cleanup
+        env:
+          SS_PLATFORM_HOST_METADATA: ${{ steps.auth_metadata.outputs.metadata_path }}
+          SS_PLATFORM_HOST_METADATA_SHA256: ${{ steps.auth_metadata.outputs.metadata_sha256 }}
+          SS_PLATFORM_ROOT_GRANT_SHA256: ${{ steps.auth_metadata.outputs.root_grant_sha256 }}
+        run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/auth_native6_host.py 2>&1
+
