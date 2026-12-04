@@ -11,7 +11,7 @@
     {
       "path": "tools/auth_native6_controls.json",
       "bytes": 2195,
-      "sha256": "aa818750ceecfaa8fec55a3a8398d85c5a18ab230948232f7b38f0b93e56a4e3"
+      "sha256": "46c0c697851e00208f91f55e6ae0e4300d8079e6935444dde2fd02d1d7037a63"
     },
     {
       "path": "tools/auth_native6_host.py",
@@ -55,8 +55,8 @@
     },
     {
       "path": "tools/prepare_auth_native6_platform_metadata.py",
-      "bytes": 14504,
-      "sha256": "84f96e9b34e7fa6680b181e89f650a18e73fb35b25abf9390efe0a8fa17a0380"
+      "bytes": 26042,
+      "sha256": "b36a3b9b86719598bc25441e73ab7cd5b5a20feef0fe892b936e09e0967ae26f"
     },
     {
       "path": "tools/scanner_intake79_desktop_host_helper.py",
