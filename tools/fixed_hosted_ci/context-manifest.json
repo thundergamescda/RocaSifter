@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:fixed-hosted-filtered-copy-manifest:v1",
-  "public_basis_commit": "c898befdeb77c158eb2e70e5f684f7ce796587f2",
+  "public_basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
   "files": [
     {
       "path": "browser_smoke.py",
@@ -1204,8 +1204,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 603166,
-      "sha256": "d701d4a23acc1b52f5ce0cb91302b6222358ba68450c8d1c51c0608261b86300"
+      "bytes": 625672,
+      "sha256": "8334a59a22e1660f24434e43e01488c0d29a8924f7ec6925fa719e0a782ab186"
     },
     {
       "path": "tools/fixed_hosted_ci/Dockerfile",
@@ -1259,13 +1259,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/public-source-pins.json",
-      "bytes": 163404,
-      "sha256": "41f5ffa2e872d4694ae28c75d8243ffd7af96b1df7de046389583bac533a3eab"
+      "bytes": 168003,
+      "sha256": "0c6182c3fd1b22f49ef8ce50f3580944ad018dc50bf8cfdf6fd0c8d1d776b284"
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 433372,
-      "sha256": "ee7dbf1c19d27bef3c95371f7c117eb92992084bbadb864b92d69881d18fe1b6"
+      "bytes": 435495,
+      "sha256": "ed5892bf2b29a0904d79937d86b64d2f156c28df86635b6af408008db3c2846d"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
@@ -1584,8 +1584,8 @@
     },
     {
       "path": "test_hosted_pos_discovery_postgres.py",
-      "bytes": 71063,
-      "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a"
+      "bytes": 71427,
+      "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c"
     }
   ],
   "self_file_excluded": "tools/fixed_hosted_ci/context-manifest.json",

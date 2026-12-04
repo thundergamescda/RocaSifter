@@ -234,9 +234,13 @@ class PostgreSQLDiscoveryAcceptance(pos_fixture._PostgreSQLPOSCreditFixture):
         return (worker or self._worker()).run_once(tenant_id=self.tenant)
 
     def _economic(self):
-        values = self.money()
-        return {name: values[name] for name in ('ss_customers', 'ss_credit_entries', 'ss_credit_lots',
-                'ss_credit_lot_mutations', 'ss_credit_lot_reservations', 'ss_reservations')}
+        # Snapshot every intended economic table, including the actual reservations.
+        specs = (('ss_customers', 'id'), ('ss_credit_entries', 'id'), ('ss_credit_lots', 'id'),
+                 ('ss_credit_lot_mutations', 'entry_id,lot_id'),
+                 ('ss_credit_lot_reservations', 'reservation_id,lot_id'), ('ss_reservations', 'id'))
+        with self.database.transaction() as db:
+            return {table: db.execute('SELECT * FROM ' + table + ' WHERE tenant_id=%s ORDER BY ' + sort,
+                                     (self.tenant,)).fetchall() for table, sort in specs}
 
     def _balance(self, expected):
         with self.database.transaction() as db:

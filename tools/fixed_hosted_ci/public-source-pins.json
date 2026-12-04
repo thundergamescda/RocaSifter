@@ -1,117 +1,52 @@
 {
   "format": "stock-and-sleeve:coherent-selected-public279-source-pins:v1",
-  "status": "HELD_BACKEND846_POS23_AUTH_SOURCE_ONLY_UNRUN",
+  "status": "HELD_BACKEND846_ECONOMIC_HELPER_SOURCE_ONLY_UNRUN",
   "source_count": 292,
   "selection": {
-    "basis_commit": "c898befdeb77c158eb2e70e5f684f7ce796587f2",
-    "basis_tree": "af926f974a498f86b6514fee7eed58456662b092",
-    "project_postimages": 22,
-    "modified_existing": 16,
-    "new_paths": [
-      "hosted/pos_discovery.py",
-      "hosted/pos_discovery_schema.py",
-      "hosted/pos_discovery_schema.sql",
-      "hosted/pos_discovery_square.py",
-      "test_hosted_pos_discovery.py",
+    "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+    "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
+    "public_count": 292,
+    "runtime_count": 298,
+    "private_selected_delta_paths": [
       "test_hosted_pos_discovery_postgres.py"
     ],
-    "public_runtime_context_selfCOPY": [
-      292,
-      298,
-      317,
-      318
-    ],
-    "case_counts": {
-      "PG": 685,
-      "PG_modules": 42,
-      "units": 161,
-      "unit_groups": 12,
-      "total": 846,
-      "old824_relative_order_preserved": true
-    },
-    "source_packages": {
-      "product_R4": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\durable-auth-intent-owner-product-source-candidate-20261203-r4\\SOURCE_REVIEW_PACKAGE.json",
+    "new_paths": [],
+    "fresh_native_acceptance": "UNRUN",
+    "source_record": {
+      "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+      "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
+      "path": "test_hosted_pos_discovery_postgres.py",
+      "before": {
+        "bytes": 71063,
+        "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
+        "git_blob_sha1": "37cd9b81ef9604dc64dd8ac99839554b6ac0b48b"
+      },
+      "after": {
+        "bytes": 71427,
+        "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
+        "git_blob_sha1": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b"
+      },
+      "source_package": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-discovery-economic-snapshot-source-candidate-20261204-r1\\SOURCE_REVIEW_PACKAGE.json",
         "pin": {
-          "bytes": 6530,
-          "sha256": "a78f3daf5139bddba01555501c0ecba7d889fbe67ff99c865989181a704e22de",
-          "git_blob_sha1": "81e2c87280263a6a99bc218ea7f1e57793c4581e"
+          "bytes": 4106,
+          "sha256": "c64a219fe2171c24c02e0eac81dd9683729f99d2f413a4f20671579708445481",
+          "git_blob_sha1": "6bce39ac91d249ee6a63a069a306359b9160adc2"
         }
       },
-      "test6_final": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\durable-auth-intent-owner-test-source-candidate-20261203-r3\\SOURCE_REVIEW_PACKAGE.json",
+      "source_peer_review": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_DISCOVERY_ECONOMIC_SNAPSHOT_SOURCE_REVIEW_20261204_r1.json",
         "pin": {
-          "bytes": 15610,
-          "sha256": "b939ed2cee433cabc10b5071876f4426af42901af179e83ec8f0366e258dec95",
-          "git_blob_sha1": "6153b12ba40f04dcbb449888f270eb04371dbeff"
+          "bytes": 3710,
+          "sha256": "a0e342801b135c1eb828fc1023cb0a48de2d53f27cb59038cd15f88df0cd5688",
+          "git_blob_sha1": "090b93e73224fb04f7fce5beafc1749da8c4a2bc"
         }
       },
-      "legacy3": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\legacy-auth-fixture-migration-source-candidate-20261203-r1\\SOURCE_REVIEW_PACKAGE.json",
-        "pin": {
-          "bytes": 11996,
-          "sha256": "23dd62953a8cf3f759e288c8915a8c81e6d3174fca844d2a4b45c1a5d536be0a",
-          "git_blob_sha1": "62fac41668b4dba5250766735dc9ee9e5125ae3e"
-        }
-      },
-      "POS23_R2": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-candidate-20261203-r2\\SOURCE_REVIEW_PACKAGE.json",
-        "pin": {
-          "bytes": 9729,
-          "sha256": "18c9d52b279e5e1a98b230b05fe69213186c8160edc800de0bad3195bce1ac64",
-          "git_blob_sha1": "e6343e6ae51e04c8910aa1b3950669f3d8f47790"
-        }
-      }
-    },
-    "source_reviews": {
-      "product_R4": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-durable-auth-product-r4-four-finding-closure-20261203-r1\\REVIEW.json",
-        "pin": {
-          "bytes": 9679,
-          "sha256": "d8acebff51a7c3689f433c8c97d4116f6b279c550c293333cb80c90b0e3c1742",
-          "git_blob_sha1": "46aa13a4763d3564d70fa6a2b6faee525ab9cb3b"
-        }
-      },
-      "browser_R2": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-durable-auth-browser-r2-source-review-20261203-r1\\REVIEW.json",
-        "pin": {
-          "bytes": 11475,
-          "sha256": "2831cb3b4c0853d8c4cb5e2117fb0aaff59dbfbac1714df1413e92916fd5d4a1",
-          "git_blob_sha1": "9433c6691518a404a8d07ce3d7a05415e76b3f72"
-        }
-      },
-      "test6_final": {
-        "status": "PENDING_NARROW_EXTERNAL_R3_CLOSURE",
-        "meaning": "Exact frozen R3 bytes may be assembled HELD; no complete test6 SOURCE_GO is inferred. Root must bind the final independent report before activation; no placeholder hash is supplied."
-      },
-      "POS23_R2": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-independent-review-20261203-r2\\REVIEW.json",
-        "pin": {
-          "bytes": 5736,
-          "sha256": "9f1476b3941a352c6b17f50d95e1a150a702b1399119225fb896f33724182487",
-          "git_blob_sha1": "6b935c89dd3349f19dd161e58e75fa4965589ba4"
-        }
-      },
-      "legacy3": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-legacy-auth-fixture-three-source-review-20261203-r1\\REVIEW.json",
-        "pin": {
-          "bytes": 4197,
-          "sha256": "a0d169794f836ac6600ce6a65f41ef35018ed04368b8c8417c500baa08b82e7a",
-          "git_blob_sha1": "11b0722355a4411cd83cc6667110bb876869ba1b"
-        }
-      },
-      "legacy_receiving_R2_companion": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-legacy-three-receiving-companion-closure-20261203-r1\\REVIEW.json",
-        "pin": {
-          "bytes": 7595,
-          "sha256": "ea31376046ea131d95274396cc112cb88b746aadde69947489c32c2b5713ec7e",
-          "git_blob_sha1": "1571b4a8a8588fdbbc81e9d46c1b39dc187aa684"
-        }
-      }
-    },
-    "runtime": "UNRUN",
-    "authority": "HELD_SOURCE_ONLY_REQUIRES_FRESH_ROOT_SCOPE_AND_INDEPENDENT_COMPLETE_CONTROL_REVIEW",
-    "no_old_authority_reuse": true
+      "case_IDs_and_all16_bodies": "Exact; only non-case helper changes",
+      "runtime": "UNRUN",
+      "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
+      "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
+    }
   },
   "origins": {
     "backend8e6d": {
@@ -2944,10 +2879,10 @@
     },
     {
       "path": "test_hosted_pos_discovery_postgres.py",
-      "bytes": 71063,
-      "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
-      "git_blob": "37cd9b81ef9604dc64dd8ac99839554b6ac0b48b",
-      "source_origin": "POS23_R2 reviewed new source; canonical c898 absent",
+      "bytes": 71427,
+      "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
+      "git_blob": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b",
+      "source_origin": "Current19e source plus independently reviewed economic helper5a3",
       "historical_sha256": null,
       "historical_byte_exact": false
     }
@@ -3098,7 +3033,7 @@
       "classification": "Reviewed scanner79 private15-derived integration fixture selection, not a backend605PG/132unit body change; source-onlyUNRUN."
     }
   ],
-  "scope": "Exact292 current selected public bytes: preserve270 current c898 rows, replace16 exact reviewed existing source rows, append6 new POS23 rows. Runtime298 retains6 separate foundation additions and uses one explicit17-transform evidence overlay. Historical selections and consumed authorities confer no runtime permission.",
+  "scope": "Exact292 raw public bytes from current19e/8b6 except the one independently reviewed economic-helper fixture. All291 other rows exact; runtime298 retains6foundation additions and one unchanged17-transform evidence overlay. Earlier selection/authority objects are historical; this held selection conveys no runtime acceptance.",
   "historical_279_manifest_reference": {
     "basis_commit": "800a58f39d04e684f1b48e077996f95030293ae1",
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
@@ -3465,5 +3400,151 @@
     "runtime": "UNRUN",
     "authority": "HELD_SOURCE_ONLY_REQUIRES_FRESH_ROOT_SCOPE_AND_INDEPENDENT_COMPLETE_CONTROL_REVIEW",
     "no_old_authority_reuse": true
+  },
+  "historical_before_economic_helper_selection": {
+    "basis_commit": "c898befdeb77c158eb2e70e5f684f7ce796587f2",
+    "basis_tree": "af926f974a498f86b6514fee7eed58456662b092",
+    "project_postimages": 22,
+    "modified_existing": 16,
+    "new_paths": [
+      "hosted/pos_discovery.py",
+      "hosted/pos_discovery_schema.py",
+      "hosted/pos_discovery_schema.sql",
+      "hosted/pos_discovery_square.py",
+      "test_hosted_pos_discovery.py",
+      "test_hosted_pos_discovery_postgres.py"
+    ],
+    "public_runtime_context_selfCOPY": [
+      292,
+      298,
+      317,
+      318
+    ],
+    "case_counts": {
+      "PG": 685,
+      "PG_modules": 42,
+      "units": 161,
+      "unit_groups": 12,
+      "total": 846,
+      "old824_relative_order_preserved": true
+    },
+    "source_packages": {
+      "product_R4": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\durable-auth-intent-owner-product-source-candidate-20261203-r4\\SOURCE_REVIEW_PACKAGE.json",
+        "pin": {
+          "bytes": 6530,
+          "sha256": "a78f3daf5139bddba01555501c0ecba7d889fbe67ff99c865989181a704e22de",
+          "git_blob_sha1": "81e2c87280263a6a99bc218ea7f1e57793c4581e"
+        }
+      },
+      "test6_final": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\durable-auth-intent-owner-test-source-candidate-20261203-r3\\SOURCE_REVIEW_PACKAGE.json",
+        "pin": {
+          "bytes": 15610,
+          "sha256": "b939ed2cee433cabc10b5071876f4426af42901af179e83ec8f0366e258dec95",
+          "git_blob_sha1": "6153b12ba40f04dcbb449888f270eb04371dbeff"
+        }
+      },
+      "legacy3": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\legacy-auth-fixture-migration-source-candidate-20261203-r1\\SOURCE_REVIEW_PACKAGE.json",
+        "pin": {
+          "bytes": 11996,
+          "sha256": "23dd62953a8cf3f759e288c8915a8c81e6d3174fca844d2a4b45c1a5d536be0a",
+          "git_blob_sha1": "62fac41668b4dba5250766735dc9ee9e5125ae3e"
+        }
+      },
+      "POS23_R2": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-candidate-20261203-r2\\SOURCE_REVIEW_PACKAGE.json",
+        "pin": {
+          "bytes": 9729,
+          "sha256": "18c9d52b279e5e1a98b230b05fe69213186c8160edc800de0bad3195bce1ac64",
+          "git_blob_sha1": "e6343e6ae51e04c8910aa1b3950669f3d8f47790"
+        }
+      }
+    },
+    "source_reviews": {
+      "product_R4": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-durable-auth-product-r4-four-finding-closure-20261203-r1\\REVIEW.json",
+        "pin": {
+          "bytes": 9679,
+          "sha256": "d8acebff51a7c3689f433c8c97d4116f6b279c550c293333cb80c90b0e3c1742",
+          "git_blob_sha1": "46aa13a4763d3564d70fa6a2b6faee525ab9cb3b"
+        }
+      },
+      "browser_R2": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-durable-auth-browser-r2-source-review-20261203-r1\\REVIEW.json",
+        "pin": {
+          "bytes": 11475,
+          "sha256": "2831cb3b4c0853d8c4cb5e2117fb0aaff59dbfbac1714df1413e92916fd5d4a1",
+          "git_blob_sha1": "9433c6691518a404a8d07ce3d7a05415e76b3f72"
+        }
+      },
+      "test6_final": {
+        "status": "PENDING_NARROW_EXTERNAL_R3_CLOSURE",
+        "meaning": "Exact frozen R3 bytes may be assembled HELD; no complete test6 SOURCE_GO is inferred. Root must bind the final independent report before activation; no placeholder hash is supplied."
+      },
+      "POS23_R2": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-independent-review-20261203-r2\\REVIEW.json",
+        "pin": {
+          "bytes": 5736,
+          "sha256": "9f1476b3941a352c6b17f50d95e1a150a702b1399119225fb896f33724182487",
+          "git_blob_sha1": "6b935c89dd3349f19dd161e58e75fa4965589ba4"
+        }
+      },
+      "legacy3": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-legacy-auth-fixture-three-source-review-20261203-r1\\REVIEW.json",
+        "pin": {
+          "bytes": 4197,
+          "sha256": "a0d169794f836ac6600ce6a65f41ef35018ed04368b8c8417c500baa08b82e7a",
+          "git_blob_sha1": "11b0722355a4411cd83cc6667110bb876869ba1b"
+        }
+      },
+      "legacy_receiving_R2_companion": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\independent-legacy-three-receiving-companion-closure-20261203-r1\\REVIEW.json",
+        "pin": {
+          "bytes": 7595,
+          "sha256": "ea31376046ea131d95274396cc112cb88b746aadde69947489c32c2b5713ec7e",
+          "git_blob_sha1": "1571b4a8a8588fdbbc81e9d46c1b39dc187aa684"
+        }
+      }
+    },
+    "runtime": "UNRUN",
+    "authority": "HELD_SOURCE_ONLY_REQUIRES_FRESH_ROOT_SCOPE_AND_INDEPENDENT_COMPLETE_CONTROL_REVIEW",
+    "no_old_authority_reuse": true
+  },
+  "current_19e_discovery_economic_helper": {
+    "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+    "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
+    "path": "test_hosted_pos_discovery_postgres.py",
+    "before": {
+      "bytes": 71063,
+      "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
+      "git_blob_sha1": "37cd9b81ef9604dc64dd8ac99839554b6ac0b48b"
+    },
+    "after": {
+      "bytes": 71427,
+      "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
+      "git_blob_sha1": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b"
+    },
+    "source_package": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-discovery-economic-snapshot-source-candidate-20261204-r1\\SOURCE_REVIEW_PACKAGE.json",
+      "pin": {
+        "bytes": 4106,
+        "sha256": "c64a219fe2171c24c02e0eac81dd9683729f99d2f413a4f20671579708445481",
+        "git_blob_sha1": "6bce39ac91d249ee6a63a069a306359b9160adc2"
+      }
+    },
+    "source_peer_review": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_DISCOVERY_ECONOMIC_SNAPSHOT_SOURCE_REVIEW_20261204_r1.json",
+      "pin": {
+        "bytes": 3710,
+        "sha256": "a0e342801b135c1eb828fc1023cb0a48de2d53f27cb59038cd15f88df0cd5688",
+        "git_blob_sha1": "090b93e73224fb04f7fce5beafc1749da8c4a2bc"
+      }
+    },
+    "case_IDs_and_all16_bodies": "Exact; only non-case helper changes",
+    "runtime": "UNRUN",
+    "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
+    "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
   }
 }

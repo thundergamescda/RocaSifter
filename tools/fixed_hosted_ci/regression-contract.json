@@ -1,15 +1,15 @@
 {
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
-  "status": "HELD_BACKEND846_POS23_AUTH_SOURCE_ONLY_UNRUN",
-  "current_public_commit": "c898befdeb77c158eb2e70e5f684f7ce796587f2",
-  "current_public_tree": "af926f974a498f86b6514fee7eed58456662b092",
+  "status": "HELD_BACKEND846_ECONOMIC_HELPER_SOURCE_ONLY_UNRUN",
+  "current_public_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+  "current_public_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
   "public_copied_selection_count": 292,
   "public_source_pins": {
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
-    "bytes": 163404,
-    "sha256": "41f5ffa2e872d4694ae28c75d8243ffd7af96b1df7de046389583bac533a3eab",
-    "git_blob_sha1": "9aa500ffe8f6c3f65b745df622ae080e6e3dfabe"
+    "bytes": 168003,
+    "sha256": "0c6182c3fd1b22f49ef8ce50f3580944ad018dc50bf8cfdf6fd0c8d1d776b284",
+    "git_blob_sha1": "3bcc2207dc5658dca35804d945378846d3724977"
   },
   "historical_backend_commit": "426c7089d4cf89d48c652c0e51612110272c3265",
   "historical_run": "44791269200",
@@ -138,10 +138,10 @@
       {
         "module": "test_hosted_pos_discovery_postgres",
         "path": "test_hosted_pos_discovery_postgres.py",
-        "bytes": 71063,
-        "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
+        "bytes": 71427,
+        "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
         "historical_byte_exact": false,
-        "source_status": "Separately reviewed POS23R2 new16 declarations; actual loader/runtime UNRUN"
+        "source_status": "Original16 POS23R2 methods exact; economic snapshot helper independently corrected to5a3; actual repaired helper UNRUN"
       },
       {
         "module": "test_hosted_privacy_postgres",
@@ -2716,7 +2716,7 @@
     "bytes": 107300,
     "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
   },
-  "current_public_fields_mean": "Functional basis is exact c898/af926. Private22 backend-effective project postimages are exact reviewed copies; six additional auth paths outside this backend projection remain Root composition work. Source declarations/cohort metadata are not execution proof; historical acceptance remains historical.",
+  "current_public_fields_mean": "Current19e/8b6 source basis with one reviewed private fixture helper correction. All846 IDs/order and other module bodies/rows exact. Current public manifest and module definition pins bind5a3; older nested source/acceptance/basis objects remain derivation history. No repaired runtime acceptance is inferred.",
   "historical_required_new_execution": [
     "Reviewed exact21 dependency installation and complete wheel/installed RECORD ownership +native/base symbol proof before first foreign import.",
     "Separate6 provenance guard IDs; do not add them to549/99 or substitute for old assertions.",
@@ -4049,5 +4049,40 @@
     "runtime": "UNRUN",
     "authority": "HELD_SOURCE_ONLY_REQUIRES_FRESH_ROOT_SCOPE_AND_INDEPENDENT_COMPLETE_CONTROL_REVIEW",
     "no_old_authority_reuse": true
+  },
+  "current_19e_discovery_economic_helper": {
+    "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+    "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
+    "path": "test_hosted_pos_discovery_postgres.py",
+    "before": {
+      "bytes": 71063,
+      "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
+      "git_blob_sha1": "37cd9b81ef9604dc64dd8ac99839554b6ac0b48b"
+    },
+    "after": {
+      "bytes": 71427,
+      "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
+      "git_blob_sha1": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b"
+    },
+    "source_package": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-discovery-economic-snapshot-source-candidate-20261204-r1\\SOURCE_REVIEW_PACKAGE.json",
+      "pin": {
+        "bytes": 4106,
+        "sha256": "c64a219fe2171c24c02e0eac81dd9683729f99d2f413a4f20671579708445481",
+        "git_blob_sha1": "6bce39ac91d249ee6a63a069a306359b9160adc2"
+      }
+    },
+    "source_peer_review": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_DISCOVERY_ECONOMIC_SNAPSHOT_SOURCE_REVIEW_20261204_r1.json",
+      "pin": {
+        "bytes": 3710,
+        "sha256": "a0e342801b135c1eb828fc1023cb0a48de2d53f27cb59038cd15f88df0cd5688",
+        "git_blob_sha1": "090b93e73224fb04f7fce5beafc1749da8c4a2bc"
+      }
+    },
+    "case_IDs_and_all16_bodies": "Exact; only non-case helper changes",
+    "runtime": "UNRUN",
+    "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
+    "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
   }
 }
