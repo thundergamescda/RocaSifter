@@ -33,14 +33,14 @@ jobs:
           GIT_NO_REPLACE_OBJECTS: '1'
         run: |
           set -Eeuo pipefail
-          expected_parent='19e7d36973df84857449ac472788b27bbbe53419'
+          expected_parent='6e0a58f4e448bde470c72c67c5af354b74807600'
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
       - name: Bind the actual current run and numeric job through read-only GitHub API
         id: manual_metadata
         env:
           SS_PLATFORM_METADATA_SOURCE_SHA256: 7ddbe2b5fa714f331a9cca7c1d4eb4730cf0eee0cc461711e1dfc579eb499117
-          SS_PLATFORM_ROOT_GRANT_SHA256: 95de9060305a840049b7095a3dcb426639a3cb6d84c05cae3dcf71ad908206de
+          SS_PLATFORM_ROOT_GRANT_SHA256: 88da6aba5ee803ba38786f9a9db42ee009c44f5f5a1206398fbb7ed128141147
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_manual_recovery36_platform_metadata.py
       - name: Run 175 portable auth cases with owned evidence and cleanup
@@ -48,5 +48,5 @@ jobs:
           SS_PLATFORM_HOST_METADATA: ${{ steps.manual_metadata.outputs.metadata_path }}
           SS_PLATFORM_HOST_METADATA_SHA256: ${{ steps.manual_metadata.outputs.metadata_sha256 }}
           SS_PLATFORM_ROOT_GRANT_SHA256: ${{ steps.manual_metadata.outputs.root_grant_sha256 }}
-        run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/manual_recovery36_host.py
+        run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/manual_recovery36_host.py 2>&1
 

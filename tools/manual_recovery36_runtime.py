@@ -1,6 +1,6 @@
 """Held portable175 standard-unittest child; Windows DPAPI remains separate."""
 import hashlib
-from types import ModuleType, FunctionType
+from types import ModuleType, FunctionType, TracebackType
 import json
 import os
 from pathlib import Path
@@ -282,10 +282,254 @@ def custody(r, controls, control_pin):
         'installed_ledger': installed_pin, 'package_files': sorted(package_pins, key=lambda row: row['path']), 'distributions': 18, 'regular_package_files': 1202}
 
 
+# These are literal guard tags from the pinned runtime and spawn adapter only.
+CONTROL_CODES = frozenset("""
+AUTH175_ACTUAL_HTTP_CONNECTION
+AUTH175_ACTUAL_UNPICKLED_TARGET_RECEIPT
+AUTH175_ADMISSION_ARG_COUNT
+AUTH175_ARGUMENT_TUPLE
+AUTH175_CASE_METHOD_PATH
+AUTH175_CRASH_OWNED_HOME
+AUTH175_CRASH_PARENT_STATE_CUSTODY
+AUTH175_CRASH_PROFILE_PRESENT
+AUTH175_CRASH_PROTOCOL_MARKER
+AUTH175_CRASH_STATE_BOOKEND
+AUTH175_CRASH_STATE_FILE
+AUTH175_EXACT_ADMISSION_BODY
+AUTH175_EXACT_CRASH_TARGET
+AUTH175_EXACT_NAMED_CRASH
+AUTH175_EXACT_PARENT_CONTEXT
+AUTH175_EXACT_RAW_FRAMING_CASE
+AUTH175_EXACT_ROLE_PRE_RECEIPT
+AUTH175_HOME_STRING
+AUTH175_HTTP_RELATIVE_TARGET
+AUTH175_HTTP_TARGET_BOUND
+AUTH175_MANUAL_ARGS
+AUTH175_MANUAL_ARG_COUNT
+AUTH175_NAMED_CRASH_PHASE
+AUTH175_ONE_ACTUAL_TERMINAL
+AUTH175_OWNED_TARGET_ARGUMENTS
+AUTH175_PINNED_HTTP_CLIENT
+AUTH175_REAL_REAPED_TERMINAL
+AUTH175_REGISTERED_CASE
+AUTH175_REQUEST_BODY_BOUND
+AUTH175_TARGET_SOURCE_CUSTODY
+AUTH175_WAIT_OWNED_REGISTERED_CHILD
+MANUAL36_ACTUAL_FIXED_KERNEL_ARGV
+MANUAL36_ACTUAL_IMPORT_PIN
+MANUAL36_ACTUAL_OWNED_SEMAPHORE
+MANUAL36_ACTUAL_PRIVATE_IMPORT_DECLARED
+MANUAL36_ACTUAL_RUNTIME_PIN
+MANUAL36_ADAPTER_EXEC_BYTES
+MANUAL36_ADAPTER_SOURCE
+MANUAL36_ALL_EXPECTED_WORKERS
+MANUAL36_AT_MOST_TWO_LIVE_WORKERS
+MANUAL36_BASE_PROVIDER_FINAL_BOOKEND
+MANUAL36_BASE_PROVIDER_IMPORT_BOOKEND
+MANUAL36_BASE_PROVIDER_ROOT
+MANUAL36_CANONICAL_SOURCE
+MANUAL36_CASE_COMPLETION_ID
+MANUAL36_CASE_DEADLINE
+MANUAL36_CHILD_BIRTH_BOOKEND
+MANUAL36_CHILD_ENV_IDENTITY_BOOKEND
+MANUAL36_CHILD_FINAL_CUSTODY
+MANUAL36_CHILD_KERNEL_ENV_BOOKEND
+MANUAL36_CHILD_THREADS_QUIET
+MANUAL36_CLOSED_ENVIRONMENT
+MANUAL36_COLD_PROBE_PIN
+MANUAL36_COMPLETE_ROLE_RECEIPTS
+MANUAL36_CONFLICTING_SOURCE_CONTROL_PIN
+MANUAL36_CONTROL_SCOPE
+MANUAL36_DENIAL_BOUND
+MANUAL36_ENV_PROCESS_BOOKEND
+MANUAL36_EVENT_BOUND
+MANUAL36_EXACT_CASE_BIRTHS
+MANUAL36_EXACT_CHILD
+MANUAL36_EXACT_CHILD_BOOTSTRAP
+MANUAL36_EXACT_DECLARED_TARGET
+MANUAL36_EXACT_HTTP_REQUEST
+MANUAL36_EXACT_INHERITED_FD_SET
+MANUAL36_EXACT_KERNEL_ENVIRONMENT
+MANUAL36_EXACT_LITERAL_IDS
+MANUAL36_EXACT_LOADER
+MANUAL36_EXACT_SEMAPHORE_UNREGISTER
+MANUAL36_EXACT_SOURCE_NAMESPACE
+MANUAL36_FINAL_SOURCE_PACKAGE_CUSTODY
+MANUAL36_FINITE_BIRTH_FD_BOUNDS
+MANUAL36_FINITE_CHILD_ENVIRONMENT
+MANUAL36_FIXED_REPORT
+MANUAL36_FIXED_SPAWN_EXECUTABLE
+MANUAL36_FIXED_STDLIB_PROVIDER
+MANUAL36_FIXED_WORKER_COMMAND
+MANUAL36_FRESH_EMPTY_RUNTIME
+MANUAL36_FRESH_HOME
+MANUAL36_FRESH_OWNED_ROOT
+MANUAL36_GATE_COMPLETE
+MANUAL36_HELPER_LINK
+MANUAL36_HELPER_PIN
+MANUAL36_HTTP_SOCKET_BOUND
+MANUAL36_IMMUTABLE_REQUEST
+MANUAL36_INHERITED_FD
+MANUAL36_INHERITED_FLAGS
+MANUAL36_INHERITED_PIPE
+MANUAL36_INPUTS115
+MANUAL36_LIVE_PARENT_SOURCE_BINDING
+MANUAL36_MODULE_COUNT_BOUND
+MANUAL36_MODULE_ORIGIN_FORM
+MANUAL36_NONCASE_LOADER_RESULT
+MANUAL36_NO_NESTED_CASE
+MANUAL36_NO_OWNED_SEMAPHORE_RESIDUE
+MANUAL36_ONE_RESOURCE_TRACKER
+MANUAL36_ONLY_TRUSTED_BASE_STDLIB
+MANUAL36_ORIGINAL_PIPE_TRACKER_FDS
+MANUAL36_OWNED_EPHEMERAL_ENDPOINT
+MANUAL36_OWNED_HTTP_BIND
+MANUAL36_OWNED_SEMAPHORE_NAME
+MANUAL36_PARENT_AUTHORIZATION
+MANUAL36_PARENT_BINDS_ACTUAL_CHILD
+MANUAL36_PARENT_GATE_BOUND
+MANUAL36_PARENT_GATE_EOF
+MANUAL36_PARENT_KERNEL_ENV_BOOKEND
+MANUAL36_PIN_ROW
+MANUAL36_PRIVATE_CANONICAL
+MANUAL36_PRIVATE_DIRECTORY
+MANUAL36_PRIVATE_IDENTITY
+MANUAL36_PRIVATE_JSON_BOUND
+MANUAL36_PRIVATE_NAME
+MANUAL36_PRIVATE_PATH
+MANUAL36_PRIVATE_PIN
+MANUAL36_PRIVATE_READ_BOOKEND
+MANUAL36_PROBE_CLOSED
+MANUAL36_PROBE_FINAL
+MANUAL36_PROCESS_BOUNDARY
+MANUAL36_REPORT_BOUND
+MANUAL36_SEMAPHORE_BIRTH_BOUND
+MANUAL36_SIGNAL_INTERRUPTION
+MANUAL36_SOURCE_BYTES
+MANUAL36_SOURCE_ENTRY_BOUND
+MANUAL36_SOURCE_OWNERSHIP
+MANUAL36_SOURCE_PACKAGE_BOOKENDS
+MANUAL36_SOURCE_PATH
+MANUAL36_SOURCE_PIN
+MANUAL36_STANDARD_SPAWN_PROGRAM
+MANUAL36_STDLIB_FINAL_PIN
+MANUAL36_STDLIB_SOURCE_BOOKEND
+MANUAL36_STDLIB_SPAWN_ORIGIN
+MANUAL36_TEST_THREADS_NOT_QUIET
+MANUAL36_TRACKER_FDS
+MANUAL36_TYPED_LAUNCH
+MANUAL36_UNDECLARED_PROCESS_OR_NETWORK
+MANUAL36_UNDECLARED_SOURCE_DIRECTORY
+MANUAL36_UNDECLARED_SOURCE_FILE
+MANUAL36_UNIQUE_TYPED_PIN
+MANUAL36_UNPICKLED_ARGUMENT_BINDING
+MANUAL36_UNPICKLED_EXACT_TARGET
+""".split())
+
+
+def primary_control_code(error, guard_codes):
+    # Read one literal argument only AFTER exact built-in type and original
+    # require code-object ownership are established. Generic errors expose none.
+    if type(error) is not RuntimeError:
+        return None
+    node = error.__traceback__
+    last = None
+    for _ in range(64):
+        if node is None:
+            break
+        last = node.tb_frame.f_code
+        node = node.tb_next
+    else:
+        return None
+    if not any(last is owned for owned in guard_codes):
+        return None
+    args = error.args
+    return args[0] if (type(args) is tuple and len(args) == 1 and type(args[0]) is str
+        and args[0] in CONTROL_CODES) else None
+
+
+def diagnostic_source_paths(custody_before):
+    # Custody has already checked this exact closed source namespace. Match
+    # co_filename literally: no resolution, file access or unknown path export.
+    prefix = str(ROOT) + '/'
+    result = {}
+    for row in custody_before['source_files']:
+        name = row['path']
+        if type(name) is str and name.startswith(prefix):
+            relative = name[len(prefix):]
+            if relative.endswith('.py'):
+                result[name] = relative
+    return result
+
+
 class Result(unittest.TextTestResult):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, diagnostic_paths, **kwargs):
         super().__init__(*args, **kwargs)
         self.records, self.active, self.events, self.extra_events = [], {}, [], []
+        self.diagnostic_paths = diagnostic_paths
+        self.error_diagnostics, self.diagnostic_errors = [], []
+
+    def diagnostic_failure(self, code):
+        if code not in self.diagnostic_errors:
+            self.diagnostic_errors.append(code)
+
+    def error_diagnostic(self, test, error, outcome):
+        # Metadata collection cannot abort or replace the real result callback.
+        # Never inspect subtest IDs/parameters, messages, args, locals or source.
+        try:
+            if len(self.error_diagnostics) >= 128:
+                self.diagnostic_failure('AUTH175_DIAGNOSTIC_RECORD_BOUND')
+                return
+            record = self.active.get(id(test))
+            if record is None or record['id'] not in EXPECTED_IDS or outcome not in ('ERROR', 'FAILURE', 'SUBTEST_FAILURE'):
+                self.diagnostic_failure('AUTH175_DIAGNOSTIC_PARENT_IDENTITY')
+                return
+            event_index = len(self.events) - 1
+            if event_index < 0 or self.events[event_index]['id'] != record['id'] or self.events[event_index]['event'] != outcome:
+                self.diagnostic_failure('AUTH175_DIAGNOSTIC_EVENT_IDENTITY')
+                return
+            if type(error) is not tuple or len(error) != 3 or not isinstance(error[0], type):
+                self.diagnostic_failure('AUTH175_DIAGNOSTIC_ERROR_TUPLE')
+                return
+            exception_type = type.__getattribute__(error[0], '__name__')
+            if type(exception_type) is not str or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,63}', exception_type) is None:
+                self.diagnostic_failure('AUTH175_DIAGNOSTIC_EXCEPTION_IDENTIFIER')
+                return
+            frames, omitted, walked = [], 0, 0
+            node = error[2]
+            while node is not None:
+                if type(node) is not TracebackType or walked >= 64:
+                    self.diagnostic_failure('AUTH175_DIAGNOSTIC_TRACEBACK_BOUND_OR_TYPE')
+                    return
+                walked += 1
+                code = node.tb_frame.f_code
+                relative = self.diagnostic_paths.get(code.co_filename)
+                if relative is None:
+                    omitted += 1
+                else:
+                    function = code.co_name
+                    if (len(frames) >= 16 or type(relative) is not str
+                            or re.fullmatch(r'[A-Za-z0-9_./-]{1,128}', relative) is None
+                            or type(function) is not str
+                            or (re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,127}', function) is None
+                                and function not in ('<module>', '<lambda>', '<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>'))
+                            or type(node.tb_lineno) is not int or not 1 <= node.tb_lineno <= 1000000000):
+                        self.diagnostic_failure('AUTH175_DIAGNOSTIC_PROJECT_FRAME_BOUND_OR_IDENTIFIER')
+                        return
+                    frames.append({'file': relative, 'line': node.tb_lineno, 'function': function})
+                node = node.tb_next
+            entry = {'parent_id': record['id'], 'event': outcome, 'event_index': event_index,
+                'exception_type': exception_type, 'project_frames': frames,
+                'nonproject_frames_omitted': omitted, 'traceback_nodes': walked}
+            candidate = self.error_diagnostics + [entry]
+            raw = json.dumps(candidate, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+            if len(raw) > 1024 * 1024:
+                self.diagnostic_failure('AUTH175_DIAGNOSTIC_JSON_BOUND')
+                return
+            self.error_diagnostics.append(entry)
+        except BaseException:
+            self.diagnostic_failure('AUTH175_DIAGNOSTIC_METADATA_FAILURE')
+
 
     def event(self, test, outcome):
         require(len(self.events) < 20000, 'MANUAL36_EVENT_BOUND')
@@ -329,10 +573,12 @@ class Result(unittest.TextTestResult):
     def addFailure(self, test, error):
         self.event(test, 'FAILURE')
         super().addFailure(test, error)
+        self.error_diagnostic(test, error, 'FAILURE')
 
     def addError(self, test, error):
         self.event(test, 'ERROR')
         super().addError(test, error)
+        self.error_diagnostic(test, error, 'ERROR')
 
     def addSkip(self, test, reason):
         self.event(test, 'SKIP')
@@ -349,6 +595,8 @@ class Result(unittest.TextTestResult):
     def addSubTest(self, test, subtest, error):
         self.event(test, 'SUBTEST_PASS' if error is None else 'SUBTEST_FAILURE')
         super().addSubTest(test, subtest, error)
+        if error is not None:
+            self.error_diagnostic(test, error, 'SUBTEST_FAILURE')
 
 
 def flatten(suite):
@@ -371,7 +619,8 @@ def main():
         'successful': False, 'required_windows_ids': list(WINDOWS_REQUIRED_IDS),
         'windows_acceptance': 'REQUIRED_OPEN_SEPARATE_PLATFORM',
         'candidate_import_attempted': False, 'loaded_ids': [], 'loader_errors': [],
-        'postflight_errors': [], 'counts': {'run': 0, 'failures': 0, 'errors': 0, 'skips': 0, 'expected_failures': 0, 'unexpected_successes': 0},
+        'postflight_errors': [], 'diagnostic_errors': [], 'error_diagnostic_count': 0,
+        'counts': {'run': 0, 'failures': 0, 'errors': 0, 'skips': 0, 'expected_failures': 0, 'unexpected_successes': 0},
         'process_network_denials': [], 'consumer_ready_claim': False, 'physical_scanner_claim': False}
     observed, before, controls, control_pin, foundation, initial_native, environment = None, None, None, None, None, None, None
     r, phase = None, 'preflight'
@@ -381,6 +630,7 @@ def main():
         except BaseException:
             pass
     adapter, network, spawned = None, None, None
+    guard_codes = [require.__code__]
     def load_adapter():
         rows = {row['path']: row for row in controls['files']}
         expected = rows['tools/manual_recovery36_spawn.py']
@@ -467,6 +717,7 @@ def main():
         save('manual36-custody-before.json', dict(before, process=identity, foundation=foundation, native=initial_native))
         sys.path[:0] = [str(PACKAGES), str(ROOT)]
         adapter = load_adapter()
+        guard_codes.append(adapter.__dict__['require'].__code__)
         report['platform_spawn_providers'] = adapter.preload_platform(r)
         network = adapter.Network('root')
         sys.addaudithook(network.audit)
@@ -484,19 +735,22 @@ def main():
         require(not loader.errors and report['loaded_ids'] == list(EXPECTED_IDS), 'MANUAL36_EXACT_LOADER')
         def make_result(*args, **kwargs):
             nonlocal observed
-            observed = Result(*args, **kwargs)
+            observed = Result(*args, diagnostic_paths=diagnostic_source_paths(before), **kwargs)
             return observed
         phase = 'tests'
         completed = unittest.TextTestRunner(stream=sys.stderr, verbosity=2, resultclass=make_result, failfast=False, buffer=False).run(suite)
         passed = completed.testsRun == 175 and [row['id'] for row in completed.records] == list(EXPECTED_IDS)
         passed = passed and all(row['stop'] is not None and row['outcomes'] == ['PASS'] for row in completed.records)
         passed = passed and not any((completed.failures, completed.errors, completed.skipped, completed.expectedFailures,
-            completed.unexpectedSuccesses, completed.extra_events, completed.shouldStop))
+            completed.unexpectedSuccesses, completed.extra_events, completed.shouldStop, completed.diagnostic_errors))
         report['primary_outcome'] = 'PASS' if passed else 'FAILED_OR_PARTIAL'
         phase = 'process-completion'
         report['process_completion'] = spawned.finish()
     except BaseException as error:
         report['primary_error'] = {'type': type(error).__name__, 'phase': phase}
+        control_code = primary_control_code(error, guard_codes)
+        if control_code is not None:
+            report['primary_error']['control_code'] = control_code
         if report['candidate_import_attempted']:
             report['primary_outcome'] = 'INTERRUPTED' if isinstance(error, (KeyboardInterrupt, SystemExit)) else 'LOADER_ERROR' if phase == 'loader' else 'FAILED_OR_PARTIAL'
         diagnose()
@@ -505,9 +759,13 @@ def main():
         if observed is not None:
             report['counts'] = {'run': observed.testsRun, 'failures': len(observed.failures), 'errors': len(observed.errors),
                 'skips': len(observed.skipped), 'expected_failures': len(observed.expectedFailures), 'unexpected_successes': len(observed.unexpectedSuccesses)}
+            report['diagnostic_errors'] = list(observed.diagnostic_errors)
+            report['error_diagnostic_count'] = len(observed.error_diagnostics)
         try:
             save('manual36-cases.json', {'expected_ids': list(EXPECTED_IDS), 'records': observed.records if observed else [],
-                'events': observed.events if observed else [], 'extra_events': observed.extra_events if observed else []})
+                'events': observed.events if observed else [], 'extra_events': observed.extra_events if observed else [],
+                'error_diagnostics': observed.error_diagnostics if observed else [],
+                'diagnostic_errors': observed.diagnostic_errors if observed else []})
         except BaseException as error:
             report['postflight_errors'].append({'phase': 'case-evidence', 'type': type(error).__name__})
             diagnose()
@@ -549,7 +807,7 @@ def main():
             except BaseException as error:
                 report['postflight_errors'].append({'phase': 'postflight-evidence', 'type': type(error).__name__})
                 diagnose()
-        report['successful'] = (report['primary_outcome'] == 'PASS' and not report['postflight_errors']
+        report['successful'] = (report['primary_outcome'] == 'PASS' and not report['postflight_errors'] and not report['diagnostic_errors']
             and not report['process_network_denials'] and report.get('process_completion', {}).get('successful') is True
             and not interruption_requested and not report.get('interrupted_signal'))
         report['intended_exit_code'] = 0 if report['successful'] else 1 if report['candidate_import_attempted'] else 2

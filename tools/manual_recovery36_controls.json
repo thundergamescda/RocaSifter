@@ -9,8 +9,8 @@
     },
     {
       "path": "tools/manual_recovery36_runtime.py",
-      "bytes": 42846,
-      "sha256": "24a3b6906b0c49c9433a96cc94c517c297e89951d8e057dd622d1477215c4a5c"
+      "bytes": 52963,
+      "sha256": "05c4de0686f63ee3659da87a8f9e80b1351b242465686e8bc371e45446cb2a40"
     },
     {
       "path": "tools/manual_recovery36_spawn.py",
