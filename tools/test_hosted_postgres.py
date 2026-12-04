@@ -112,14 +112,21 @@ class EvidenceResult(unittest.TextTestResult):
         super().startTest(test)
 
     def record(self,test,status,detail=None,*,parent=None):
-        elapsed=time.monotonic()-self.times.get(test.id(),time.monotonic())
-        row={'id':test.id(),'status':status,'elapsed_seconds':round(elapsed,6),
-             **({'detail':scrub(detail)} if detail else {})}
         owner=parent if parent is not None else test
         invocation=self._timing_invocation
         invocation=invocation if invocation is not None and invocation['test'] is owner else None
+        began=self.times.get(owner.id()) if invocation is not None else None
+        ended=time.monotonic()
+        elapsed=None if began is None else ended-began
+        row={'id':test.id(),'status':status,'elapsed_seconds':None if elapsed is None else round(elapsed,6),
+             **({'detail':scrub(detail)} if detail else {})}
         start=invocation['start'] if invocation else None;outcome=self._clock_sample()
         deltas,errors,anomalies=self._clock_fields(start,outcome,'outcome')
+        if began is None:
+            errors['elapsed_started']='MissingInvocationStart'
+            anomalies.append('elapsed_monotonic_missing_start')
+        elif elapsed<0:
+            anomalies.append('elapsed_monotonic_reversed')
         row.update(started_utc=start['utc'] if start else None,outcome_utc=outcome['utc'],
             outcome_elapsed_wall_seconds=deltas['wall'],outcome_elapsed_process_cpu_seconds=deltas['process_cpu'],
             finished_utc=None,full_elapsed_wall_seconds=None,full_elapsed_process_cpu_seconds=None,

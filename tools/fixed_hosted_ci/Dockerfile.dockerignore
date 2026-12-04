@@ -330,3 +330,4 @@ tools/fixed_hosted_ci/tools/**
 !hosted/pos_credit_schema.sql
 !test_hosted_pos_credit.py
 !test_hosted_pos_credit_postgres.py
+!test_hosted_postgres_timing.py

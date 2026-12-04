@@ -65,7 +65,7 @@ def audit():
         raise ValueError('EXPECTED_CONTEXT_MANIFEST')
     manifest = json.loads(content, object_pairs_hook=unique)
     expected = manifest['files']
-    if len(expected) != 310 or len({row['path'] for row in expected}) != len(expected):
+    if len(expected) != 311 or len({row['path'] for row in expected}) != len(expected):
         raise ValueError('CONTEXT_SELECTION')
     names = set()
     for path in INPUT.rglob('*'):
@@ -89,11 +89,11 @@ def audit():
         raise ValueError('CONTEXT_ADMISSION_NAMES')
     # Complete context validation precedes any output or foreign acquisition.
     project = admission['public_project_sources']
-    if len(project) != 285 or len({row['path'] for row in project}) != 285:
-        raise ValueError('PUBLIC285_SELECTION')
+    if len(project) != 286 or len({row['path'] for row in project}) != 286:
+        raise ValueError('PUBLIC286_SELECTION')
     for row in project:
         save(Path('/runtime-source') / row['path'], raw(INPUT / row['path']))
-    # Six preserved foundation/test paths extend the selected285 current public paths.
+    # Six preserved foundation/test paths extend the selected286 current public paths.
     # Four selected source files carry the separately reviewed ledger16 correction;
     # all pins above bind exact proposed bytes, not an unchanged279 claim.
     foundations = admission['foundation_sources']
@@ -139,7 +139,24 @@ def audit():
         if proposed.count(before) != 1:
             raise ValueError('EXACT_POS_EVIDENCE_BEFORE')
         proposed = proposed.replace(before, after)
+    timing_base_overlay = proposed
+    # Preserve all six historical and four POS transforms above; timing is separate.
+    timing_changes = (
+        (b'Ten\ncompanion unit modules run all 151 approved cases (the retained132 plus19 POS-credit contracts)', b'Eleven\ncompanion unit modules run all 155 approved cases (the retained151 plus4 owned-start recorder contracts)'),
+        (b'UNIT_GROUPS = (', b'POSTGRES_TIMING_UNIT_MODULE = \'test_hosted_postgres_timing\'\nPOSTGRES_TIMING_UNIT_IDS = (\n    \'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_five_failed_subtests_share_parent_start_and_keep_all_error_outcomes\',\n    \'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_missing_owned_start_is_null_with_typed_diagnostic_not_fabricated_zero\',\n    \'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_reversed_measurement_is_retained_and_flagged_without_outcome_change\',\n    \'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_top_level_success_uses_owned_start_and_one_end_sample\',\n)\n\nUNIT_GROUPS = ('),
+        (b'     \'Nineteen POS-credit planner/domain contract units with fictional inputs; not SQL, device, provider, funding or tax acceptance.\'),\n)', b'     \'Nineteen POS-credit planner/domain contract units with fictional inputs; not SQL, device, provider, funding or tax acceptance.\'),\n    (\'unit_postgres_timing\', POSTGRES_TIMING_UNIT_MODULE, POSTGRES_TIMING_UNIT_IDS, \'unit-postgres-timing\',\n     \'Four owned-start evidence recorder units with deterministic clocks; no PostgreSQL, provider, device or financial acceptance.\'),\n)'),
+    )
+    for before, after in timing_changes:
+        if proposed.count(before) != 1:
+            raise ValueError('EXACT_TIMING_EVIDENCE_BEFORE')
+        proposed = proposed.replace(before, after)
     restored = overlay
+    for before, after in reversed(timing_changes):
+        if restored.count(after) != 1:
+            raise ValueError('EXACT_TIMING_EVIDENCE_AFTER')
+        restored = restored.replace(after, before)
+    if restored != timing_base_overlay:
+        raise ValueError('EXACT_TIMING_EVIDENCE_BASE_INVERSE')
     for before, after in reversed(pos_changes):
         if restored.count(after) != 1:
             raise ValueError('EXACT_POS_EVIDENCE_AFTER')
@@ -164,9 +181,10 @@ def audit():
               'source_sha': os.environ.get('SS_CI_SOURCE_SHA'),
               'expected_manifest_sha256': wanted, 'files': checked, 'successful': True,
               'foreign_install_started': False, 'application_or_foreign_import': False,
-              'selected_public_count': 285, 'runtime_evidence_overlay_files': 1,
-              'runtime_evidence_literal_changes': 10, 'base_evidence_literal_changes': 6,
-              'pos_evidence_literal_changes': 4, 'foundation_addition_count': 6}
+              'selected_public_count': 286, 'runtime_evidence_overlay_files': 1,
+              'runtime_evidence_literal_changes': 13, 'base_evidence_literal_changes': 6,
+              'pos_evidence_literal_changes': 4, 'timing_evidence_literal_changes': 3,
+              'foundation_addition_count': 6}
     save(Path('/runtime-controls/context-audit.json'),
          (json.dumps(report, sort_keys=True, separators=(',', ':')) + '\n').encode())
 

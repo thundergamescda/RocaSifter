@@ -1,15 +1,15 @@
 {
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
-  "status": "HELD_POS820_SOURCE_ONLY_UNRUN",
-  "current_public_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
-  "current_public_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
-  "public_copied_selection_count": 285,
+  "status": "HELD_BACKEND824_ORACLE_TIMING_SOURCE_ONLY_UNRUN",
+  "current_public_commit": "38b9b5bbc8effb08857fc676c4d23defb17b5bc4",
+  "current_public_tree": "a28b56bd98d7714e6af7f8c4255d38dadc1e1aaa",
+  "public_copied_selection_count": 286,
   "public_source_pins": {
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
-    "bytes": 141290,
-    "sha256": "c51a7cba3facb0ae39a42e0015af55df9e1f2933f5f3fb5e0126be11bb136773",
-    "git_blob_sha1": "64cf8e51674086a84cc07e7be922fc4faa0c6ecd"
+    "bytes": 146541,
+    "sha256": "53d4119c91ddf4c5756046477874182ac2e1d7d6dc22c8eb420066a5712bf7ee",
+    "git_blob_sha1": "02b3906b0a37d177eff41534c694d4026e4c106f"
   },
   "historical_backend_commit": "426c7089d4cf89d48c652c0e51612110272c3265",
   "historical_run": "44791269200",
@@ -131,8 +131,8 @@
       {
         "module": "test_hosted_pos_credit_postgres",
         "path": "test_hosted_pos_credit_postgres.py",
-        "bytes": 84169,
-        "sha256": "efa37057c4f546448f01feaf5b92abda8e5207ea0f58f4275f340e6633105581",
+        "bytes": 84181,
+        "sha256": "c2acafb4d7d11faea45cc36652147d8a4b775d5da0d1e06efb1f0f8384166566",
         "historical_byte_exact": false
       },
       {
@@ -1608,8 +1608,8 @@
     }
   },
   "units": {
-    "expected_count": 151,
-    "unique_count": 151,
+    "expected_count": 155,
+    "unique_count": 155,
     "groups": [
       {
         "module": "test_hosted_browser_capture_privacy",
@@ -1929,6 +1929,27 @@
         "stem": "unit-pos-credit",
         "summary_name": "unit-pos-credit-summary.json",
         "log_name": "unit-pos-credit-tests.log"
+      },
+      {
+        "key": "unit_postgres_timing",
+        "module": "test_hosted_postgres_timing",
+        "expected_count": 4,
+        "expected_test_ids": [
+          "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_five_failed_subtests_share_parent_start_and_keep_all_error_outcomes",
+          "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_missing_owned_start_is_null_with_typed_diagnostic_not_fabricated_zero",
+          "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_reversed_measurement_is_retained_and_flagged_without_outcome_change",
+          "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_top_level_success_uses_owned_start_and_one_end_sample"
+        ],
+        "definition": {
+          "path": "test_hosted_postgres_timing.py",
+          "bytes": 8049,
+          "sha256": "37d142eb9156faac6041d399f030f80dc2b1c9a4dbbd5b16c088da9ca37fd1c9",
+          "historical_byte_exact": false
+        },
+        "new_run_required": true,
+        "stem": "unit-postgres-timing",
+        "summary_name": "unit-postgres-timing-summary.json",
+        "log_name": "unit-postgres-timing-tests.log"
       }
     ],
     "selected_definition_bytes_unchanged": false,
@@ -1979,9 +2000,10 @@
       "unit_capture_privacy",
       "unit_square_sku_lookup",
       "unit_label_schema",
-      "unit_pos_credit"
+      "unit_pos_credit",
+      "unit_postgres_timing"
     ],
-    "actual_execution_order_mean": "Retained9 overlay tuples execute in their original order, then POS10. Stored groups array retains its historical storage order; it is not claimed as actual execution order."
+    "actual_execution_order_mean": "Existing10 actual runtime tuple groups retained in order, then new4-test timing group11. Expected IDs in each group use actual default unittest ordinal method order; declaration/storage order alone is not execution proof."
   },
   "runners": [
     {
@@ -1992,9 +2014,9 @@
     },
     {
       "path": "tools/test_hosted_postgres.py",
-      "bytes": 11741,
-      "sha256": "f9fa28c1fe099320e2d612b7a9eab969845e9bb73e7b473ec69b90eb41d14970",
-      "historical_byte_exact": true
+      "bytes": 12093,
+      "sha256": "2082374e7704e9a2d3252d59720034793c7f6d249fde85fd0bfb32f36bca4898",
+      "historical_byte_exact": false
     }
   ],
   "hosted_python_sql": {
@@ -2644,7 +2666,7 @@
     "bytes": 107300,
     "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
   },
-  "current_public_fields_mean": "Current base is exact canonical7ece;285 selected public rows retain all predecessor source except the separately reviewed one-byte catalog fix and fixture-only tenant-name/two-auth-table permission correction. Older nested selection/proposal objects retain derivation history. Source-only controls are HELD and no actual820 acceptance is inherited.",
+  "current_public_fields_mean": "Functional basis is exact38b9/a28b, separate from any DATA-recovery child. Current286 public rows include only two reviewed existing oracle/recorder postimages plus the new4-unit module beyond that basis. All older nested source/selection/cohort objects remain derivation history; no820 acceptance or permission is inherited. Runtime13-transform overlay is explicitly separate.",
   "historical_required_new_execution": [
     "Reviewed exact21 dependency installation and complete wheel/installed RECORD ownership +native/base symbol proof before first foreign import.",
     "Separate6 provenance guard IDs; do not add them to549/99 or substitute for old assertions.",
@@ -2695,12 +2717,12 @@
     "source_commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b"
   },
   "new_cohort_authority": {
-    "status": "HELD_REQUIRES_NEW_ROOT_SCOPE_AND_CANONICAL_SOURCE",
+    "status": "HELD_BACKEND824_REQUIRES_NEW_ROOT_SCOPE",
     "execution_granted": false,
     "publication_granted": false,
     "acceptance": "UNRUN",
     "expected_PG": 669,
-    "expected_units": 151,
+    "expected_units": 155,
     "prior_authority_history_preserved": true
   },
   "reviewed_intake79_fixture_source_selection": {
@@ -3771,5 +3793,82 @@
     "retained_lineage": "Existing R4/TestR2/coherent-selection objects document predecessor derivation, not automatic acceptance of these2 new postimages. Actual canonical7ece before bytes are pinned separately.",
     "no_current_execution_scope": true,
     "current_native_acceptance": "UNRUN"
+  },
+  "current_38b9_oracle_timing_824": {
+    "basis_commit": "38b9b5bbc8effb08857fc676c4d23defb17b5bc4",
+    "basis_tree": "a28b56bd98d7714e6af7f8c4255d38dadc1e1aaa",
+    "oracle_package": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-conservation-oracle-source-candidate-20261203-r1\\SOURCE_REVIEW_PACKAGE.json",
+      "pin": {
+        "bytes": 6353,
+        "sha256": "1ee0c7e054577aaf465a57e31077d1f9d9a83bbc695a9c94a41ee79b4f1d23d6",
+        "git_blob_sha1": "91544dcafd96f07b462aabaa3e8020fecaf78bf7"
+      }
+    },
+    "oracle_source_GO": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_POS_CONSERVATION_ORACLE_SOURCE_REVIEW_20261203_r1.json",
+      "pin": {
+        "bytes": 6032,
+        "sha256": "a305acb962efa92338486de642f92a3f963f6d2f6999239f6d6790764efb6ed8",
+        "git_blob_sha1": "de6cb03b97a1747fb4112ba1d6e0f2e91ec66eaa"
+      }
+    },
+    "timing_R2_package": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\postgres-evidence-timing-source-candidate-20261203-r2\\SOURCE_REVIEW_PACKAGE.json",
+      "pin": {
+        "bytes": 6402,
+        "sha256": "8f0ea009bb784bc2b781c2744bb8ed66b9926ccdf6377ab8fd0757cd8b28ace1",
+        "git_blob_sha1": "ece5968002d969dd44773fb2e9d485dc794e3e20"
+      }
+    },
+    "timing_R2_source_GO": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_POSTGRES_EVIDENCE_TIMING_R2_SOURCE_REVIEW_20261203_r1.json",
+      "pin": {
+        "bytes": 5967,
+        "sha256": "796a07ad35f934d19bebe97e4602cc0ae63c791804f3f536714acec914400180",
+        "git_blob_sha1": "63d28398df5306675f9b7b22a3f4fb3a347dd7f0"
+      }
+    },
+    "source_postimages": [
+      {
+        "path": "test_hosted_pos_credit_postgres.py",
+        "pin": {
+          "bytes": 84181,
+          "sha256": "c2acafb4d7d11faea45cc36652147d8a4b775d5da0d1e06efb1f0f8384166566",
+          "git_blob_sha1": "28c61391d5a6f56219a8f9d74e3a8d39251762e4"
+        }
+      },
+      {
+        "path": "tools/test_hosted_postgres.py",
+        "pin": {
+          "bytes": 12093,
+          "sha256": "2082374e7704e9a2d3252d59720034793c7f6d249fde85fd0bfb32f36bca4898",
+          "git_blob_sha1": "d24c3979c87858ca88bea1eb4c0d1893728224d9"
+        }
+      },
+      {
+        "path": "test_hosted_postgres_timing.py",
+        "pin": {
+          "bytes": 8049,
+          "sha256": "37d142eb9156faac6041d399f030f80dc2b1c9a4dbbd5b16c088da9ca37fd1c9",
+          "git_blob_sha1": "7d2db9a168588761fdb5ec91373f191a9bec3cd3"
+        }
+      }
+    ],
+    "source_bytes_not_all_from_basis": true,
+    "old820_run": "47171472246 FAILED; original receipts immutable",
+    "postcorrection_runtime": "UNRUN",
+    "no_new_SQL_permissions_or_vendor_graph": true,
+    "new_unit_group": "unit_postgres_timing",
+    "ordered_four_IDs": [
+      "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_five_failed_subtests_share_parent_start_and_keep_all_error_outcomes",
+      "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_missing_owned_start_is_null_with_typed_diagnostic_not_fabricated_zero",
+      "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_reversed_measurement_is_retained_and_flagged_without_outcome_change",
+      "test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_top_level_success_uses_owned_start_and_one_end_sample"
+    ],
+    "expected_PG": 669,
+    "expected_units": 155,
+    "unit_groups": 11,
+    "total": 824
   }
 }

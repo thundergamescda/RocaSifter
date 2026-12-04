@@ -81,7 +81,7 @@ def main():
     entry_owner_pid = os.getpid()
     started_utc = datetime.now(timezone.utc).isoformat()
     started_wall, started_cpu = time.monotonic(), time.process_time()
-    result = {'scope': 'Maintained20 graph;669PG across41modules plus151units in10groups; same6provenance IDs in3entry roles and9Gunicorn cases.',
+    result = {'scope': 'Maintained20 graph;669PG across41modules plus155units in11groups; same6provenance IDs in3entry roles and9Gunicorn cases.',
               'mode': 'postgres_child' if child else 'gunicorn_child' if gunicorn_child else 'parent', 'started_utc': started_utc,
               'passed': False, 'execution_exit_code': None, 'error_types': [],
               'admission': 'UNRUN_UNLESS_INDEPENDENTLY_REVIEWED',
@@ -147,7 +147,7 @@ def main():
                 stem = group.get('summary_name') or group['historical_observation']['path'].replace('\\', '/').rsplit('/', 1)[-1]
                 summary = preflight.load(EVIDENCE / stem)
                 if not exact_ids(summary, group['expected_test_ids']):
-                    raise ValueError('EXACT151_UNIT_IDS_REQUIRED')
+                    raise ValueError('EXACT155_UNIT_IDS_REQUIRED')
             child_result = preflight.load(EVIDENCE / 'fixed-pg-child/fixed-entry-summary.json')
             if child_result.get('passed') is not True:
                 raise ValueError('PG_CHILD_PREIMPORT_OR_IMPORT_PROOF_FAILED')

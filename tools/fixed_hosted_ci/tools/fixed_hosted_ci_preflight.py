@@ -78,7 +78,7 @@ def save(name, value):
 
 def source_snapshot(admission):
     rows = admission['project_sources']
-    if len(rows) != 291 or len({row['path'] for row in rows}) != 291:
+    if len(rows) != 292 or len({row['path'] for row in rows}) != 292:
         raise ValueError('PUBLIC_SOURCE_SELECTION')
     expected = {row['path'] for row in rows}
     actual = set()

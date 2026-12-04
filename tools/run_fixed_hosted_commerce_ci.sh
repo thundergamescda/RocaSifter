@@ -459,6 +459,7 @@ required_evidence=(
   fixed-gunicorn-child/fixed-entry-summary.json
   host-docker-boundary.json actual-container-boundaries.json owned-resource-cleanup.json
   unit-pos-credit-summary.json unit-pos-credit-tests.log
+  unit-postgres-timing-summary.json unit-postgres-timing-tests.log
 )
 
 sanitize() {

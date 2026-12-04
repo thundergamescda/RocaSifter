@@ -1,8 +1,8 @@
 """Linux hosted API unit and SQL evidence, never Windows/provider acceptance.
 
 Invoked only inside the owned CI image/network by run_hosted_ci.sh. The unchanged
-PostgreSQL runner selects its full ALLOWED suite in a fresh child process. Ten
-companion unit modules run all 151 approved cases (the retained132 plus19 POS-credit contracts), including no-database Flask
+PostgreSQL runner selects its full ALLOWED suite in a fresh child process. Eleven
+companion unit modules run all 155 approved cases (the retained151 plus4 owned-start recorder contracts), including no-database Flask
 startup and fictional capture orchestration; these are not SQL, browser, printer
 or provider acceptance.
 This helper adds copied-source preservation and an actual test-client TLS probe.
@@ -208,6 +208,14 @@ POS_CREDIT_UNIT_IDS = (
     'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_line_rollup_is_checked_once_not_added_twice',
     'test_hosted_pos_credit.PostSalePlannerContractTests.test_R3POS15_missing_catalog_is_pending_and_name_match_is_not_identity',
 )
+POSTGRES_TIMING_UNIT_MODULE = 'test_hosted_postgres_timing'
+POSTGRES_TIMING_UNIT_IDS = (
+    'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_five_failed_subtests_share_parent_start_and_keep_all_error_outcomes',
+    'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_missing_owned_start_is_null_with_typed_diagnostic_not_fabricated_zero',
+    'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_reversed_measurement_is_retained_and_flagged_without_outcome_change',
+    'test_hosted_postgres_timing.PostgreSQLEvidenceTimingTests.test_top_level_success_uses_owned_start_and_one_end_sample',
+)
+
 UNIT_GROUPS = (
     ('unit_identity', IDENTITY_UNIT_MODULE, IDENTITY_UNIT_IDS, 'unit-identity',
      'Five hosted server API projection unit cases with fictional database responses; not SQL acceptance.'),
@@ -229,6 +237,8 @@ UNIT_GROUPS = (
      'Thirty-three exact label-schema catalog and installer guards using fictional catalog rows; no SQL, consent or feature acceptance.'),
     ('unit_pos_credit', POS_CREDIT_UNIT_MODULE, POS_CREDIT_UNIT_IDS, 'unit-pos-credit',
      'Nineteen POS-credit planner/domain contract units with fictional inputs; not SQL, device, provider, funding or tax acceptance.'),
+    ('unit_postgres_timing', POSTGRES_TIMING_UNIT_MODULE, POSTGRES_TIMING_UNIT_IDS, 'unit-postgres-timing',
+     'Four owned-start evidence recorder units with deterministic clocks; no PostgreSQL, provider, device or financial acceptance.'),
 )
 
 

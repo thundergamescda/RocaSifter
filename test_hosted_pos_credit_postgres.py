@@ -379,7 +379,7 @@ class _PostgreSQLPOSCreditFixture(_PostgreSQLSettlementFixture):
         with self.database.transaction() as db:
             rows = db.execute('''SELECT c.id,c.balance_cents,COALESCE(SUM(l.remaining_cents),0) AS lots
                 FROM ss_customers c LEFT JOIN ss_credit_lots l ON l.tenant_id=c.tenant_id AND l.customer_id=c.id
-                WHERE c.tenant_id=%s GROUP BY c.id ORDER BY c.id''', (self.tenant,)).fetchall()
+                WHERE c.tenant_id=%s GROUP BY c.tenant_id,c.id ORDER BY c.id''', (self.tenant,)).fetchall()
         for row in rows:
             self.assertGreaterEqual(row['balance_cents'], 0)
             self.assertEqual(row['balance_cents'], row['lots'])
