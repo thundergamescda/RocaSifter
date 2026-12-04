@@ -786,13 +786,19 @@ class ManualRecoveryServiceTests(unittest.TestCase):
         self.service.owned_manual_register(data,context)
         snapshot=self.service.owned_manual_pending(context)
         self.assertEqual(snapshot['authContext'],context)
-        self.assertEqual(snapshot['operations'][0]['input']['item'],data['item'])
+        self.assertEqual(snapshot['operations'][0]['requestId'],data['requestId'])
+        self.assertNotIn('input',snapshot['operations'][0])
+        detail=self.service.owned_manual_status(data['requestId'],context)
+        self.assertEqual(detail['authContext'],context);self.assertEqual(detail['input']['item'],data['item'])
         auth_logout(self.service.cloud)
         current=self.service.cloud.auth_context()
         # The actual old response remains truthful; it is not retrospectively relabeled.
         self.assertEqual(snapshot['authContext'],context);self.assertNotEqual(snapshot['authContext'],current)
+        self.assertEqual(detail['authContext'],context);self.assertEqual(detail['input']['item'],data['item'])
         with self.assertRaises(CloudError):self.service.owned_manual_pending(context)
+        with self.assertRaises(CloudError):self.service.owned_manual_status(data['requestId'],context)
         self.assertEqual(self.service.owned_manual_pending(current)['authContext'],current)
+        self.assertEqual(self.service.owned_manual_status(data['requestId'],current)['input']['item'],data['item'])
 
     def test_DAIM03_saved_outcome_and_old_reply_survive_auth_during_postcommit_pricing_error(self):
         data=self.manual_data(card_name='Saved before pricing')

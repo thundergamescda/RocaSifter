@@ -478,23 +478,23 @@
     },
     {
       "path": "test_catalog_receive.py",
-      "bytes": 16354,
-      "sha256": "db28c46c358299c2d22a1347d1c570b23df491a24b4a45f4ddafdf67d9bd0d00"
+      "bytes": 16508,
+      "sha256": "8f080c0c30d38b01f3aa10e6d369122fe8eeba6a8f2b66fe2b970be487901b4d"
     },
     {
       "path": "test_cloud_http_boundary.py",
-      "bytes": 13474,
-      "sha256": "0d8e16a7e0979624f1689e51aafed765e89b9df0699bb2f9c76d67f5f4a7db5c"
+      "bytes": 13943,
+      "sha256": "37aa974b01f16db2ea2750d6c46a96a59f44fc542870e19263cf536741bfff43"
     },
     {
       "path": "test_hosted_receive.py",
-      "bytes": 37391,
-      "sha256": "5e58a7dd6b20d00cf980625514c3718897e1af181c9030670541e079bd505814"
+      "bytes": 39328,
+      "sha256": "0d5d5d07fe8e17ecd0f1d578e973ff7e9d5c944bce28efaca402beb7220f3708"
     },
     {
       "path": "test_intake_claim.py",
-      "bytes": 20246,
-      "sha256": "206fa09d475be6c05e3bab398c81c534f8baba5292219173993d34301e72750c"
+      "bytes": 22399,
+      "sha256": "6644923a18a187875e53e810c512fecd4dd3108cb031ebc2269de2d6142973f3"
     },
     {
       "path": "test_intake_integration.py",
@@ -538,8 +538,8 @@
     },
     {
       "path": "test_shared_trade.py",
-      "bytes": 38532,
-      "sha256": "2bebcba2c474697c5506ab3db71f05e26fe04ad4313fff21f3ccf5e468690647"
+      "bytes": 39124,
+      "sha256": "20185c15caaffbc0adc259ab6a5fad77612025b4f43779726b2e156794b84efd"
     },
     {
       "path": "test_station.py",
@@ -558,13 +558,13 @@
     },
     {
       "path": "test_station_manual_recovery.py",
-      "bytes": 55617,
-      "sha256": "dedd509e237da80376794eb17398a0e2b986de2f4ec192f4b760ff60c1a9cfe1"
+      "bytes": 56194,
+      "sha256": "c98063cfbfe4910183e0fab7a3148e3eac3f7bb407075999c97090ece4bdbc33"
     },
     {
       "path": "test_station_mfa.py",
-      "bytes": 36415,
-      "sha256": "31e5aeb3626153f54c8dfeec307dcc0955fd12002cf25fad04a7c8cc04ca6c12"
+      "bytes": 37071,
+      "sha256": "0dece4735c783f31be511fdabe6500b59476b7fe1b6ce0e082353ee5d3b33e71"
     },
     {
       "path": "tools/desktop_label_browser_cases.py",

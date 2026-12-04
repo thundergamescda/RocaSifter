@@ -12,7 +12,7 @@ import requests
 import roca_to_square as core
 from station_service import StationService
 from station_cloud import CloudClient
-from test_station_cloud import SharedFixtureTransport,http_auth_post
+from test_station_cloud import SharedFixtureTransport,http_auth_post,seed_historical_profile
 
 
 class CloudHTTPBoundaryTests(unittest.TestCase):
@@ -21,6 +21,9 @@ class CloudHTTPBoundaryTests(unittest.TestCase):
         root=Path(self.temp.name)
         for name,value in (('SETTINGS_FILE',root/'settings.json'),('OUTPUT_DIR',root/'outputs')):
             owned=patch.object(core,name,str(value));owned.start();self.addCleanup(owned.stop)
+        # Only this pre-existing mixed-store compatibility case owns legacy setup.
+        if self._testMethodName=='test_missing_null_malformed_and_old_nonce_cannot_create_under_current_staff':
+            seed_historical_profile(root/'station_data')
         self.service=StationService(core,auth_protocol_quiescent=True)
         self.addCleanup(self.service.stop_event.set)
         self.remote=SharedFixtureTransport()
@@ -44,7 +47,9 @@ class CloudHTTPBoundaryTests(unittest.TestCase):
         credentials={'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'}
         old=self.post('login',credentials).json()['sessionId']
         self.post('logout',{'sessionId':old})
-        fresh=self.post('login',credentials|{'storeSlug':'another-store'}).json()['sessionId']
+        accepted=self.post('login',credentials|{'storeSlug':'another-store'})
+        self.assertEqual(accepted.status_code,200,accepted.text);fresh=accepted.json()['sessionId']
+        self.assertNotEqual(fresh,old);self.assertEqual(self.service.cloud.auth_context()['sessionId'],fresh)
         body={'request_key':'stale-window','display_name':'Fictional customer','permission_confirmed':True}
         calls=len(self.remote.calls)
         for marker in ('missing',None,False,1,[],{},old,'\u2603'*32):

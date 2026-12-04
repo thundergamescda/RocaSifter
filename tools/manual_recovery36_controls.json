@@ -9,13 +9,13 @@
     },
     {
       "path": "tools/manual_recovery36_runtime.py",
-      "bytes": 52963,
-      "sha256": "05c4de0686f63ee3659da87a8f9e80b1351b242465686e8bc371e45446cb2a40"
+      "bytes": 53137,
+      "sha256": "417f76ad22531bb43e1f4740eac0d92967b62174d6e1097cbbdd72bef4dc5432"
     },
     {
       "path": "tools/manual_recovery36_spawn.py",
-      "bytes": 58839,
-      "sha256": "458e931ac91232c649434618afaa48e89600885a911c4e1e4862e63e8489286f"
+      "bytes": 62565,
+      "sha256": "8a4edcb736f0863ebde60cae668deb08b2f9eb2ab195fe9c39764d0a79bc3e46"
     },
     {
       "path": "tools/scanner_intake79_desktop_host_helper.py",
@@ -40,7 +40,7 @@
     {
       "path": "tools/manual_recovery36_inputs.json",
       "bytes": 18985,
-      "sha256": "6824f5fb6009e3058b3da20e152c2e3cba1a20b48ee6f48d715d8fc288bae3ae"
+      "sha256": "2af01fc6bd9c73e5dc941046c0623afc758e9c331f497b84a92f00b16e03bcae"
     },
     {
       "path": "tools/manual_recovery36_cases.json",

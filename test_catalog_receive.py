@@ -47,7 +47,10 @@ class CatalogReceivingFixtureTransport(ReceivingFixtureTransport):
             targets.sort(key=lambda row:row['review_line_id']);first=targets[0]
             result={key:first[key] for key in ('review_line_id','identity_hash','target_sku','parent_id','selling_cents','template_id','template_version')}
             result.update(review_line_ids=[row['review_line_id'] for row in targets],variation_id='RESOLVED-'+uuid.uuid4().hex,
-                currency='USD',binding_id=str(uuid.uuid4()),binding_version=1,binding_evidence_hash='d'*64);resolutions.append(result)
+                currency='USD',binding_id=str(uuid.uuid4()),binding_version=1,binding_evidence_hash='d'*64)
+            if 'physical_ownership_version' in value:
+                result['physical_ownership']=copy.deepcopy(first['physical_ownership'])
+            resolutions.append(result)
         proof={'kind':'catalog_state_match' if history else 'catalog_batch_ack','request_hash':'a'*64,'evidence_hash' if history else 'response_hash':'b'*64}
         value.update(state='catalog_confirmed',catalog_confirmed=True,catalog_proof=proof,catalog_proof_hash=fingerprint(proof),
             catalog_resolutions=resolutions,catalog_resolutions_hash=fingerprint(resolutions))

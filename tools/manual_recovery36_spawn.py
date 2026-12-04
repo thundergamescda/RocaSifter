@@ -599,6 +599,7 @@ class Spawn:
                         row['terminal_state_error'] = type(error).__name__
             return result
         os.waitpid = waited
+        self.observed_waitpid = waited
 
     def begin(self, case):
         require(self.active is None and self.case is None, 'MANUAL36_NO_NESTED_CASE')
@@ -773,8 +774,64 @@ class Spawn:
         require(not multiprocessing.active_children() and len(self.records) == 14
             and sum(row['role'] == 'worker' for row in self.records) == 13
             and sum(row['role'] == 'tracker' for row in self.records) == 1, 'MANUAL36_ALL_EXPECTED_WORKERS')
-        # Original stdlib shutdown closes the last tracker writer and waits for it.
-        tracker._resource_tracker._stop()
+        # CPython's _stop_locked captures waitpid in a default before our
+        # observer is installed. Preserve original _stop locking/close logic,
+        # passing the same real wait through our exact owned observer only.
+        tracker_row = next(row for row in self.records if row['role'] == 'tracker')
+        resource_tracker = tracker._resource_tracker
+        original_stop, original_locked = resource_tracker._stop, resource_tracker._stop_locked
+        require(os.getpid() == self.root['pid'] and threading.get_ident() == self.main_thread
+            and type(resource_tracker) is tracker.ResourceTracker
+            and resource_tracker._pid == tracker_row['identity']['pid']
+            and tracker_row.get('terminal') is None
+            and '_stop_locked' not in resource_tracker.__dict__
+            and original_stop.__self__ is resource_tracker
+            and original_stop.__func__ is tracker.ResourceTracker._stop
+            and original_locked.__self__ is resource_tracker
+            and original_locked.__func__ is tracker.ResourceTracker._stop_locked
+            and os.waitpid is self.observed_waitpid, 'AUTH175_OWNED_TRACKER_STOP_BINDING')
+        tracker_path = Path(tracker.__file__).resolve(strict=True)
+        tracker_source = next(row for row in self.stdlib if row['path'] == str(tracker_path))
+        require(self.r.pin_file(tracker_path, 1048576, readonly=False) == tracker_source,
+                'AUTH175_TRACKER_STDLIB_STOP_SOURCE')
+        defaults = original_locked.__func__.__defaults__
+        require(type(defaults) is tuple and len(defaults) == 3
+            and defaults[0] is os.close and defaults[1] is self.original_waitpid
+            and defaults[2] is os.waitstatus_to_exitcode
+            and original_locked.__func__.__code__.co_argcount == 4
+            and original_locked.__func__.__code__.co_varnames[:4]
+                == ('self', 'close', 'waitpid', 'waitstatus_to_exitcode'),
+            'AUTH175_TRACKER_CACHED_WAITPID_SEAM')
+        tracker_writer = fifo(resource_tracker._fd)
+        locked_calls = 0
+        def observed_stop_locked():
+            nonlocal locked_calls
+            require(locked_calls == 0 and threading.get_ident() == self.main_thread
+                and resource_tracker._pid == tracker_row['identity']['pid']
+                and os.waitpid is self.observed_waitpid,
+                'AUTH175_ONE_OWNED_TRACKER_STOP')
+            locked_calls += 1
+            return original_locked(waitpid=self.observed_waitpid)
+        resource_tracker._stop_locked = observed_stop_locked
+        restored = False
+        try:
+            stop_result = original_stop()
+        finally:
+            # Remove only our own instance shim; never replace a foreign one,
+            # and never mask an exception from the original stop/wait path.
+            if resource_tracker.__dict__.get('_stop_locked') is observed_stop_locked:
+                del resource_tracker.__dict__['_stop_locked']
+                restored = True
+        require(restored and locked_calls == 1 and stop_result is None
+            and resource_tracker._fd is None and resource_tracker._pid is None
+            and resource_tracker._stop_locked.__func__ is original_locked.__func__
+            and os.waitpid is self.observed_waitpid
+            and self.r.pin_file(tracker_path, 1048576, readonly=False) == tracker_source,
+            'AUTH175_ACTUAL_TRACKER_STOP_COMPLETE')
+        tracker_shutdown = {'source': tracker_source, 'writer_before_stop': tracker_writer,
+            'original_stop_called': True, 'original_locked_calls': locked_calls,
+            'cached_waitpid_was_original': defaults[1] is self.original_waitpid,
+            'owned_wait_observer_supplied': True, 'instance_shim_restored': restored}
         for resource in self.resources.values():
             require(not os.path.lexists(Path('/dev/shm') / ('sem.' + resource['name'][1:])),
                     'MANUAL36_NO_OWNED_SEMAPHORE_RESIDUE')
@@ -793,6 +850,7 @@ class Spawn:
             'worker_births': 13, 'tracker_births': 1, 'maximum_workers_live': 2,
             'named_expected_crashes': 3, 'direct_test_payloads': 13, 'semaphore_ceiling': 131,
             'records': facts, 'per_case': self.per_case, 'actual_imports': actual_imports,
+            'tracker_shutdown': tracker_shutdown,
             'resources': list(self.resources.values()),
             'owned_semaphore_residue': 0, 'nested_spawning_admitted': False}
 
