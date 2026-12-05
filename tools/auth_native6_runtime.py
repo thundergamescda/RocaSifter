@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 import unittest
-from types import ModuleType
+from types import ModuleType, TracebackType
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS, RUNROOT = ROOT / 'tools', ROOT.parent
 PACKAGES, EVIDENCE = RUNROOT / 'packages', RUNROOT / 'evidence'
@@ -153,10 +153,92 @@ def import_facts(r, before):
             'actual_only_not_static_reachability': True}
 
 
+def diagnostic_source_paths(custody_before):
+    # Custody has already checked this exact closed source namespace. Match
+    # co_filename literally: no resolution, file access or unknown path export.
+    prefix = str(ROOT) + '/'
+    result = {}
+    for row in custody_before['source_files']:
+        name = row['path']
+        if type(name) is str and name.startswith(prefix):
+            relative = name[len(prefix):]
+            if relative.endswith('.py'):
+                result[name] = relative
+    return result
+
+
 class Result(unittest.TextTestResult):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, diagnostic_paths, **kwargs):
         super().__init__(*args, **kwargs)
         self.records, self.active, self.events, self.extra_events = [], {}, [], []
+        self.diagnostic_paths = diagnostic_paths
+        self.error_diagnostics, self.diagnostic_errors = [], []
+
+    def actual_counts(self):
+        return {'run': self.testsRun, 'failures': len(self.failures), 'errors': len(self.errors),
+            'skips': len(self.skipped), 'expected_failures': len(self.expectedFailures),
+            'unexpected_successes': len(self.unexpectedSuccesses)}
+    def diagnostic_failure(self, code):
+        if code not in self.diagnostic_errors:
+            self.diagnostic_errors.append(code)
+
+    def error_diagnostic(self, test, error, outcome):
+        # Metadata collection cannot abort or replace the real result callback.
+        # Never inspect subtest IDs/parameters, messages, args, locals or source.
+        try:
+            if len(self.error_diagnostics) >= 128:
+                self.diagnostic_failure('AUTH6_DIAGNOSTIC_RECORD_BOUND')
+                return
+            record = self.active.get(id(test))
+            if record is None or record['id'] not in EXPECTED_IDS or outcome not in ('ERROR', 'FAILURE', 'SUBTEST_FAILURE', 'NATIVE_POSTFLIGHT_FAILURE'):
+                self.diagnostic_failure('AUTH6_DIAGNOSTIC_PARENT_IDENTITY')
+                return
+            event_index = len(self.events) - 1
+            if event_index < 0 or self.events[event_index]['id'] != record['id'] or self.events[event_index]['event'] != outcome:
+                self.diagnostic_failure('AUTH6_DIAGNOSTIC_EVENT_IDENTITY')
+                return
+            if type(error) is not tuple or len(error) != 3 or not isinstance(error[0], type):
+                self.diagnostic_failure('AUTH6_DIAGNOSTIC_ERROR_TUPLE')
+                return
+            exception_type = type.__getattribute__(error[0], '__name__')
+            if type(exception_type) is not str or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,63}', exception_type) is None:
+                self.diagnostic_failure('AUTH6_DIAGNOSTIC_EXCEPTION_IDENTIFIER')
+                return
+            frames, omitted, walked = [], 0, 0
+            node = error[2]
+            while node is not None:
+                if type(node) is not TracebackType or walked >= 64:
+                    self.diagnostic_failure('AUTH6_DIAGNOSTIC_TRACEBACK_BOUND_OR_TYPE')
+                    return
+                walked += 1
+                code = node.tb_frame.f_code
+                relative = self.diagnostic_paths.get(code.co_filename)
+                if relative is None:
+                    omitted += 1
+                else:
+                    function = code.co_name
+                    if (len(frames) >= 16 or type(relative) is not str
+                            or re.fullmatch(r'[A-Za-z0-9_./-]{1,128}', relative) is None
+                            or type(function) is not str
+                            or (re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,127}', function) is None
+                                and function not in ('<module>', '<lambda>', '<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>'))
+                            or type(node.tb_lineno) is not int or not 1 <= node.tb_lineno <= 1000000000):
+                        self.diagnostic_failure('AUTH6_DIAGNOSTIC_PROJECT_FRAME_BOUND_OR_IDENTIFIER')
+                        return
+                    frames.append({'file': relative, 'line': node.tb_lineno, 'function': function})
+                node = node.tb_next
+            entry = {'parent_id': record['id'], 'event': outcome, 'event_index': event_index,
+                'exception_type': exception_type, 'project_frames': frames,
+                'nonproject_frames_omitted': omitted, 'traceback_nodes': walked}
+            candidate = self.error_diagnostics + [entry]
+            raw = json.dumps(candidate, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+            if len(raw) > 1024 * 1024:
+                self.diagnostic_failure('AUTH6_DIAGNOSTIC_JSON_BOUND')
+                return
+            self.error_diagnostics.append(entry)
+        except BaseException:
+            self.diagnostic_failure('AUTH6_DIAGNOSTIC_METADATA_FAILURE')
+
 
     def event(self, test, outcome):
         require(len(self.events) < 20000, 'MANUAL36_EVENT_BOUND')
@@ -187,8 +269,9 @@ class Result(unittest.TextTestResult):
         if ACTIVE_CONTEXT:
             try:
                 ACTIVE_CONTEXT[0].end(test)
-            except BaseException:
+            except BaseException as error:
                 self.event(test, 'NATIVE_POSTFLIGHT_FAILURE')
+                self.error_diagnostic(test, (type(error), error, error.__traceback__), 'NATIVE_POSTFLIGHT_FAILURE')
                 raise
         super().stopTest(test)
         self.active.pop(id(test), None)
@@ -200,10 +283,12 @@ class Result(unittest.TextTestResult):
     def addFailure(self, test, error):
         self.event(test, 'FAILURE')
         super().addFailure(test, error)
+        self.error_diagnostic(test, error, 'FAILURE')
 
     def addError(self, test, error):
         self.event(test, 'ERROR')
         super().addError(test, error)
+        self.error_diagnostic(test, error, 'ERROR')
 
     def addSkip(self, test, reason):
         self.event(test, 'SKIP')
@@ -220,6 +305,8 @@ class Result(unittest.TextTestResult):
     def addSubTest(self, test, subtest, error):
         self.event(test, 'SUBTEST_PASS' if error is None else 'SUBTEST_FAILURE')
         super().addSubTest(test, subtest, error)
+        if error is not None:
+            self.error_diagnostic(test, error, 'SUBTEST_FAILURE')
 
 
 
@@ -506,10 +593,43 @@ class ManagerObserver:
                 'method_observer_only_no_browser_or_controller_substitution':True}
 
 
+# Finite public literals from the exact selected cloud.js/schema; never export
+# an arbitrary captured identifier/property, error string, stack or value.
+JS_KINDS = ('Error', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError')
+JS_IDENTIFIERS = ('cloudRenderSession', 'cloudRenderMfa', 'cloudAuthEnd', 'cloudAuthMutation',
+    'cloudSession', 'hostedProfile', 'manualAuthSettled', 'manualAuthUnconfirmed')
+JS_PROPERTIES = ('textContent', 'value', 'hidden', 'disabled', 'innerHTML', 'inert',
+    'length', 'signedIn', 'store', 'role')
+
 class CaseContext:
     def __init__(self, module, guard, network, r):
         self.module,self.guard,self.network,self.r = module,guard,network,r
         self.rows,self.providers,self.browser_pid = [],None,None
+        self.cleanup_attempts, self.diagnostic_errors = [], []
+    def diagnostic_failure(self, code):
+        if code not in self.diagnostic_errors:
+            self.diagnostic_errors.append(code)
+    def page_diagnostics(self, values):
+        result = []
+        try:
+            if type(values) is not list or len(values) > 16:
+                self.diagnostic_failure('AUTH6_PAGE_ERROR_LIST_BOUND_OR_TYPE')
+                return result
+            for text in values:
+                if type(text) is not str or len(text) > 16384:
+                    self.diagnostic_failure('AUTH6_PAGE_ERROR_TEXT_BOUND_OR_TYPE')
+                    return result
+                kind = next((value for value in JS_KINDS if text.startswith(value + ':')), None)
+                identifier = next((value for value in JS_IDENTIFIERS
+                    if re.match(r'(?:ReferenceError: *)?' + re.escape(value) + r' is not defined(?:\n|$)', text)), None)
+                prop = next((value for value in JS_PROPERTIES
+                    if re.search(r"(?:reading|setting) '" + re.escape(value) + r"'\)", text)), None)
+                result.append({'kind_literal': kind, 'static_identifier_literal': identifier,
+                    'static_property_literal': prop, 'characters': len(text),
+                    'utf8_bytes': len(text.encode('utf-8')), 'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest()})
+        except BaseException:
+            self.diagnostic_failure('AUTH6_PAGE_ERROR_METADATA_FAILURE')
+        return result
     def browser_mapping(self):
         browser = self.module.CloudRaceAcceptance.browser
         require(browser.is_connected(), 'AUTH6_REAL_BROWSER_CONNECTED')
@@ -530,6 +650,21 @@ class CaseContext:
         self.network.begin(test.id())
         if self.providers is None:self.providers = self.browser_mapping()
     def end(self, test):
+        try:
+            values = test.errors
+            attempt = {'id': test.id(), 'server_thread_alive': test.server_thread.is_alive(),
+                'page_closed': test.page.is_closed(),
+                'page_error_count': len(values) if type(values) is list else None,
+                'page_error_diagnostics': self.page_diagnostics(values),
+                'snapshot_before_strict_gate': True}
+            if (attempt['id'] not in EXPECTED_IDS or type(attempt['server_thread_alive']) is not bool
+                    or type(attempt['page_closed']) is not bool or len(self.cleanup_attempts) >= 6
+                    or len(json.dumps(attempt, ensure_ascii=True, allow_nan=False).encode('ascii')) > 65536):
+                self.diagnostic_failure('AUTH6_CLEANUP_METADATA_BOUND_OR_TYPE')
+            else:
+                self.cleanup_attempts.append(attempt)
+        except BaseException:
+            self.diagnostic_failure('AUTH6_CLEANUP_METADATA_FAILURE')
         require(test.id() == EXPECTED_IDS[len(self.rows)] and not test.server_thread.is_alive()
             and test.page.is_closed() and test.errors == [], 'AUTH6_REAL_CASE_PAGE_SERVER_CLEANUP')
         require(len(test.cloud.requests) <= 512 and sum(len(rows) for rows in test.cloud.pending.values()) <= 32,
@@ -558,7 +693,7 @@ def main():
     environment, foundation, initial_native, browser_pin = None,None,None,None
     outcome, phase, errors, driver_cleanup = 'UNRUN_PRECONDITION','preflight',[],False
     log = BoundedLog()
-    finalizing, interrupted_signals = False, []
+    finalizing, interrupted_signals, runner_returned = False, [], False
     def interrupted(selected, frame):
         if len(interrupted_signals)<16:interrupted_signals.append(selected)
         if not finalizing:raise KeyboardInterrupt('AUTH6_SIGNAL_INTERRUPTION')
@@ -644,10 +779,11 @@ def main():
         require(not loader.errors and loaded==list(EXPECTED_IDS),'AUTH6_EXACT_LOADER')
         def result_factory(*args,**kwargs):
             nonlocal observed
-            observed=Result(*args,**kwargs);return observed
+            observed=Result(*args,diagnostic_paths=diagnostic_source_paths(before),**kwargs);return observed
         phase='six-native-cases'
         completed=unittest.TextTestRunner(stream=log,verbosity=2,resultclass=result_factory,
             failfast=False,buffer=False).run(suite)
+        runner_returned=True
         counts={'run':completed.testsRun,'failures':len(completed.failures),'errors':len(completed.errors),
             'skips':len(completed.skipped),'expected_failures':len(completed.expectedFailures),
             'unexpected_successes':len(completed.unexpectedSuccesses)}
@@ -663,6 +799,14 @@ def main():
         errors.append({'phase':phase,'type':type(error).__name__,'code':error.code if type(error) is Failure else None})
     finally:
         finalizing = True
+        if observed is not None:
+            try:counts=observed.actual_counts()
+            except BaseException:errors.append({'phase':'actual-count-snapshot','type':'DiagnosticMetadataFailure'})
+            errors.extend({'phase':'case-diagnostics','type':'DiagnosticMetadataFailure','code':code}
+                          for code in observed.diagnostic_errors)
+        if context is not None:
+            errors.extend({'phase':'cleanup-diagnostics','type':'DiagnosticMetadataFailure','code':code}
+                          for code in context.diagnostic_errors)
         if observer is not None:
             errors.extend({'phase':'manager-cleanup','type':name} for name in observer.cleanup())
         if guard is not None and guard.process is not None and guard.first_identity is not None:
@@ -710,7 +854,15 @@ def main():
         payloads={
             'auth-native6-cases.json':{'expected_ids':list(EXPECTED_IDS),'counts':counts,
                 'records':observed.records if observed else [],'events':observed.events if observed else [],
-                'extra_events':observed.extra_events if observed else [],'cleanup':context.rows if context else []},
+                'extra_events':observed.extra_events if observed else [],'cleanup':context.rows if context else [],
+                'error_diagnostics':observed.error_diagnostics if observed else [],
+                'diagnostic_errors':observed.diagnostic_errors if observed else [],
+                'cleanup_attempts':context.cleanup_attempts if context else [],
+                'cleanup_diagnostic_errors':context.diagnostic_errors if context else [],
+                'runner_returned':runner_returned,
+                'counts_origin':'actual_TextTestResult_snapshot_in_finally',
+                'not_started_expected_ids':[name for name in EXPECTED_IDS
+                    if observed is None or name not in [row['id'] for row in observed.records]]},
             'auth-native6-mappings.json':{'providers':context.providers if context else None,
                 'browser_pid':context.browser_pid if context else None},
             'auth-native6-driver.json':{'successful':successful,'observer':observer.report() if observer else None,
@@ -724,6 +876,11 @@ def main():
                 'observed_browser_version':version,'provider_binding':getattr(native_class,'browser_binding',None),
                 'latest_refresh_evidence':getattr(native_class,'latest_refresh_evidence',None),
                 'distributions':18,'assets':1202,'native_scenarios':6,'render_workers':0,
+                'runner_returned':runner_returned,'counts_origin':'actual_TextTestResult_snapshot_in_finally',
+                'error_diagnostic_count':len(observed.error_diagnostics) if observed else 0,
+                'diagnostic_errors':observed.diagnostic_errors if observed else [],
+                'cleanup_diagnostic_errors':context.diagnostic_errors if context else [],
+                'native_postflight_failures':sum(row['event']=='NATIVE_POSTFLIGHT_FAILURE' for row in observed.events) if observed else 0,
                 'no_live_hosted_auth_totp_square_financial_windows_hardware_or_customer_ready_claim':True,
                 'all_request_network_terminal_acceptance_claim':False,'interrupted_signals':interrupted_signals,'errors':errors}
         }
