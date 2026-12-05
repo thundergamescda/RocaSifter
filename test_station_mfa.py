@@ -13,7 +13,7 @@ import uuid
 import requests
 from station_cloud import CloudClient,CloudError,ORIGIN
 from station_store import Vault
-from test_station_cloud import (SharedFixtureTransport,response,fixture_tenant_id,installed_client,admit,auth_login,auth_verify,auth_cancel,auth_clear,auth_logout,http_auth_post)
+from test_station_cloud import (SharedFixtureTransport,response,fixture_tenant_id,installed_client,admit,auth_login,auth_verify,auth_cancel,auth_clear,auth_logout,http_auth_post,seed_historical_profile)
 
 PASSWORD='fixture-staff-password'
 RECOVERY_A='0123456789abcdef0123456789abcdef'
@@ -78,7 +78,9 @@ class DesktopMfaTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
         self.remote=MfaFixtureTransport();self.now=1000
         if self._testMethodName=='test_cancel_signout_and_restart_clear_challenge_without_touching_credit_journal':
-            # A genuine encrypted pre-existing v1 journal, before any consumer.
+            # A pre-policy cloud journal needs genuine historical preferences,
+            # not an ambiguous cloud-only directory or a policy bypass.
+            seed_historical_profile(self.root)
             body={'request_key':'fictional-pending','display_name':'Fictional saved customer','permission_confirmed':True}
             prior=Vault(self.root);prior.path=self.root/'cloud.pending'
             prior.set(json.dumps({'version':1,'origin':ORIGIN,'operations':[{'kind':'customer','customer_id':None,

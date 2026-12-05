@@ -2,8 +2,8 @@
   "format": "stock-and-sleeve:portable-auth175-root-grant:v1",
   "execution_hold": null,
   "host_execution_admitted": true,
-  "controls_sha256": "591be43fe76e1eff27479b44f5ea86b744ac233fac008c7e6ec5667948a14dc4",
-  "source_review_sha256": "927193af25fa1cd15fa157ae2f6e2130be17ec43f0e09867ce9dc7a45ea1aff1",
-  "runtime_source_review_sha256": "79cba5e4bae2494d15b1dee305905392481d4f5269ef98ee617091c324cf99ac",
+  "controls_sha256": "5e0df2ab66b3510ffa5e2d0f0d6053557d40cdcd8e22f9c3d0530effaca13d00",
+  "source_review_sha256": "00c75b463906975efe3f82b153afdf104c58949cc5a47f64b3297317f6599673",
+  "runtime_source_review_sha256": "ddafbdbbfc9340605985552d0dfc662e1665874f20837cee51fd1223b3b05192",
   "foundation_scope": "fresh-github-ubuntu24-portable-auth175-functional-only"
 }

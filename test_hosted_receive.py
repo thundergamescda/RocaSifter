@@ -313,8 +313,55 @@ class HostedReceivingTests(unittest.TestCase):
         self.assertEqual(after_denial.get('label_jobs',{}),before_denial.get('label_jobs',{}))
         self.assertEqual((output.exists(),{path.relative_to(output).as_posix():
             None if path.is_dir() else path.read_bytes() for path in output.rglob('*')}),before_output)
-        self.service.labels(saved['id'],'side',203,expected_session_id=self.session['sessionId'])
-        with self.assertRaises(StationError):self.service.labels(saved['id'],'standard',300,expected_session_id=self.session['sessionId'])
+        # This case proves provenance and publication, not PDF/barcode rendering.
+        import station_receiving_label_worker as worker
+        from hosted_labels import profile as frozen_profile
+        expected_cards=copy.deepcopy(approved)
+        for card in expected_cards:
+            card['row_id']=card['hosted_sku_resolution']['review_line_id']
+        expected_profile=frozen_profile(saved['hosted_receive']['label_profile'])
+        expected_counts={card['row_id']:card['qty'] for card in expected_cards}
+        self.assertEqual(len(expected_counts),2);self.assertEqual(sum(expected_counts.values()),3)
+        synthetic={
+            'pdf':b'%PDF-1.4\n% SYNTHETIC UNIT PAIR - NOT PDF RENDER ACCEPTANCE\n',
+            'zpl':b'^XA^FX SYNTHETIC UNIT PAIR - NOT BARCODE OR PRINTER ACCEPTANCE^FS^XZ\n'}
+        attempts=[]
+        def cleanup_owned_attempt(result):
+            with worker._LOCK:
+                still_owned=result['attemptId'] in worker._OWNED
+            if still_owned:worker.cleanup_attempt(result)
+        def synthetic_pair(cards,chosen,counts,stage_root,**kwargs):
+            self.assertEqual(cards,expected_cards)
+            self.assertEqual([core.barcode_value(card) for card in cards],
+                             [card['sku'] for card in received['cards']])
+            self.assertEqual(chosen,expected_profile);self.assertEqual(counts,expected_counts)
+            self.assertEqual(kwargs,{})
+            self.assertEqual(stage_root,Path(core.OUTPUT_DIR)/'.ss-receipt-label-worker')
+            self.assertTrue(stage_root.resolve().is_relative_to(self.root.resolve()))
+            # The real UUID, inode, ownership record and cleanup stay intact.
+            result=worker._new_attempt(stage_root)
+            self.addCleanup(cleanup_owned_attempt,result)
+            attempts.append(result)
+            for kind,data in synthetic.items():
+                path=result['directory']/('labels.'+kind)
+                with path.open('xb') as stream:stream.write(data)
+                result[kind]=path
+            return result
+        with patch.object(worker,'run_pair',side_effect=synthetic_pair) as render:
+            published=self.service.labels(saved['id'],'side',203,expected_session_id=self.session['sessionId'])
+            self.assertEqual(render.call_count,1)
+            job=published['label_jobs'][published['label_job_current']]
+            self.assertEqual(job['state'],'published')
+            self.assertEqual(job['terms']['profile'],expected_profile)
+            self.assertEqual(job['terms']['renderCounts'],expected_counts)
+            for kind,data in synthetic.items():
+                self.assertEqual((output/published['files'][kind]).read_bytes(),data)
+            self.assertEqual(len(attempts),1)
+            self.assertFalse(attempts[0]['directory'].exists())
+            with worker._LOCK:self.assertNotIn(attempts[0]['attemptId'],worker._OWNED)
+            with self.assertRaises(StationError):
+                self.service.labels(saved['id'],'standard',300,expected_session_id=self.session['sessionId'])
+            render.assert_called_once()
 
     def test_accepted_trade_uses_immutable_financial_lines_and_copied_import_does_not_issue_credit(self):
         receipt=self.receipt();receipt['mode']='trade';receipt['requires_purchase']=True;self.service.store.save_receipt(receipt);receipt=self.claim(receipt)

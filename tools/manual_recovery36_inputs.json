@@ -488,8 +488,8 @@
     },
     {
       "path": "test_hosted_receive.py",
-      "bytes": 39328,
-      "sha256": "0d5d5d07fe8e17ecd0f1d578e973ff7e9d5c944bce28efaca402beb7220f3708"
+      "bytes": 42206,
+      "sha256": "d3a6bc24d8f70256b98c3b6783dd40ca59721a330550f56c8e2f8e2210cb6d69"
     },
     {
       "path": "test_intake_claim.py",
@@ -563,8 +563,8 @@
     },
     {
       "path": "test_station_mfa.py",
-      "bytes": 37071,
-      "sha256": "0dece4735c783f31be511fdabe6500b59476b7fe1b6ce0e082353ee5d3b33e71"
+      "bytes": 37213,
+      "sha256": "0f72714993c8319858649f80b47a810974988d37666549c429f9919caf745394"
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
