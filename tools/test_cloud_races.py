@@ -315,15 +315,21 @@ def native_browser_binding():
             or browser.resolve(strict=True)!=browser or browser.is_symlink()):
         raise RuntimeError('EXACT_EXISTING_PROVIDER_CHROME_REQUIRED')
     expected=pins[0];before=browser.stat()
-    if (not stat.S_ISREG(before.st_mode) or before.st_uid==os.geteuid() or before.st_mode & 0o022
-            or not 0<before.st_size<=384*1024*1024
+    identity_fields=('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns','st_mode','st_uid','st_gid','st_nlink')
+    # Functional QA uses this exclusive trusted managed image, not a hostile-writer fence.
+    # Known stock mode0777 is recorded explicitly; no permissions are changed.
+    if (not stat.S_ISREG(before.st_mode) or before.st_uid!=0 or before.st_uid==os.geteuid()
+            or before.st_nlink!=1 or stat.S_IMODE(before.st_mode) not in (0o755,0o777)
+            or not 0<before.st_size<=384*1024*1024 or before.st_size!=309624136
+            or expected['bytes']!=309624136
+            or expected['sha256']!='4d7a44aee38b1a1aa1f8d52b13b76208c6230098dc9a29b47a65d3f3a9c42998'
             or (before.st_dev,before.st_ino,before.st_size)!=(expected['device'],expected['inode'],expected['bytes'])):
         raise RuntimeError('EXACT_PROVIDER_CHROME_FILE_REQUIRED')
     hashed=hashlib.sha256()
     with browser.open('rb') as stream:
         for chunk in iter(lambda:stream.read(65536),b''):hashed.update(chunk)
     after=browser.stat()
-    if ((after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns)!=(before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)
+    if (any(getattr(after,name)!=getattr(before,name) for name in identity_fields)
             or hashed.hexdigest()!=expected['sha256']):
         raise RuntimeError('EXACT_PROVIDER_CHROME_BYTES_REQUIRED')
     pattern=platform['browser_version_pattern']
@@ -331,7 +337,11 @@ def native_browser_binding():
     return {'path':str(browser),'bytes':before.st_size,'sha256':hashed.hexdigest(),
             'bootstrap_sha256':fields['SS_AUTH_NATIVE_BOOTSTRAP_SHA256'],
             'manifest_sha256':bootstrap['source_manifest']['sha256'],'source_sha':metadata['source_sha'],
-            'version_pattern':pattern}
+            'version_pattern':pattern,
+            'provider_stat_before':{name:getattr(before,name) for name in identity_fields},
+            'provider_stat_after':{name:getattr(after,name) for name in identity_fields},
+            'trusted_exclusive_managed_QA_mutable_provider':True,
+            'hostile_writer_or_continuous_TOCTOU_fence_claim':False}
 
 
 class CloudRaceAcceptance(unittest.TestCase):

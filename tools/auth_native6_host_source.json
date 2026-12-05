@@ -11,7 +11,7 @@
     {
       "path": "tools/auth_native6_controls.json",
       "bytes": 2195,
-      "sha256": "46c0c697851e00208f91f55e6ae0e4300d8079e6935444dde2fd02d1d7037a63"
+      "sha256": "be15d95722f8f009e980f92f8da11bbed69d6a0757b2e61420e2b41388843cb2"
     },
     {
       "path": "tools/auth_native6_host.py",
@@ -21,7 +21,7 @@
     {
       "path": "tools/auth_native6_inputs.json",
       "bytes": 19142,
-      "sha256": "7914586adcd1ae85b7a2dbf9829845cdd1e4e060c7d48f60893aa28f6872011e"
+      "sha256": "74ea37dc53c7779d0f7d3c194f3c42cfd49024b01d093fb12a1e27ead973d1ea"
     },
     {
       "path": "tools/auth_native6_runtime.py",
@@ -55,8 +55,8 @@
     },
     {
       "path": "tools/prepare_auth_native6_platform_metadata.py",
-      "bytes": 26042,
-      "sha256": "b36a3b9b86719598bc25441e73ab7cd5b5a20feef0fe892b936e09e0967ae26f"
+      "bytes": 14504,
+      "sha256": "84f96e9b34e7fa6680b181e89f650a18e73fb35b25abf9390efe0a8fa17a0380"
     },
     {
       "path": "tools/scanner_intake79_desktop_host_helper.py",
@@ -70,8 +70,8 @@
     },
     {
       "path": "tools/test_cloud_races.py",
-      "bytes": 44533,
-      "sha256": "2f2097b3c63654657609c87a81aa0f5f4d301fed09cc5e5556ad043a2df1c704"
+      "bytes": 45343,
+      "sha256": "d58b134acb0111dd56eeadc7a21e8278b454bbc9d27c75f3743230cb37b0893a"
     }
   ]
 }

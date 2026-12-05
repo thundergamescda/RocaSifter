@@ -588,8 +588,8 @@
     },
     {
       "path": "tools/test_cloud_races.py",
-      "bytes": 44533,
-      "sha256": "2f2097b3c63654657609c87a81aa0f5f4d301fed09cc5e5556ad043a2df1c704"
+      "bytes": 45343,
+      "sha256": "d58b134acb0111dd56eeadc7a21e8278b454bbc9d27c75f3743230cb37b0893a"
     },
     {
       "path": "trade-recovery.css",
