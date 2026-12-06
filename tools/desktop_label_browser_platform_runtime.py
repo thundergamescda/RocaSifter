@@ -708,7 +708,7 @@ class DriverGuard:
                   'proc_table_read_bytes_max_including_sentinels': 1310725,
                   'table_status': [], 'diagnostic_successful': False}
         try:
-            if (stage not in ('after_sdk_start', 'after_all_six_native_cases_before_class_cleanup')
+            if (stage not in ('after_sdk_start', 'after_real_browser_close_before_sdk_stop')
                     or len(self.socket_failure_observations) >= 2
                     or len(descriptor_targets) > 128 or self.process is None
                     or self.process.returncode is not None or before != self.first_identity

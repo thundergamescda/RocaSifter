@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS, RUNROOT = ROOT / 'tools', ROOT.parent
 PACKAGES, EVIDENCE = RUNROOT / 'packages', RUNROOT / 'evidence'
 INSTALLED_SHA = '4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96'
-HELPER_SHA = '16d28bb492e50972b32b381540e987687b954c1e89ed9252ad925a81addf0c45'
+HELPER_SHA = 'c03d94b8373c6d28fc12034d5b521311ead86adc0524fd0aaa79c8033aacf5a9'
 STABLE = ('st_dev','st_ino','st_mode','st_nlink','st_uid','st_gid','st_size','st_mtime_ns','st_ctime_ns')
 CLOCK = time.perf_counter
 BEGAN = CLOCK()
@@ -50,7 +50,7 @@ def load_helper():
     require(not any(p.is_symlink() for p in (path,*path.parents)), 'AUTH6_HELPER_LINK')
     before = path.stat();raw = path.read_bytes();after = path.stat()
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_mode & 0o222 == 0
-        and len(raw) == 99388 and hashlib.sha256(raw).hexdigest() == HELPER_SHA
+        and len(raw) == 99381 and hashlib.sha256(raw).hexdigest() == HELPER_SHA
         and all(getattr(before,key)==getattr(after,key) for key in STABLE), 'AUTH6_VERIFIED_RAW_HELPER')
     module = ModuleType('_auth6_runtime_helpers');module.__file__ = str(path);module.__package__ = ''
     sys.modules[module.__name__] = module
@@ -570,13 +570,20 @@ class Network:
 
 class ManagerObserver:
     def __init__(self, module, guard, network):
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import Browser, sync_playwright
         from playwright.sync_api._context_manager import PlaywrightContextManager
         self.module, self.guard, self.manager, self.network = module, guard, None, network
         self.original_factory, self.manager_class = sync_playwright, PlaywrightContextManager
         self.thread, self.factories, self.starts, self.bound = threading.get_ident(), 0, 0, False
         self.returned_original, self.original_exception_type = False, None
+        self.browser_class, self.browser, self.original_close = Browser, None, None
+        self.close_observer, self.close_context, self._close_guard_error = None, None, None
+        self.close_calls, self.close_original_returned, self.close_guard_returned = 0, False, False
+        self.close_original_exception_type, self.close_guard_exception_type = None, None
+        self.close_patch_restored, self.stop_completion_verified = False, False
+        self.live_browser_bookends_complete, self.live_bookends_at_close = False, False
         self.setup_code = module.CloudRaceAcceptance.setUpClass.__func__.__code__
+        self.teardown_code = module.CloudRaceAcceptance.tearDownClass.__func__.__code__
         require(module.sync_playwright is sync_playwright, 'AUTH6_ORIGINAL_FACTORY')
         owner = self
         def factory():
@@ -614,10 +621,74 @@ class ManagerObserver:
         # Constructor performs no action after installing the one patch.
         module.sync_playwright = factory
 
+    def bind_browser(self, context):
+        browser = self.module.CloudRaceAcceptance.browser
+        require(threading.get_ident() == self.thread and self.bound and self.browser is None
+            and type(browser) is self.browser_class and 'close' not in browser.__dict__,
+            'AUTH6_ONE_ORIGINAL_BROWSER_CLOSE_BINDING')
+        original = browser.close
+        require(original.__self__ is browser and original.__func__ is self.browser_class.close,
+                'AUTH6_ORIGINAL_BOUND_BROWSER_CLOSE')
+        self.browser, self.original_close, self.close_context = browser, original, context
+        owner = self
+        def close():
+            require(threading.get_ident() == owner.thread and owner.close_calls == 0
+                and sys._getframe(1).f_code is owner.teardown_code
+                and owner.module.CloudRaceAcceptance.browser is browser
+                and browser.__dict__.get('close') is owner.close_observer
+                and original.__self__ is browser and original.__func__ is owner.browser_class.close,
+                'AUTH6_ONE_REAL_CLASS_TEARDOWN_BROWSER_CLOSE')
+            owner.close_calls += 1
+            owner.live_bookends_at_close = owner.live_browser_bookends_complete
+            try:returned = original()
+            except BaseException as error:
+                owner.close_original_exception_type = type(error).__name__
+                raise
+            owner.close_original_returned = True
+            try:
+                owner.guard.observe('after_real_browser_close_before_sdk_stop')
+                owner.close_guard_returned = True
+            except BaseException as error:
+                # Return the original close result so the unchanged fixture finally
+                # executes its original SDK stop before this same error is re-raised.
+                owner.close_guard_exception_type = type(error).__name__
+                owner._close_guard_error = (error, error.__traceback__)
+            return returned
+        self.close_observer = close
+        browser.close = close
+
+    def finish(self):
+        require(threading.get_ident() == self.thread and self.manager is not None,
+                'AUTH6_ORIGINAL_STOP_COMPLETION_OWNER')
+        self.stop_completion_verified = (
+            self.manager._exit_was_called is True and self.manager._own_loop is True
+            and self.manager._loop.is_closed() and self.guard.process is not None
+            and self.guard.process.returncode == 0
+            and self.manager._playwright.stop.__self__ is self.manager
+            and self.manager._playwright.stop.__func__ is self.manager_class.__exit__)
+        require(self.stop_completion_verified, 'AUTH6_ORIGINAL_SDK_STOP_COMPLETION')
+        if self._close_guard_error is not None:
+            error, traceback = self._close_guard_error
+            self._close_guard_error = None
+            raise error.with_traceback(traceback)
+        if self.close_original_exception_type is not None:
+            return  # unittest already retains that unchanged original close exception.
+        require(self.browser is not None and self.close_calls == 1 and self.close_original_returned
+            and self.close_guard_returned and self.live_bookends_at_close
+            and self.close_context is not None and len(self.close_context.rows) == 6,
+            'AUTH6_ORIGINAL_CLOSE_AND_POST_CLOSE_BOOKENDS')
+
     def cleanup(self):
         errors = []
         try:
             if self.manager is not None:self.manager.__exit__()
+        except BaseException as error:errors.append(type(error).__name__)
+        try:
+            if self.browser is not None:
+                require(self.browser.__dict__.get('close') is self.close_observer,
+                        'AUTH6_CLOSE_PATCH_OWNERSHIP')
+                del self.browser.__dict__['close']
+                self.close_patch_restored = True
         except BaseException as error:errors.append(type(error).__name__)
         try:
             require(self.module.sync_playwright is self.factory, 'AUTH6_FACTORY_PATCH_OWNERSHIP')
@@ -633,6 +704,15 @@ class ManagerObserver:
                 'real_start_return_bound_before_launch':self.bound,
                 'verified_original_return':self.returned_original,
                 'original_start_exception_type':self.original_exception_type,
+                'one_instance_original_close_bound':self.browser is not None,
+                'browser_close_calls':self.close_calls,
+                'original_browser_close_returned':self.close_original_returned,
+                'original_browser_close_exception_type':self.close_original_exception_type,
+                'live_browser_bookends_before_close':self.live_bookends_at_close,
+                'post_browser_close_guard_returned':self.close_guard_returned,
+                'deferred_post_close_exception_type':self.close_guard_exception_type,
+                'original_sdk_stop_completion_verified':self.stop_completion_verified,
+                'close_instance_observer_restored':self.close_patch_restored,
                 'method_observer_only_no_browser_or_controller_substitution':True}
 
 
@@ -645,8 +725,8 @@ JS_PROPERTIES = ('textContent', 'value', 'hidden', 'disabled', 'innerHTML', 'ine
     'length', 'signedIn', 'store', 'role')
 
 class CaseContext:
-    def __init__(self, module, guard, network, r):
-        self.module,self.guard,self.network,self.r = module,guard,network,r
+    def __init__(self, module, guard, network, r, observer):
+        self.module,self.guard,self.network,self.r,self.observer = module,guard,network,r,observer
         self.rows,self.providers,self.browser_pid = [],None,None
         self.cleanup_attempts, self.diagnostic_errors = [], []
     def diagnostic_failure(self, code):
@@ -691,7 +771,9 @@ class CaseContext:
         require(type(test) is self.module.CloudRaceAcceptance and test.id() == EXPECTED_IDS[len(self.rows)]
             and self.guard.process is not None, 'AUTH6_EXACT_NATIVE_CASE_ORDER')
         self.network.begin(test.id())
-        if self.providers is None:self.providers = self.browser_mapping()
+        if self.providers is None:
+            self.providers = self.browser_mapping()
+            self.observer.bind_browser(self)
     def end(self, test):
         try:
             values = test.errors
@@ -717,9 +799,9 @@ class CaseContext:
             'deferred_read_routes_remaining':sum(len(rows) for rows in test.cloud.pending.values())})
         self.network.end(test.id())
         if len(self.rows)==6:
-            self.guard.observe('after_all_six_native_cases_before_class_cleanup')
             self.r.recheck_platform_files(self.providers['files'])
             self.browser_mapping()
+            self.observer.live_browser_bookends_complete = True
 
 
 class BoundedLog(io.StringIO):
@@ -816,7 +898,7 @@ def main():
         phase='exact-six-loader'
         module=importlib.import_module('tools.test_cloud_races')
         observer=ManagerObserver(module,guard,network)
-        context=CaseContext(module,guard,network,r);ACTIVE_CONTEXT.append(context)
+        context=CaseContext(module,guard,network,r,observer);ACTIVE_CONTEXT.append(context)
         loader=unittest.TestLoader();suite=loader.loadTestsFromNames(list(EXPECTED_IDS))
         loaded=[test.id() for test in flatten(suite)]
         require(not loader.errors and loaded==list(EXPECTED_IDS),'AUTH6_EXACT_LOADER')
@@ -827,6 +909,8 @@ def main():
         completed=unittest.TextTestRunner(stream=log,verbosity=2,resultclass=result_factory,
             failfast=False,buffer=False).run(suite)
         runner_returned=True
+        phase='native-browser-close-postflight'
+        observer.finish()
         counts={'run':completed.testsRun,'failures':len(completed.failures),'errors':len(completed.errors),
             'skips':len(completed.skipped),'expected_failures':len(completed.expectedFailures),
             'unexpected_successes':len(completed.unexpectedSuccesses)}

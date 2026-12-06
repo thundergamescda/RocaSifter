@@ -33,14 +33,14 @@ jobs:
           GIT_NO_REPLACE_OBJECTS: '1'
         run: |
           set -Eeuo pipefail
-          expected_parent='e48321b2c496f89f76a158afc07adfa5458d1b6e'
+          expected_parent='bc104041f5be2d8c9313514b3f51395f6ec07bfd'
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
       - name: Bind the actual current run and numeric job through read-only GitHub API
         id: auth_metadata
         env:
           SS_PLATFORM_METADATA_SOURCE_SHA256: 84f96e9b34e7fa6680b181e89f650a18e73fb35b25abf9390efe0a8fa17a0380
-          SS_PLATFORM_ROOT_GRANT_SHA256: 5bbc1b0d74671ebdb7bdaeeb365b9b0e733b720aa5d7ff1a69ead37956da08b1
+          SS_PLATFORM_ROOT_GRANT_SHA256: 2b17321b6fa7fe04dda266ff1dc6c248292de4ec0cb8fd8991b22f16f087ba98
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_auth_native6_platform_metadata.py
       - name: Run six native auth scenarios with owned evidence and cleanup

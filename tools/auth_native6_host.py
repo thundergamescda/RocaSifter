@@ -85,7 +85,18 @@ def validate_evidence(h, evidence, cases, source_sha, bootstrap_pin, manifest_pi
         and driver['observer']['factory_calls']==driver['observer']['start_calls']==1
         and driver['observer']['real_start_return_bound_before_launch'] is True
         and driver['observer']['verified_original_return'] is True
-        and driver['observer']['original_start_exception_type'] is None,'AUTH6_ONE_ACTUAL_DRIVER')
+        and driver['observer']['original_start_exception_type'] is None
+        and driver['observer']['one_instance_original_close_bound'] is True
+        and driver['observer']['browser_close_calls']==1
+        and driver['observer']['original_browser_close_returned'] is True
+        and driver['observer']['original_browser_close_exception_type'] is None
+        and driver['observer']['live_browser_bookends_before_close'] is True
+        and driver['observer']['post_browser_close_guard_returned'] is True
+        and driver['observer']['deferred_post_close_exception_type'] is None
+        and driver['observer']['original_sdk_stop_completion_verified'] is True
+        and driver['observer']['close_instance_observer_restored'] is True
+        and [row['stage'] for row in driver['observations']]==[
+            'after_sdk_start','after_real_browser_close_before_sdk_stop'],'AUTH6_ONE_ACTUAL_DRIVER')
     h.check(network['successful'] is True and not network['denials']
         and network['asyncio_wakeup_sockets']==2 and network['asyncio_wakeup_sockets_closed'] is True
         and not after['errors'],'AUTH6_NETWORK_CUSTODY_POSTFLIGHT')
@@ -172,7 +183,7 @@ def main():
     rows={row['path']:row for row in controls['files']}
     h.check(all(row==manifest_rows[row['path']] for row in controls['files']),'AUTH6_MANIFEST_CONTROL_JOIN')
     for name,sha in (('desktop_label_platform_host.py',HELPER_SHA),
-        ('desktop_label_browser_platform_runtime.py','16d28bb492e50972b32b381540e987687b954c1e89ed9252ad925a81addf0c45'),
+        ('desktop_label_browser_platform_runtime.py','c03d94b8373c6d28fc12034d5b521311ead86adc0524fd0aaa79c8033aacf5a9'),
         ('scanner_intake79_desktop_host_helper.py','8f1846edafdcfcbbaaf007c07bbba750bce4f74eb0d8367e70720d18b3c2af11'),
         ('scanner_intake79_desktop_runtime_helper.py',RUNTIME_HELPER_SHA),
         ('desktop_label_platform_wheels.json',WHEELS_SHA),('desktop_label_browser_installed_files.json',INSTALLED_SHA)):

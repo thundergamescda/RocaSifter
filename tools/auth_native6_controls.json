@@ -9,8 +9,8 @@
     },
     {
       "path": "tools/auth_native6_host.py",
-      "bytes": 23578,
-      "sha256": "a1cdaeb6f3dcd5504c4838f0f18e2d65e349e6525003efe07feac87e4fdcda1a"
+      "bytes": 24388,
+      "sha256": "78d3c7ae8b6157996ec33c0bff0a676c9ee55d349fb62c90ecbbe7ceb0e6ec23"
     },
     {
       "path": "tools/auth_native6_inputs.json",
@@ -19,8 +19,8 @@
     },
     {
       "path": "tools/auth_native6_runtime.py",
-      "bytes": 55909,
-      "sha256": "4fca4113165cfcea49b5068f0d31efc6e67ddeec436e3e9b3a6260551f6631cc"
+      "bytes": 61159,
+      "sha256": "f7b7139c785c6f263e650404b5ef447bcb8a65bcca96892e1fc62141fa2fa9c0"
     },
     {
       "path": "tools/desktop_label_browser_installed_files.json",
@@ -34,8 +34,8 @@
     },
     {
       "path": "tools/desktop_label_browser_platform_runtime.py",
-      "bytes": 99388,
-      "sha256": "16d28bb492e50972b32b381540e987687b954c1e89ed9252ad925a81addf0c45"
+      "bytes": 99381,
+      "sha256": "c03d94b8373c6d28fc12034d5b521311ead86adc0524fd0aaa79c8033aacf5a9"
     },
     {
       "path": "tools/desktop_label_platform_host.py",
