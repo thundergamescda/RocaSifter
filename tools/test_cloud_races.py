@@ -37,7 +37,8 @@ A='11111111-1111-4111-8111-111111111111'
 B='22222222-2222-4222-8222-222222222222'
 C='33333333-3333-4333-8333-333333333333'
 HTML='''<!doctype html><html><head><meta charset="utf-8"></head><body><nav id="navigation"></nav><section id="workflowContent"></section><div id="toast"></div><script>
-const $=id=>document.getElementById(id),state={mode:'cloud'};
+const $=id=>document.getElementById(id),state={mode:'cloud',settings:{profile:{profileMode:__OWNED_PROFILE_MODE_JSON__}}};
+function hostedProfile(){return state.settings.profile?.profileMode==='hosted'}
 const icon=()=>'',usd=n=>Number(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(message){$('toast').textContent=message}
@@ -204,7 +205,7 @@ class OwnedCloudFixture:
             local={'/api/version','/api/settings','/api/receipts','/api/auth',
                    '/api/cloud/setup-status','/api/manual-items/pending'}
             if uri.path in static|local and not uri.query and not uri.fragment:return route.continue_()
-        if uri.path=='/':return route.fulfill(status=200,content_type='text/html',body=HTML)
+        if uri.path=='/':return route.fulfill(status=200,content_type='text/html',body=HTML.replace('__OWNED_PROFILE_MODE_JSON__',json.dumps(self.service.profile.safe_snapshot()['profileMode'])))
         if uri.path=='/cloud.js':
             return route.fulfill(status=200,content_type='text/javascript',body=(ROOT/'cloud.js').read_text(encoding='utf-8'))
         if uri.path=='/cloud.css':

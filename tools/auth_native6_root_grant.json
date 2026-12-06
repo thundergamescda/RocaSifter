@@ -2,9 +2,9 @@
   "format": "stock-and-sleeve:auth-native6-root-grant:v1",
   "execution_hold": null,
   "host_execution_admitted": true,
-  "source_manifest_sha256": "e5f345e08a93ab12fa362ba877f0abea3fba777fca9876d59d5a3e032188278f",
-  "source_review_sha256": "a8aca9b068fce38c4287f496e44057246fd86be5458df51fdfd3cad00be4e6f0",
-  "runtime_source_review_sha256": "fbe06ac27b3b22610d8fa8b797e90c36a4721d5d8eb0f1c5253e6147c1ee63ca",
-  "node_api_scope_sha256": "fbe06ac27b3b22610d8fa8b797e90c36a4721d5d8eb0f1c5253e6147c1ee63ca",
+  "source_manifest_sha256": "32204bd1b8027ca916474b50ae04900778f5f3d78bd5f6e7e22e1b8bc1d207fb",
+  "source_review_sha256": "c5e412f70662078ef5a71bbe565ae3d44dcb7c674cd145978398629dfdd5ce9b",
+  "runtime_source_review_sha256": "fd2cc1b94a93aea1d6d54a91b8842a1f93c9d9b0b79f9047fb1ec1af86b85cee",
+  "node_api_scope_sha256": "fd2cc1b94a93aea1d6d54a91b8842a1f93c9d9b0b79f9047fb1ec1af86b85cee",
   "foundation_scope": "fresh-github-ubuntu24-auth-native6-functional-only"
 }

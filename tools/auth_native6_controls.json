@@ -15,7 +15,7 @@
     {
       "path": "tools/auth_native6_inputs.json",
       "bytes": 19142,
-      "sha256": "74ea37dc53c7779d0f7d3c194f3c42cfd49024b01d093fb12a1e27ead973d1ea"
+      "sha256": "65fd026be6458acf450d240858d1cc6bf3664b888d2fc75b0564ac0fcac8b1ec"
     },
     {
       "path": "tools/auth_native6_runtime.py",
