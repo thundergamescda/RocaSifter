@@ -172,7 +172,7 @@ def main():
     rows={row['path']:row for row in controls['files']}
     h.check(all(row==manifest_rows[row['path']] for row in controls['files']),'AUTH6_MANIFEST_CONTROL_JOIN')
     for name,sha in (('desktop_label_platform_host.py',HELPER_SHA),
-        ('desktop_label_browser_platform_runtime.py','c6c90ed4c642bd202de254bcef0375d3d4d9ede88a4e3c47f8761422c308025c'),
+        ('desktop_label_browser_platform_runtime.py','16d28bb492e50972b32b381540e987687b954c1e89ed9252ad925a81addf0c45'),
         ('scanner_intake79_desktop_host_helper.py','8f1846edafdcfcbbaaf007c07bbba750bce4f74eb0d8367e70720d18b3c2af11'),
         ('scanner_intake79_desktop_runtime_helper.py',RUNTIME_HELPER_SHA),
         ('desktop_label_platform_wheels.json',WHEELS_SHA),('desktop_label_browser_installed_files.json',INSTALLED_SHA)):

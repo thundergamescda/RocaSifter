@@ -50,7 +50,7 @@ def load_helper():
     require(not any(p.is_symlink() for p in (path,*path.parents)), 'AUTH6_HELPER_LINK')
     before = path.stat();raw = path.read_bytes();after = path.stat()
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_mode & 0o222 == 0
-        and len(raw) == 88598 and hashlib.sha256(raw).hexdigest() == HELPER_SHA
+        and len(raw) == 99388 and hashlib.sha256(raw).hexdigest() == HELPER_SHA
         and all(getattr(before,key)==getattr(after,key) for key in STABLE), 'AUTH6_VERIFIED_RAW_HELPER')
     module = ModuleType('_auth6_runtime_helpers');module.__file__ = str(path);module.__package__ = ''
     sys.modules[module.__name__] = module
