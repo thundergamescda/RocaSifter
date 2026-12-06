@@ -658,6 +658,8 @@ class DriverGuard:
         self.process = None
         self.first_identity = None
         self.observations = []
+        self.socket_failure_observations = []
+        self.socket_diagnostic_errors = []
         self.workers = None
 
     def audit(self, event, args):
@@ -682,6 +684,171 @@ class DriverGuard:
         self.process = transport._proc
         require(self.process.returncode is None and len(self.spawns) == 1, 'EXACT_ONE_RUNNING_DRIVER')
         return self.observe('after_sdk_start')
+
+    def socket_failure_diagnostic(self, stage, before, descriptor_targets):
+        # Failure-only DATA. The original zero-socket assertion still follows.
+        # These net tables are namespace views: attribute ONLY exact socket inodes
+        # already captured from the birth-bound owned Node's FD links. Never export
+        # addresses, ports, UNIX paths, unrelated rows, raw table text or exceptions.
+        errors = []
+        stop = time.monotonic() + 2
+        def failed(code):
+            if code not in errors:
+                errors.append(code)
+        def remaining():
+            if time.monotonic() > stop:
+                failed('NODE_SOCKET_DIAGNOSTIC_COOPERATIVE_DEADLINE')
+                raise ValueError
+        record = {'stage': stage, 'process_before': before,
+                  'process_after': None, 'identity_bookend_verified': False,
+                  'descriptor_count': len(descriptor_targets), 'sockets': [],
+                  'capture_point_literal': 'ORIGINAL_GUARD_FD_LIST_BEFORE_UNCHANGED_GUARD',
+                  'bounded_racy_snapshot_not_predicate_time_equivalence': True,
+                  'cooperative_budget_seconds': 2, 'proc_table_bytes_read': 0,
+                  'proc_table_read_bytes_max_including_sentinels': 1310725,
+                  'table_status': [], 'diagnostic_successful': False}
+        try:
+            if (stage not in ('after_sdk_start', 'after_all_six_native_cases_before_class_cleanup')
+                    or len(self.socket_failure_observations) >= 2
+                    or len(descriptor_targets) > 128 or self.process is None
+                    or self.process.returncode is not None or before != self.first_identity
+                    or before['pid'] != self.process.pid or before['ppid'] != os.getpid()
+                    or before['effective_uid'] != os.geteuid() > 0 or sys.byteorder != 'little'):
+                raise ValueError
+            expected = {}
+            for name, target in descriptor_targets:
+                if not target.startswith('socket:'):
+                    continue
+                match = re.fullmatch(r'socket:\[([1-9][0-9]{0,19})\]', target)
+                if (type(name) is not str or re.fullmatch(r'[0-9]{1,7}', name) is None
+                        or not 0 <= int(name) <= 1048576 or match is None):
+                    raise ValueError
+                inode = int(match.group(1))
+                expected[int(name)] = (inode, target)
+                record['sockets'].append({'fd_number': int(name), 'socket_inode': inode,
+                    'fd_identity_after': 'UNKNOWN', 'family_literal': 'UNKNOWN',
+                    'type_literal': 'UNKNOWN', 'state_literal': 'UNKNOWN', 'state_code': None,
+                    'local_endpoint_class': 'UNKNOWN', 'peer_endpoint_class': 'UNKNOWN',
+                    'socket_uid_matches_node': None})
+            if not 1 <= len(expected) <= 128:
+                raise ValueError
+            targets = {value[0] for value in expected.values()}
+            matched = {}
+            def endpoint_class(value, family):
+                address, separator, port = value.partition(':')
+                length = 8 if family == 'INET4' else 32
+                if (separator != ':' or re.fullmatch(r'[0-9A-Fa-f]{'+str(length)+'}', address) is None
+                        or re.fullmatch(r'[0-9A-Fa-f]{4}', port) is None):
+                    raise ValueError
+                raw = bytes.fromhex(address)
+                network = b''.join(raw[i:i+4][::-1] for i in range(0, len(raw), 4))
+                if not any(network):
+                    return 'UNSPECIFIED'
+                if ((family == 'INET4' and network[0] == 127)
+                        or (family == 'INET6' and (network == b'\x00'*15+b'\x01'
+                            or (network[:12] == b'\x00'*10+b'\xff\xff' and network[12] == 127)))):
+                    return 'LOOPBACK'
+                return 'NONLOOPBACK'
+            states = {1:'ESTABLISHED', 2:'SYN_SENT', 3:'SYN_RECV', 4:'FIN_WAIT1',
+                      5:'FIN_WAIT2', 6:'TIME_WAIT', 7:'CLOSED_OR_UNCONNECTED',
+                      8:'CLOSE_WAIT', 9:'LAST_ACK', 10:'LISTEN', 11:'CLOSING', 12:'NEW_SYN_RECV'}
+            tables = (('tcp','INET4','STREAM'), ('tcp6','INET6','STREAM'),
+                      ('udp','INET4','DGRAM'), ('udp6','INET6','DGRAM'), ('unix','UNIX',None))
+            directory = Path('/proc') / str(before['pid'])
+            for table, family, socket_type in tables:
+                table_matches = {}
+                try:
+                    remaining()
+                    with (directory / 'net' / table).open('rb') as stream:
+                        raw = stream.read(262145)
+                    record['proc_table_bytes_read'] += len(raw)
+                    remaining()
+                    if record['proc_table_bytes_read'] > 1310725 or len(raw) > 262144:
+                        raise ValueError
+                    lines = raw.decode('ascii', errors='strict').splitlines()
+                    if not lines or len(lines) > 4096 or any(len(line) > 2048 for line in lines):
+                        raise ValueError
+                    for line in lines[1:]:
+                        remaining()
+                        fields = line.split(maxsplit=7) if family == 'UNIX' else line.split()
+                        position = 6 if family == 'UNIX' else 9
+                        if len(fields) <= position or not fields[position].isdigit():
+                            continue
+                        inode = int(fields[position])
+                        if inode not in targets:
+                            continue
+                        if inode in table_matches or inode in matched:
+                            raise ValueError
+                        if family == 'UNIX':
+                            if (re.fullmatch(r'[0-9A-Fa-f]{4}', fields[4]) is None
+                                    or re.fullmatch(r'[0-9A-Fa-f]{2}', fields[5]) is None):
+                                raise ValueError
+                            kind, state = int(fields[4],16), int(fields[5],16)
+                            kind_literal = {1:'STREAM',2:'DGRAM',5:'SEQPACKET'}.get(kind,'OTHER')
+                            state_literal = {1:'UNCONNECTED',2:'CONNECTING',3:'CONNECTED',
+                                             4:'DISCONNECTING'}.get(state,'OTHER')
+                            local = ('UNIX_UNNAMED' if len(fields) == 7 else
+                                     'UNIX_ABSTRACT' if fields[7].startswith('@') else 'UNIX_NAMED')
+                            peer, owner = 'NOT_EXPOSED_BY_UNIX_TABLE', None
+                        else:
+                            if re.fullmatch(r'[0-9A-Fa-f]{2}', fields[3]) is None:
+                                raise ValueError
+                            state = int(fields[3],16)
+                            kind_literal, state_literal = socket_type, states.get(state,'OTHER')
+                            local = endpoint_class(fields[1], family)
+                            peer = endpoint_class(fields[2], family)
+                            if not fields[7].isdigit():
+                                raise ValueError
+                            owner = int(fields[7]) == before['effective_uid']
+                        if kind_literal == 'OTHER' or state_literal == 'OTHER':
+                            failed('NODE_SOCKET_UNCLASSIFIED_TYPE_OR_STATE')
+                        table_matches[inode] = {'family_literal': family, 'type_literal': kind_literal,
+                            'state_literal': state_literal, 'state_code': state,
+                            'local_endpoint_class': local, 'peer_endpoint_class': peer,
+                            'socket_uid_matches_node': owner}
+                    matched.update(table_matches)
+                    record['table_status'].append({'table_literal': table.upper(), 'status_literal': 'COMPLETE'})
+                except BaseException:
+                    failed('NODE_SOCKET_TABLE_METADATA_FAILED')
+                    record['table_status'].append({'table_literal': table.upper(), 'status_literal': 'UNKNOWN_OR_BOUND'})
+            for row in record['sockets']:
+                value = matched.get(row['socket_inode'])
+                if value is None:
+                    failed('NODE_SOCKET_EXACT_INODE_UNCLASSIFIED')
+                else:
+                    row.update(value)
+                try:
+                    remaining()
+                    target = os.readlink(directory / 'fd' / str(row['fd_number']))
+                    row['fd_identity_after'] = 'SAME' if target == expected[row['fd_number']][1] else 'CHANGED'
+                    if row['fd_identity_after'] != 'SAME':
+                        failed('NODE_SOCKET_FD_BOOKEND_CHANGED')
+                except BaseException:
+                    row['fd_identity_after'] = 'CLOSED_OR_UNREADABLE'
+                    failed('NODE_SOCKET_FD_BOOKEND_CHANGED')
+            remaining()
+            after = process_identity(before['pid'])
+            remaining()
+            record['process_after'] = after
+            record['identity_bookend_verified'] = after == before
+            if after != before:
+                failed('NODE_SOCKET_PROCESS_BOOKEND_CHANGED')
+            record['diagnostic_successful'] = not errors
+        except BaseException:
+            failed('NODE_SOCKET_DIAGNOSTIC_COLLECTION_FAILED')
+        try:
+            record['diagnostic_errors'] = list(errors)
+            encoded = json.dumps(record, sort_keys=True, separators=(',', ':'), ensure_ascii=True,
+                                 allow_nan=False).encode('ascii')
+            if len(encoded) > 65536 or len(self.socket_failure_observations) >= 2:
+                failed('NODE_SOCKET_DIAGNOSTIC_RECORD_BOUND')
+            else:
+                self.socket_failure_observations.append(record)
+        except BaseException:
+            failed('NODE_SOCKET_DIAGNOSTIC_SERIALIZATION_FAILED')
+        for code in errors:
+            if code not in self.socket_diagnostic_errors:
+                self.socket_diagnostic_errors.append(code)
 
     def observe(self, stage):
         deadline()
@@ -726,7 +893,18 @@ class DriverGuard:
                 'ACTUAL_DRIVER_STDERR_OWNED_PARENT')
         descriptors = list((directory / 'fd').iterdir())
         require(len(descriptors) <= 128, 'DRIVER_DESCRIPTOR_BOUND')
-        socket_descriptors = [path.name for path in descriptors if os.readlink(path).startswith('socket:')]
+        descriptor_targets = [(path.name, os.readlink(path)) for path in descriptors]
+        socket_descriptors = [name for name, target in descriptor_targets if target.startswith('socket:')]
+        if socket_descriptors:
+            try:
+                self.socket_failure_diagnostic(stage, before, descriptor_targets)
+            except BaseException:
+                # A diagnostic failure must never replace the original guard below.
+                try:
+                    if 'NODE_SOCKET_DIAGNOSTIC_CALL_FAILED' not in self.socket_diagnostic_errors:
+                        self.socket_diagnostic_errors.append('NODE_SOCKET_DIAGNOSTIC_CALL_FAILED')
+                except BaseException:
+                    pass
         require(not socket_descriptors, 'NODE_SOCKET_PRESENT_AT_OBSERVATION')
         require(process_identity(pid) == before, 'DRIVER_PROC_READ_BOOKEND')
         row = {'stage': stage, 'process': before, 'executable': pin, 'argv': self.argv, 'cwd': str(cwd),

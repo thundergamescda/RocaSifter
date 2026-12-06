@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS, RUNROOT = ROOT / 'tools', ROOT.parent
 PACKAGES, EVIDENCE = RUNROOT / 'packages', RUNROOT / 'evidence'
 INSTALLED_SHA = '4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96'
-HELPER_SHA = 'c6c90ed4c642bd202de254bcef0375d3d4d9ede88a4e3c47f8761422c308025c'
+HELPER_SHA = '16d28bb492e50972b32b381540e987687b954c1e89ed9252ad925a81addf0c45'
 STABLE = ('st_dev','st_ino','st_mode','st_nlink','st_uid','st_gid','st_size','st_mtime_ns','st_ctime_ns')
 CLOCK = time.perf_counter
 BEGAN = CLOCK()
@@ -182,9 +182,49 @@ class Result(unittest.TextTestResult):
         if code not in self.diagnostic_errors:
             self.diagnostic_errors.append(code)
 
+    def sdk_error_diagnostic(self, error):
+        # Exact original SDK classes only; property text is transient and private.
+        # No Locator.count/evaluate/DOM query or extra protocol operation is used.
+        module = sys.modules.get('playwright._impl._errors')
+        if type(module) is not ModuleType:
+            return None
+        classes = {name: module.__dict__.get(name) for name in ('Error','TimeoutError','TargetClosedError')}
+        if error[0] not in classes.values():
+            return None
+        if type(error[1]) is not error[0]:
+            self.diagnostic_failure('AUTH6_SDK_ERROR_IDENTITY')
+            return None
+        message = error[1].message
+        if type(message) is not str or len(message) > 16384:
+            self.diagnostic_failure('AUTH6_SDK_ERROR_TEXT_BOUND_OR_TYPE')
+            return None
+        raw = message.encode('utf-8', errors='strict')
+        if len(raw) > 65536:
+            self.diagnostic_failure('AUTH6_SDK_ERROR_UTF8_BOUND')
+            return None
+        category = ('TIMEOUT' if error[0] is classes['TimeoutError'] else
+                    'TARGET_CLOSED' if error[0] is classes['TargetClosedError'] else
+                    'STRICT_MODE_VIOLATION' if re.match(
+                        r'\A(?:[A-Za-z][A-Za-z0-9_.]{0,95}: )?(?:Error: )?strict mode violation:',
+                        message) is not None else 'UNKNOWN_SDK_ERROR')
+        count = None
+        if category == 'STRICT_MODE_VIOLATION':
+            match = re.match(r'\A(?:[A-Za-z][A-Za-z0-9_.]{0,95}: )?(?:Error: )?strict mode violation:'
+                             r'[^\n]{0,2048}?\bresolved to ([1-9][0-9]{0,5}) elements:(?:\n|\Z)', message)
+            if match is not None and 1 <= int(match.group(1)) <= 128:
+                count = int(match.group(1))
+            else:
+                self.diagnostic_failure('AUTH6_SDK_STRICT_MATCH_COUNT_UNKNOWN_OR_BOUND')
+        if category == 'UNKNOWN_SDK_ERROR':
+            self.diagnostic_failure('AUTH6_SDK_ERROR_CATEGORY_UNKNOWN')
+        return {'category_literal': category, 'characters': len(message), 'utf8_bytes': len(raw),
+                'sha256': hashlib.sha256(raw).hexdigest(), 'strict_locator_match_count': count,
+                'match_count_origin': 'SDK_ERROR_MESSAGE' if count is not None else None,
+                'extra_sdk_query': False}
+
     def error_diagnostic(self, test, error, outcome):
         # Metadata collection cannot abort or replace the real result callback.
-        # Never inspect subtest IDs/parameters, messages, args, locals or source.
+        # Only the exact SDK Error.message branch below inspects transient bounded text; never args/locals/DOM.
         try:
             if len(self.error_diagnostics) >= 128:
                 self.diagnostic_failure('AUTH6_DIAGNOSTIC_RECORD_BOUND')
@@ -230,6 +270,9 @@ class Result(unittest.TextTestResult):
             entry = {'parent_id': record['id'], 'event': outcome, 'event_index': event_index,
                 'exception_type': exception_type, 'project_frames': frames,
                 'nonproject_frames_omitted': omitted, 'traceback_nodes': walked}
+            sdk = self.sdk_error_diagnostic(error)
+            if sdk is not None:
+                entry['sdk_error_diagnostic'] = sdk
             candidate = self.error_diagnostics + [entry]
             raw = json.dumps(candidate, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
             if len(raw) > 1024 * 1024:
@@ -807,6 +850,9 @@ def main():
         if context is not None:
             errors.extend({'phase':'cleanup-diagnostics','type':'DiagnosticMetadataFailure','code':code}
                           for code in context.diagnostic_errors)
+        if guard is not None:
+            errors.extend({'phase':'node-socket-diagnostics','type':'DiagnosticMetadataFailure','code':code}
+                          for code in guard.socket_diagnostic_errors)
         if observer is not None:
             errors.extend({'phase':'manager-cleanup','type':name} for name in observer.cleanup())
         if guard is not None and guard.process is not None and guard.first_identity is not None:
@@ -867,6 +913,8 @@ def main():
                 'browser_pid':context.browser_pid if context else None},
             'auth-native6-driver.json':{'successful':successful,'observer':observer.report() if observer else None,
                 'spawn_audit':guard.spawns if guard else [],'observations':guard.observations if guard else [],
+                'socket_failure_observations':guard.socket_failure_observations if guard else [],
+                'socket_diagnostic_errors':guard.socket_diagnostic_errors if guard else [],
                 'driver_process_reaped_and_gone':driver_cleanup,'observed_browser_version':version,
                 'cleanup_errors':errors,'separate_outer_owned_process_group_cleanup_required':True},
             'auth-native6-test-log.json':{'fixture_only_log':log.getvalue(),'max_text_chars':2*1024*1024,
