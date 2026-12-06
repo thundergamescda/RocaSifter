@@ -7,11 +7,11 @@
   "uid": 10001,
   "minimum_glibc": "2.34",
   "base_image": "python@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b",
-  "base_public_commit": "9c6eee510eaf4ab07bb73225144292e5cddd3347",
-  "base_public_tree": "1e036f7966683cc21a2455870ee88b5260e867c1",
-  "work_checkpoint_sha256": "a4da1c6247f7032b8a39ada4ace40e0cf61511bf85622b849ff879919baf5dc7",
-  "app_manifest_sha256": "289ab5904531640832efc7b8990ef8f59902421d087ad847a0827f31f3c41546",
-  "app_source_go_sha256": "615ad3c42fa33e30b4f8a65495dd9088d6dd47cfc8f3cf38ded3e554392998c4",
+  "base_public_commit": "6024ccb9d3aa0940d5fe29bbd773366522463599",
+  "base_public_tree": "c6efa4b29422d4404c1ae9b8e5d18a70e5e1b9c9",
+  "work_checkpoint_sha256": null,
+  "app_manifest_sha256": null,
+  "app_source_go_sha256": null,
   "expected_project_sources": [
     {
       "path": "catalog_cleanup.py",
@@ -45,13 +45,13 @@
     },
     {
       "path": "hosted/credit_lots.py",
-      "bytes": 15553,
-      "sha256": "4c01f7a2fa5be502779e96905719fa698b2d12192efd0033e6412d35a57a7b25"
+      "bytes": 21071,
+      "sha256": "b51ab774d107fbd15e11278e7c229594a857d33e20e3900050e491005143eae8"
     },
     {
       "path": "hosted/database.py",
-      "bytes": 4173,
-      "sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073"
+      "bytes": 5524,
+      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
     },
     {
       "path": "hosted/intake.py",
@@ -60,8 +60,8 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10170,
-      "sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6"
+      "bytes": 10916,
+      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a"
     },
     {
       "path": "hosted/receiving_plan.py",
@@ -75,8 +75,8 @@
     },
     {
       "path": "hosted/settlement.py",
-      "bytes": 45258,
-      "sha256": "2562645aa0f2242179507d5b75c37dfa3ace8e7eb05a5aeb5079f27865d6fc8b"
+      "bytes": 45592,
+      "sha256": "1ea86da3e1f733dc239ebf8512dba556ef7825e4fc95010b21093b88d3a6a370"
     },
     {
       "path": "hosted/trades.py",
@@ -120,8 +120,8 @@
     },
     {
       "path": "scanner_adapters.py",
-      "bytes": 28531,
-      "sha256": "4e43bb5438d447bc86b9e2463a4678ed2c747882beba0232dd4430ba74cef93b"
+      "bytes": 28632,
+      "sha256": "170cd802c5814be3addf2f45515cc86c0dda7b8596ac14c3d1cea469ebb8cf55"
     },
     {
       "path": "square_variations.py",
@@ -135,8 +135,8 @@
     },
     {
       "path": "station_cloud.py",
-      "bytes": 71634,
-      "sha256": "f749659130ca1c2fb571e47d3f3fa1ad0a0fdeb86068f6b399267efceaa97396"
+      "bytes": 95694,
+      "sha256": "9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3"
     },
     {
       "path": "station_edition.py",
@@ -209,6 +209,11 @@
       "sha256": "244635b963739b7c7d708fc45202a65afc6bdc42fcfbd0fde78ac115fab8272a"
     },
     {
+      "path": "station_manual_recovery.py",
+      "bytes": 18876,
+      "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
+    },
+    {
       "path": "station_paths.py",
       "bytes": 2309,
       "sha256": "243324f62d550b0de056d36dbccca7efe22bbefd362695e38eb9638544bcf177"
@@ -220,8 +225,8 @@
     },
     {
       "path": "station_profile.py",
-      "bytes": 36644,
-      "sha256": "f66beb08f656152f1891dc3703bf3017213d875156d1c4e4f799b92cd0a551a2"
+      "bytes": 41706,
+      "sha256": "d066a8c9bd83c789e3d1c9c989776fbaa226cda10df530cd69b84f37da908755"
     },
     {
       "path": "station_receiving_action_registry.py",
@@ -305,13 +310,13 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 38206,
-      "sha256": "781d8e39f7b5e0aa22aba626a6257e1adee9a547bce0af11e0e8f09612a6f035"
+      "bytes": 41478,
+      "sha256": "0df7255ec43ddc107cbc0644654a88936665b497d574fefe4861c7d3f194cd28"
     },
     {
       "path": "station_service.py",
-      "bytes": 88185,
-      "sha256": "182b53e3b9f2616898724c01a368c299d8da64ba52be49646bd709391f204826"
+      "bytes": 93886,
+      "sha256": "5b107691d7ca8275abaa1e76f7c17fd86a4dca219950140b13611c9d8703146f"
     },
     {
       "path": "station_setup.py",
@@ -325,8 +330,8 @@
     },
     {
       "path": "station_store.py",
-      "bytes": 31785,
-      "sha256": "995f60db47d00ac228a1efc52b3ad0e5c1cfb86b28b514e4ea92ba3f9dae1873"
+      "bytes": 33513,
+      "sha256": "abb80093549021a3f837593c7e02f3851cd75f2c4602824fbb11681892f7e8a1"
     },
     {
       "path": "station_trade_recovery.py",
@@ -340,23 +345,23 @@
     },
     {
       "path": "test_hosted_receive.py",
-      "bytes": 37359,
-      "sha256": "59ba9339e63f0457267c652dbafa0ae1b61fd39841f8c639f3437173699c00dd"
+      "bytes": 42206,
+      "sha256": "d3a6bc24d8f70256b98c3b6783dd40ca59721a330550f56c8e2f8e2210cb6d69"
     },
     {
       "path": "test_shared_trade.py",
-      "bytes": 37006,
-      "sha256": "3f5218a70a3744f8403aba2b0586f6adeee7665cbf831a897a0d86412cedbf3a"
+      "bytes": 39124,
+      "sha256": "20185c15caaffbc0adc259ab6a5fad77612025b4f43779726b2e156794b84efd"
     },
     {
       "path": "test_station_cloud.py",
-      "bytes": 20986,
-      "sha256": "f1b62e930c12ff81031ee89fb280f4221ea4eac51bdaf7ebf63bf93c7bd7c5c4"
+      "bytes": 46769,
+      "sha256": "ff2f7fbe2d01f0a590aaa2c04ee9ab29a1514eec3af0a55ac3f0f667ad9b6de4"
     },
     {
       "path": "test_station_label_publication.py",
-      "bytes": 39352,
-      "sha256": "17f8cc66e493c28b0ceb198063cd5000a4e6c1519e834e0211d934423f9f38d9"
+      "bytes": 43722,
+      "sha256": "2cf151615b2769fa39503f32e94002e99677bc43b33a7588deae644377987043"
     },
     {
       "path": "test_receiving_label_plan.py",
@@ -9780,7 +9785,7 @@
   "execution_hold": null,
   "external_execution_admission_required": true,
   "security_limits": "Exact old3.3.6/OpenSSL3.5.8 hold preserved separately. Official selected3.3.9 recipe and actual3.5.9 bytes corroborate this known patch boundary, not every vulnerability or cryptographic build attestation. Current WORK r25 requirement source was corrected separately after independent GO; public/shipping/runtime/backend/browser acceptance is pending.",
-  "static_route_source_go_sha256": "4dbe9d90de275c234a2cf2415c65fca4b51f9fa1faca66cbfdbfc940d34102f2",
+  "static_route_source_go_sha256": null,
   "expected_context_paths": [
     "catalog_cleanup.py",
     "catalog_physical_ownership.py",
@@ -9821,6 +9826,7 @@
     "station_intake_stock_actions.py",
     "station_label_legacy_worker.py",
     "station_label_publication.py",
+    "station_manual_recovery.py",
     "station_paths.py",
     "station_pricing.py",
     "station_profile.py",

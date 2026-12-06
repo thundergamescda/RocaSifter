@@ -58,6 +58,7 @@ EXPECTED = (
     "station_intake_stock_actions.py",
     "station_label_legacy_worker.py",
     "station_label_publication.py",
+    "station_manual_recovery.py",
     "station_paths.py",
     "station_pricing.py",
     "station_profile.py",
@@ -131,7 +132,7 @@ def audit():
         or expected['format'] != 'stock-and-sleeve:ordinary-label-context-expected:v1'
         or type(expected['source_sha']) is not str
         or re.fullmatch(r'[a-f0-9]{40}', expected['source_sha']) is None
-        or type(expected['files']) is not list or len(expected['files']) != 81):
+        or type(expected['files']) is not list or len(expected['files']) != 82):
         raise ValueError('CONTEXT_MANIFEST_SCHEMA')
     by_name = {}
     for row in expected['files']:

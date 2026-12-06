@@ -51,6 +51,7 @@ class OrdinaryReceiptLabelPublicationTests(unittest.TestCase):
         self.root = self.fixture.root
         self.expected = self.fixture.session['sessionId']
         self.output = Path(core.OUTPUT_DIR)
+        self._label_reauth_spans = []
 
     @contextmanager
     def isolated_receiving(self):
@@ -146,9 +147,76 @@ class OrdinaryReceiptLabelPublicationTests(unittest.TestCase):
             self.assertEqual(len(content), job['stage']['files'][kind]['bytes'])
         return job
 
+    def reauthenticate_for_labels(self, previous, receipt):
+        """A new real admitted owner; never restore a superseded session file."""
+        remote = self.fixture.remote
+        self.assertEqual(self._label_reauth_spans, [])
+        before_calls = tuple(remote.calls)
+        self.assertTrue(all(method == 'GET' for method, _ in before_calls))
+        before_stock = remote.stock_calls
+        before_receipt = copy.deepcopy(self.current(receipt))
+        before_files = {path.name: path.read_bytes() for path in self.files()}
+        previous_actor = copy.deepcopy(remote.sessions[previous['token']])
+        before_owner = self.service.cloud.auth_context()
+        self.assertEqual(before_owner['phase'], 'SIGNED_OUT')
+        self.assertIsNone(before_owner['sessionId'])
+        # These are the same fixed fictional-manager credentials as Receiving.setUp.
+        # Its transport exposes tenant/store/role/MFA fields, not a hosted staff UUID.
+        session = cloud_fixtures.auth_login(self.service.cloud, {
+            'storeSlug': 'fictional-store', 'email': 'manager@example.invalid',
+            'password': 'fixture-staff-password'})
+        auth_calls = tuple(remote.calls[len(before_calls):])
+        self.assertEqual(tuple(remote.calls[:len(before_calls)]), before_calls)
+        self.assertEqual(auth_calls, (('POST', '/api/auth/login'),))
+        self.assertEqual(remote.stock_calls, before_stock)
+        current = self.service.cloud._saved()
+        owner = self.service.cloud.auth_context()
+        self.assertEqual(session['authContext'], owner)
+        self.assertTrue(session['signedIn'])
+        self.assertEqual((current['tenant_id'], current['store'], current['role']),
+                         (previous['tenant_id'], previous['store'], previous['role']))
+        self.assertEqual(remote.sessions[current['token']], previous_actor)
+        self.assertTrue(current['token'] != previous['token'], 'Reauthentication must issue a new token.')
+        self.assertTrue(current['session_id'] != previous['session_id'], 'The old local session must stay stale.')
+        self.assertEqual(session['sessionId'], current['session_id'])
+        self.assertEqual((session['store'], session['role']), (previous['store'], previous['role']))
+        self.assertEqual(owner['installationId'], before_owner['installationId'])
+        self.assertEqual(owner['generation'], before_owner['generation'] + 1)
+        self.assertNotEqual(owner['intentId'], before_owner['intentId'])
+        self.assertEqual(owner['phase'], 'SIGNED_IN')
+        self.assertTrue(owner['settled'])
+        self.assertEqual(owner['sessionId'], current['session_id'])
+        self.fixture.session, self.expected = session, session['sessionId']
+        # The real label route still rejects the superseded owner before any I/O.
+        after_auth_calls = tuple(remote.calls)
+        with self.assertRaises(CloudError) as denied:
+            self.service.labels(receipt['id'], expected_session_id=previous['session_id'])
+        self.assertEqual(denied.exception.status, 409)
+        self.assertTrue(denied.exception.session_changed)
+        self.assertEqual(tuple(remote.calls), after_auth_calls)
+        self.assertEqual(self.current(receipt), before_receipt)
+        self.assertEqual({path.name: path.read_bytes() for path in self.files()}, before_files)
+        self._label_reauth_spans.append({
+            'transport': remote, 'ledger': remote.calls, 'start': len(before_calls),
+            'stop': len(after_auth_calls), 'prefix': after_auth_calls, 'calls': auth_calls})
+
     def assert_no_provider_writes(self, baseline):
-        self.assertEqual(self.fixture.remote.stock_calls, baseline)
-        self.assertTrue(all(method == 'GET' for method, _ in self.fixture.remote.calls))
+        remote = self.fixture.remote
+        self.assertEqual(remote.stock_calls, baseline)
+        allowed_auth = set()
+        for span in self._label_reauth_spans:
+            if span['transport'] is not remote:
+                continue
+            self.assertIs(span['ledger'], remote.calls)
+            self.assertEqual(span['calls'], (('POST', '/api/auth/login'),))
+            self.assertEqual(span['stop'], span['start'] + 1)
+            self.assertEqual(tuple(remote.calls[:span['stop']]), span['prefix'])
+            self.assertEqual(tuple(remote.calls[span['start']:span['stop']]), span['calls'])
+            indices = set(range(span['start'], span['stop']))
+            self.assertFalse(allowed_auth.intersection(indices))
+            allowed_auth.update(indices)
+        self.assertTrue(all(method == 'GET' for index, (method, _) in enumerate(remote.calls)
+                            if index not in allowed_auth))
 
     def test_csv_receipt_actual_pair_exact_skus_and_restart_same_job(self):
         receipt = self.received()
@@ -371,7 +439,7 @@ class OrdinaryReceiptLabelPublicationTests(unittest.TestCase):
                     operation.clear()
                     operation.update(operation_before)
                     if change == 'logout':
-                        self.service.cloud.vault.set(json.dumps(saved))
+                        self.reauthenticate_for_labels(saved, receipt)
                     if change == 'profile':
                         policy.write_bytes(policy_before)
                     if change == 'receipt' and observed:
@@ -507,7 +575,7 @@ class OrdinaryReceiptLabelPublicationTests(unittest.TestCase):
                 finally:
                     actor['role'] = 'manager'
                     if change == 'logout':
-                        self.service.cloud.vault.set(json.dumps(saved))
+                        self.reauthenticate_for_labels(saved, receipt)
                     if change == 'profile':
                         # This subcase is last and the temporary profile is
                         # discarded by the fixture; no production policy change.
@@ -580,7 +648,7 @@ class OrdinaryReceiptLabelPublicationTests(unittest.TestCase):
                     operation.clear()
                     operation.update(original_operation)
                     if change == 'logout':
-                        self.service.cloud.vault.set(json.dumps(saved))
+                        self.reauthenticate_for_labels(saved, receipt)
                     if change == 'receipt':
                         self.service.store.save_receipt(original_receipt)
 

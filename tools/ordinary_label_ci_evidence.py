@@ -64,6 +64,7 @@ PROJECT = (
     "station_intake_stock_actions.py",
     "station_label_legacy_worker.py",
     "station_label_publication.py",
+    "station_manual_recovery.py",
     "station_paths.py",
     "station_pricing.py",
     "station_profile.py",
@@ -290,7 +291,7 @@ def base_native(admission):
 
 def context_proof(admission):
     expected_paths = tuple(admission['expected_context_paths'])
-    if len(expected_paths) != 81 or len(set(expected_paths)) != 81:
+    if len(expected_paths) != 82 or len(set(expected_paths)) != 82:
         raise ValueError('CONTEXT_PROOF_EXPECTED_SELECTION')
     raw = regular(CONFIG / 'context-audit.json', 65536)
     proof = json.loads(raw)
@@ -302,13 +303,13 @@ def context_proof(admission):
         or proof.get('successful') is not True or proof.get('exact_names_and_hashes') is not True
         or proof.get('foreign_install_started') is not False
         or proof.get('application_or_foreign_import') is not False
-        or type(proof.get('file_count')) is not int or proof['file_count'] != 81
+        or type(proof.get('file_count')) is not int or proof['file_count'] != 82
         or proof.get('directories') != ['hosted', 'tools']
         or proof.get('required_absent') != {'hosted/app.py': True, 'tools/run_hosted_browser_ci.sh': True}
         or type(proof.get('files')) is not list):
         raise ValueError('CONTEXT_PROOF_SCHEMA_OR_BINDING')
     files = proof['files']
-    if (len(files) != 81 or tuple(row.get('path') for row in files) != expected_paths
+    if (len(files) != 82 or tuple(row.get('path') for row in files) != expected_paths
         or any(set(row) != {'path', 'bytes', 'sha256'} or type(row['bytes']) is not int
                or not 0 <= row['bytes'] <= LIMIT or type(row['sha256']) is not str
                or re.fullmatch(r'[a-f0-9]{64}', row['sha256']) is None for row in files)):
@@ -318,7 +319,7 @@ def context_proof(admission):
         if name not in by_name or digest(ROOT / name, LIMIT) != {
                 key: by_name[name][key] for key in ('bytes', 'sha256')}:
             raise ValueError('CONTEXT_TO_RUNTIME_SOURCE_MISMATCH')
-    return {'file_count': 81, 'runtime_files_bound': len(SOURCE),
+    return {'file_count': 82, 'runtime_files_bound': len(SOURCE),
             'source_sha': proof['source_sha'], 'expected_manifest_sha256': manifest_sha,
             'proof_sha256': hashlib.sha256(raw).hexdigest(), 'successful': True}
 
@@ -585,7 +586,7 @@ def main():
         admission = json.loads(regular(ROOT / 'tools/ordinary_label_ci_admission.json', LIMIT))
         if admission['execution_hold'] is not None:
             raise ValueError('EXECUTION_HOLD')
-        if len(PROJECT) != 72 or len(SERVICE_IDS) != 17 or len(REGRESSION_IDS) != 40:
+        if len(PROJECT) != 73 or len(SERVICE_IDS) != 17 or len(REGRESSION_IDS) != 40:
             raise ValueError('FIXED_SOURCE_AND_TEST_COUNTS')
         Path('/tmp/ordinary-label-tests').mkdir(mode=0o700)
         before = sources(admission)

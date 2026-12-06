@@ -29,6 +29,7 @@
 !station_intake_stock_actions.py
 !station_label_legacy_worker.py
 !station_label_publication.py
+!station_manual_recovery.py
 !station_paths.py
 !station_pricing.py
 !station_profile.py

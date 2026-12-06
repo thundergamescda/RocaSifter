@@ -15,7 +15,7 @@ done
 source_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 [[ "$(git -C "$source_root" rev-parse HEAD)" == "$SS_ORDINARY_LABEL_SOURCE_SHA" &&
    -z "$(git -C "$source_root" status --porcelain --untracked-files=all)" ]] || die 'Exact clean checkout required.'
-[[ "$(git -C "$source_root" cat-file -p HEAD | sed -n '/^$/q;s/^parent //p')" == 9c6eee510eaf4ab07bb73225144292e5cddd3347 ]] || die 'Reviewed single public parent required.'
+[[ "$(git -C "$source_root" cat-file -p HEAD | sed -n '/^$/q;s/^parent //p')" == 6024ccb9d3aa0940d5fe29bbd773366522463599 ]] || die 'Reviewed single public parent required.'
 temp_root="$(realpath -- "$RUNNER_TEMP")"
 run_dir="$(mktemp -d "$temp_root/stock-sleeve-ordinary-label-ci-XXXXXXXXXXXX")"
 [[ "$(realpath -- "$run_dir")" == "$temp_root/"* && ! -L "$run_dir" && -O "$run_dir" ]] || die 'Invalid owned directory.'
@@ -165,6 +165,7 @@ context_paths=(
   'station_intake_stock_actions.py'
   'station_label_legacy_worker.py'
   'station_label_publication.py'
+  'station_manual_recovery.py'
   'station_paths.py'
   'station_pricing.py'
   'station_profile.py'
@@ -208,7 +209,7 @@ context_paths=(
   'tools/ordinary_label_ci_wheel_urls.txt'
   'tools/test_label_ci_provenance.py'
 )
-[[ "${#context_paths[@]}" == 81 ]] || die 'Fixed context selection failed.'
+[[ "${#context_paths[@]}" == 82 ]] || die 'Fixed context selection failed.'
 {
   printf '{"format":"stock-and-sleeve:ordinary-label-context-expected:v1","source_sha":"%s","files":[' "$SS_ORDINARY_LABEL_SOURCE_SHA"
   separator=''
