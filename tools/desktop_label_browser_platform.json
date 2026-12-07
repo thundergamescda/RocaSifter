@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:trusted-platform-desktop-ui:v1",
-  "execution_hold": "HELD_CURRENT_UI16_OWNED_DISPATCH_OBSERVER_REQUIRES_SOURCE_REVIEW_AND_FRESH_ROOT_SCOPE",
+  "execution_hold": "HELD_P3_LAYOUT_FRESH_UI_SCOPE_VIEWPORT_ACCEPTANCE_AND_SEPARATE_ACTIVATION_REQUIRED",
   "trusted_platform_execution_admitted": false,
   "foundation_scope": "fresh-github-ubuntu24-preinstalled-chrome-functional-only",
   "independent_source_go_sha256": null,
@@ -8,13 +8,13 @@
   "native_image_flags_inherited": false,
   "browser_path": "/opt/google/chrome/chrome",
   "browser_version_pattern": "(?:157\\.[0-9]+\\.[0-9]+\\.[0-9]+|158\\.0\\.8127\\.(?:36|88))",
-  "source_inputs_sha256": "43f76d20689e6d74575dfcb1a470b707daff5cde43d14b6285009b23a3973edd",
+  "source_inputs_sha256": "d72483a2bcfdb9f32cbb026529f2328129eec46bcc44b886322de9d0e3d4efa4",
   "installed_files_sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96",
   "runtime_source_files": [
     {
       "name": "desktop_label_browser_platform_runtime.py",
-      "bytes": 99381,
-      "sha256": "c03d94b8373c6d28fc12034d5b521311ead86adc0524fd0aaa79c8033aacf5a9"
+      "bytes": 99758,
+      "sha256": "c839e991182deb465c7e5780a9a504c707218aeb6b4e4688555941ecddaf657f"
     },
     {
       "name": "desktop_label_browser_platform_sandbox.py",
@@ -28,8 +28,8 @@
     },
     {
       "name": "desktop_label_browser_admission.json",
-      "bytes": 1410,
-      "sha256": "3199b6f57b59877090bc1245e6bd54735f00da0d2403fba48d8c2e8c382ef9b6"
+      "bytes": 1600,
+      "sha256": "19073536da63e576c808fc41ac53d72f32852ecde3670178e613ca4dd6220401"
     }
   ],
   "observations_are_not_immutable_shipping_graph": true,
@@ -38,7 +38,7 @@
     "distributions": 18,
     "regular_package_files": 1202,
     "flows": 16,
-    "captures": 32,
+    "captures": 38,
     "verified_downloads": 8,
     "actual_download_events": 8,
     "label_flows": 7,

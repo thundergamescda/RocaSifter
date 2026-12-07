@@ -26,12 +26,22 @@ RUNTIME = ROOT.parent / 'runtime'
 LABEL_IDS = ('DUI01', 'DUI02', 'DUI03', 'DUI04', 'DUI05', 'DUI06', 'DUI07')
 AUTH_SETUP_IDS = ('ASUI01', 'ASUI02')
 EXPECTED_IDS = LABEL_IDS + AUTH_SETUP_IDS + MANUAL_IDS
-EXPECTED_CAPTURES = (
+ORIGINAL_EXPECTED_CAPTURES = (
     'DUI01_done', 'DUI02_denied', 'DUI02_recovered', 'DUI03_denied', 'DUI03_recovered',
     'DUI04_admin_context', 'DUI04_rejected', 'DUI04_recovered', 'DUI05_signed_out', 'DUI05_reopened',
     'DUI06_rejected', 'DUI06_recovered', 'DUI07_rejected', 'DUI07_recovered',
     'ASUI01_challenge', 'ASUI01_workspace', 'ASUI02_error', 'ASUI02_recovered',
     'MRUI01_unusable_ack', 'MRUI01_recovered', 'MRUI02_other_batch', 'MRUI02_original_opened', 'MRUI03_retired', 'MRUI03_corrected', 'MRUI04_invalid_editable', 'MRUI04_correctable', 'MRUI05_saved_other_context', 'MRUI05_saved_recovered', 'MRUI06_unbound_recovery', 'MRUI06_reauthed_status', 'MRUI07_precise_display', 'MRUI07_stale_resolve')
+P3_AFTER = {
+    'DUI01_done': ('DUI01_p3_1366_toast', 'DUI01_p3_1366_clear'),
+    'DUI02_denied': ('DUI02_p3_narrow_warning_options', 'DUI02_p3_narrow_scrolled',
+                     'DUI02_p3_short_warning', 'DUI02_p3_short_workspace')}
+P3_VIEWPORTS = {
+    'DUI01_p3_1366_toast': (1366, 768), 'DUI01_p3_1366_clear': (1366, 768),
+    'DUI02_p3_narrow_warning_options': (390, 844), 'DUI02_p3_narrow_scrolled': (390, 844),
+    'DUI02_p3_short_warning': (390, 480), 'DUI02_p3_short_workspace': (390, 480)}
+EXPECTED_CAPTURES = tuple(name for original in ORIGINAL_EXPECTED_CAPTURES for name in ((original,) + P3_AFTER.get(original, ())))
+CAPTURE_VIEWPORTS = {name: P3_VIEWPORTS.get(name, (1280, 900)) for name in EXPECTED_CAPTURES}
 STATIC_ASSETS = frozenset((
     '/assets/stock-and-sleeve.ico', '/assets/stock-and-sleeve.png',
     '/cloud.css', '/cloud.js', '/import.css', '/import.js', '/intake-claim.css', '/intake-claim.js',
@@ -163,6 +173,7 @@ class BrowserCase:
         self.context_close_started_at = None
         self.label_requests = []
         self.captures, self.downloads = [], []
+        self.presentation_probes = []
         self.download_events, self._download_objects = [], {}
         self._expected_download = None
         self.total_capture_bytes = total_capture_bytes
@@ -538,7 +549,7 @@ class BrowserCase:
         expect(page.locator('#cloudStoreName')).to_have_text('' if self.case_id == 'ASUI01' else 'fictional-store')
         self.bootstrap_complete = True
 
-    def capture(self, page, name):
+    def _capture_png(self, page, name):
         require(name in EXPECTED_CAPTURES and name.startswith(self.case_id + '_'), 'FIXED_CAPTURE_NAME')
         require(not any(r['name'] == name for r in self.captures), 'CAPTURE_REPEATED')
         require(page.url.startswith(self.fixture.origin + '/') and not page.is_closed(), 'CAPTURE_OWNED_PAGE')
@@ -552,7 +563,7 @@ class BrowserCase:
                               caret='hide', mask=masks, mask_color='#111111', timeout=10000)
         require(24 <= len(raw) <= MAX_SCREENSHOT and raw[:8] == b'\x89PNG\r\n\x1a\n', 'BOUNDED_REAL_PNG_REQUIRED')
         width, height = struct.unpack('>II', raw[16:24])
-        require((width, height) == (1280, 900), 'EXACT_CAPTURE_VIEWPORT')
+        require((width, height) == CAPTURE_VIEWPORTS[name], 'EXACT_CAPTURE_VIEWPORT')
         self.total_capture_bytes[0] += len(raw)
         require(self.total_capture_bytes[0] <= MAX_SCREENSHOTS, 'TOTAL_CAPTURE_BYTES')
         with (EVIDENCE / (name + '.png')).open('xb') as stream:
@@ -560,6 +571,160 @@ class BrowserCase:
         self.captures.append({'name': name, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(),
                               'width': width, 'height': height, 'masked_selectors': list(MASK_SELECTORS)})
 
+    def capture(self, page, name):
+        self._capture_png(page, name)  # Original capture is always saved first.
+        if name in P3_AFTER:
+            self._presentation_probe(page, name)
+
+    def _p3_budget(self, probe, deadline):
+        self.check(time.monotonic() <= deadline and probe['geometry_calls'] <= 24
+                   and probe['resize_calls'] <= 3 and probe['press_calls'] <= 3
+                   and probe['scroll_into_view_calls'] <= 1, 'P3_API_BUDGET_AND_DEADLINE')
+
+    def _p3_rect(self, page, probe, deadline, phase, key, selector):
+        self._p3_budget(probe, deadline)
+        probe['geometry_calls'] += 1
+        raw = page.locator(selector).bounding_box(timeout=1500)
+        self.check(type(raw) is dict and set(raw) == {'x', 'y', 'width', 'height'}
+                   and all(type(raw[k]) in (int, float) and -1000000 < raw[k] < 1000000 for k in raw)
+                   and raw['width'] > 0 and raw['height'] > 0, 'P3_RECT_FINITE_AND_BOUNDED')
+        rect = {k: float(raw[k]) for k in ('x', 'y', 'width', 'height')}
+        probe['geometry'].append({'phase': phase, 'element': key, 'rect': rect})
+        self._p3_budget(probe, deadline)
+        return rect
+
+    @staticmethod
+    def _p3_inside(rect, bounds):
+        return (rect['x'] >= bounds['x'] - 1 and rect['y'] >= bounds['y'] - 1
+                and rect['x'] + rect['width'] <= bounds['x'] + bounds['width'] + 1
+                and rect['y'] + rect['height'] <= bounds['y'] + bounds['height'] + 1)
+
+    def _p3_resize(self, page, probe, deadline, width, height):
+        self._p3_budget(probe, deadline)
+        probe['resize_calls'] += 1
+        page.set_viewport_size({'width': width, 'height': height})
+        self._p3_budget(probe, deadline)
+
+    def _p3_png(self, page, probe, deadline, name):
+        self._p3_budget(probe, deadline)
+        self._capture_png(page, name)
+        probe['captures'].append(name)
+        self._p3_budget(probe, deadline)
+
+    def _presentation_probe(self, page, original):
+        from playwright.sync_api import expect
+        self.check(page is self.page and original in P3_AFTER
+                   and original.startswith(self.case_id + '_')
+                   and not self.presentation_probes, 'P3_PROBE_NAME_AND_OWNER')
+        start = time.monotonic()
+        deadline = start + (7 if original == 'DUI01_done' else 5)
+        probe = {'hook': original, 'status': 'FAIL', 'restore_setter_completed': False,
+                 'resize_calls': 0, 'geometry_calls': 0, 'press_calls': 0,
+                 'scroll_into_view_calls': 0, 'captures': [], 'geometry': [],
+                 'warning_length': 0, 'warning_sha256': None, 'elapsed_seconds': 0.0}
+        failure = None
+        try:
+            if original == 'DUI01_done':
+                self._p3_resize(page, probe, deadline, 1366, 768)
+                viewport = {'x': 0, 'y': 0, 'width': 1366, 'height': 768}
+                main = self._p3_rect(page, probe, deadline, 'done_notice', 'main', 'main')
+                notice = self._p3_rect(page, probe, deadline, 'done_notice', 'toast', '#toast')
+                pdf = self._p3_rect(page, probe, deadline, 'done_notice', 'pdf', '#printLabels')
+                self._p3_rect(page, probe, deadline, 'done_notice', 'row_count', '#statRows')
+                self.check(page.locator('#toast').is_visible()
+                           and self._p3_inside(pdf, main) and self._p3_inside(pdf, viewport)
+                           and notice['y'] + notice['height'] <= main['y'] + 1,
+                           'P3_COMPLETION_PRIMARY_VISIBLE')
+                self.check(page.locator('#statRows').inner_text(timeout=1500) == '1 card row',
+                           'P3_SINGULAR_CARD_ROW')
+                self._p3_png(page, probe, deadline, P3_AFTER[original][0])
+                expect(page.locator('#toast')).not_to_be_visible(timeout=5500)
+                self._p3_budget(probe, deadline)
+                main = self._p3_rect(page, probe, deadline, 'done_clear', 'main', 'main')
+                pdf = self._p3_rect(page, probe, deadline, 'done_clear', 'pdf', '#printLabels')
+                self.check(self._p3_inside(pdf, main) and self._p3_inside(pdf, viewport),
+                           'P3_COMPLETION_PRIMARY_VISIBLE')
+                self._p3_png(page, probe, deadline, P3_AFTER[original][1])
+            else:
+                warning = page.locator('#toast').inner_text(timeout=1500)
+                self.check(0 < len(warning) <= 4096 and 'staff role changed' in warning
+                           and 'retry the same pair or use saved-job recovery' in warning,
+                           'P3_REAL_WARNING_RETAINED')
+                probe['warning_length'] = len(warning)
+                probe['warning_sha256'] = hashlib.sha256(warning.encode('utf-8')).hexdigest()
+                self._p3_resize(page, probe, deadline, 390, 844)
+                narrow = {}
+                for key, selector in (('main', 'main'), ('toast', '#toast'),
+                        ('layout', '#labelLayout'), ('resolution', '#printerDpi'),
+                        ('start', '#labelCopyStart'), ('count', '#labelCopyCount'),
+                        ('checkbox', '#labelSeparateReprint'), ('checkbox_label', '.label-reprint-choice'),
+                        ('recovery', '#recoverOrdinaryLabels'), ('primary', '#labelsOnly')):
+                    narrow[key] = self._p3_rect(page, probe, deadline, 'narrow', key, selector)
+                main, notice = narrow['main'], narrow['toast']
+                self.check(page.locator('#toast').is_visible()
+                           and notice['y'] + notice['height'] <= main['y'] + 1,
+                           'P3_NOTICE_MAIN_DISJOINT')
+                choices = [narrow[k] for k in ('layout', 'resolution', 'start', 'count', 'recovery')]
+                checkbox, label = narrow['checkbox'], narrow['checkbox_label']
+                self.check(all(r['x'] >= main['x'] - 1
+                               and r['x'] + r['width'] <= main['x'] + main['width'] + 1 for r in choices)
+                           and abs(narrow['start']['x'] - narrow['count']['x']) <= 2
+                           and narrow['count']['y'] > narrow['start']['y']
+                           and self._p3_inside(checkbox, label) and label['height'] <= 40,
+                           'P3_NARROW_CONTROLS_AND_CHECKBOX')
+                self._p3_png(page, probe, deadline, P3_AFTER[original][0])
+                self._p3_budget(probe, deadline)
+                probe['press_calls'] += 1
+                page.locator('#labelsOnly').press('PageDown', timeout=1500)
+                self._p3_budget(probe, deadline)
+                after = {key: self._p3_rect(page, probe, deadline, 'narrow_scrolled', key, selector)
+                         for key, selector in (('main', 'main'), ('toast', '#toast'), ('primary', '#labelsOnly'))}
+                self.check(abs(after['primary']['y'] - narrow['primary']['y']) >= 4
+                           and all(abs(after[key][field] - narrow[key][field]) <= 2
+                                   for key in ('main', 'toast') for field in ('x', 'y', 'width', 'height'))
+                           and page.locator('#toast').is_visible()
+                           and after['toast']['y'] + after['toast']['height'] <= after['main']['y'] + 1,
+                           'P3_ACTUAL_MAIN_SCROLL')
+                self._p3_png(page, probe, deadline, P3_AFTER[original][1])
+                self._p3_resize(page, probe, deadline, 390, 480)
+                probe['scroll_into_view_calls'] += 1
+                page.locator('#toast').scroll_into_view_if_needed(timeout=1500)
+                self._p3_budget(probe, deadline)
+                short = {key: self._p3_rect(page, probe, deadline, 'short_notice', key, selector)
+                         for key, selector in (('main', 'main'), ('shell', '.app-shell'), ('toast', '#toast'))}
+                viewport = {'x': 0, 'y': 0, 'width': 390, 'height': 480}
+                self.check(page.locator('#toast').is_visible()
+                           and page.locator('#toast').inner_text(timeout=1500) == warning
+                           and self._p3_inside(short['toast'], viewport)
+                           and short['toast']['y'] + short['toast']['height'] <= short['main']['y'] + 1,
+                           'P3_PROGRAMMATIC_SHORT_NOTICE_REACHABLE')
+                self._p3_png(page, probe, deadline, P3_AFTER[original][2])
+                probe['press_calls'] += 1
+                page.locator('#labelsOnly').press('End', timeout=1500)
+                self._p3_budget(probe, deadline)
+                main = self._p3_rect(page, probe, deadline, 'short_workspace', 'main', 'main')
+                primary = self._p3_rect(page, probe, deadline, 'short_workspace', 'primary', '#labelsOnly')
+                self.check(self._p3_inside(primary, main) and self._p3_inside(primary, viewport),
+                           'P3_SHORT_WORKSPACE_REACHABLE')
+                self._p3_png(page, probe, deadline, P3_AFTER[original][3])
+        except BaseException as error:
+            failure = error
+        finally:
+            # Preserve original failure while always attempting the exact restore.
+            try:
+                probe['resize_calls'] += 1
+                page.set_viewport_size({'width': 1280, 'height': 900})
+                probe['restore_setter_completed'] = True
+                self._p3_budget(probe, deadline)
+            except BaseException as error:
+                if failure is None:
+                    failure = error
+            probe['elapsed_seconds'] = time.monotonic() - start
+            if failure is None:
+                probe['status'] = 'PASS'
+            self.presentation_probes.append(probe)
+        if failure is not None:
+            raise failure
     def download(self, page, kind):
         from contextlib import closing
         import pypdfium2 as pdfium
@@ -626,6 +791,7 @@ class BrowserCase:
         # retains references mutated by Playwright callbacks or HTTP threads.
         return copy.deepcopy({'network': self.network, 'console': self.console,
             'errors': self.errors, 'overflow': self.overflow, 'captures': self.captures,
+            'presentation_probes': self.presentation_probes,
             'downloads': self.downloads, 'download_events': self.download_events,
             'expected_download_active': self._expected_download is not None,
             'context_closed': self.context_closed,
@@ -1408,6 +1574,7 @@ def _run_browser_suite(browser, runtime_identity):
             consoles.append({'id': row['id'], 'rows': final['console']})
             errors.append({'id': row['id'], 'rows': final['errors']})
             captures.extend(final['captures'])
+            row['presentation_probes'] = final['presentation_probes']
             downloads.extend({'id': row['id'], **d} for d in final['downloads'])
             download_events.extend({'id': row['id'], **event} for event in final['download_events'])
             try:
@@ -1457,7 +1624,10 @@ def _run_browser_suite(browser, runtime_identity):
     except Exception as error:
         after = []
         suite_errors.append({'code': 'SOURCE_AFTER_CHECK_FAILED', 'error_type': error_type(error)})
-    passed = (len(results) == 16 and all(r['status'] == 'PASS' and r['cleanup_complete'] for r in results)
+    presentation = [probe for row in results for probe in row.get('presentation_probes', [])]
+    presentation_ok = (len(presentation) == 2 and [p['hook'] for p in presentation] == list(P3_AFTER)
+                       and all(p['status'] == 'PASS' and p['restore_setter_completed'] for p in presentation))
+    passed = (presentation_ok and len(results) == 16 and all(r['status'] == 'PASS' and r['cleanup_complete'] for r in results)
               and tuple(c['name'] for c in captures) == EXPECTED_CAPTURES and len(downloads) == 8 and len(download_events) == 8
               and cleanup and process_cleanup and not suite_errors)
     save_json('desktop-network-ledger.json', networks)
@@ -1475,7 +1645,7 @@ def _run_browser_suite(browser, runtime_identity):
     save_json('desktop-browser-summary.json', {'scope': 'Owned current desktop UI, fictional broker only',
         'status': 'PASS' if passed else 'FAIL', 'expected_ids': list(EXPECTED_IDS), 'cases': results,
         'label_ids': list(LABEL_IDS), 'auth_setup_ids': list(AUTH_SETUP_IDS), 'manual_ids': list(MANUAL_IDS),
-        'cohort_counts': {'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'flows': 16, 'captures': 32,
+        'cohort_counts': {'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'flows': 16, 'captures': 38,
                           'verified_downloads': 8, 'actual_download_events': 8, 'render_workers': 7},
         'captures': captures, 'downloads': downloads, 'download_events': download_events,
         'cleanup_complete': cleanup,

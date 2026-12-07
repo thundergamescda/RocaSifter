@@ -1499,6 +1499,17 @@ SAFE_RUNTIME_FAILURE_CODES = frozenset((
     'STALE_STATUS_ERROR_NEITHER_REPAINTS_B_NOR_MUTATES_EITHER_REQUEST',
     'STARTUP_PENDING_DISCOVERY_NEVER_EXECUTES_A_RETAINED_REQUEST',
     'WRONG_STORE_LOGIN_CANNOT_REBIND_OR_REVEAL_MANUAL_INPUT',
+    'P3_API_BUDGET_AND_DEADLINE',
+    'P3_RECT_FINITE_AND_BOUNDED',
+    'P3_PROBE_NAME_AND_OWNER',
+    'P3_COMPLETION_PRIMARY_VISIBLE',
+    'P3_SINGULAR_CARD_ROW',
+    'P3_REAL_WARNING_RETAINED',
+    'P3_NOTICE_MAIN_DISJOINT',
+    'P3_NARROW_CONTROLS_AND_CHECKBOX',
+    'P3_ACTUAL_MAIN_SCROLL',
+    'P3_PROGRAMMATIC_SHORT_NOTICE_REACHABLE',
+    'P3_SHORT_WORKSPACE_REACHABLE',
 ))
 
 
@@ -1795,7 +1806,7 @@ def main():
     require(dict(os.environ) == environment and successful and driver_cleanup and not cleanup_errors,
             'FINAL_PLATFORM_ENV_SUITE_OR_CLEANUP_FAILED')
     save('desktop-runtime-summary.json', {'successful': True, 'source_sha': environment['SS_CI_SOURCE_SHA'],
-        'flows': 16, 'captures': 32, 'verified_downloads': 8, 'actual_download_events': 8,
+        'flows': 16, 'captures': 38, 'verified_downloads': 8, 'actual_download_events': 8,
         'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'render_workers': 7,
         'playwright': '1.65.2', 'greenlet': '3.5.6', 'mandatory_distributions': 18,
         'regular_python_files': 1202, 'node_version_source_pin': '26.13.1',

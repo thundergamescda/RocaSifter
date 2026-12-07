@@ -31,11 +31,21 @@ LABEL_IDS = tuple('DUI%02d' % n for n in range(1, 8))
 AUTH_SETUP_IDS = ('ASUI01', 'ASUI02')
 MANUAL_IDS = tuple('MRUI%02d' % n for n in range(1, 8))
 IDS = LABEL_IDS + AUTH_SETUP_IDS + MANUAL_IDS
-CAPTURES = ('DUI01_done', 'DUI02_denied', 'DUI02_recovered', 'DUI03_denied', 'DUI03_recovered',
+ORIGINAL_CAPTURES = ('DUI01_done', 'DUI02_denied', 'DUI02_recovered', 'DUI03_denied', 'DUI03_recovered',
             'DUI04_admin_context', 'DUI04_rejected', 'DUI04_recovered', 'DUI05_signed_out', 'DUI05_reopened',
             'DUI06_rejected', 'DUI06_recovered', 'DUI07_rejected', 'DUI07_recovered',
             'ASUI01_challenge', 'ASUI01_workspace', 'ASUI02_error', 'ASUI02_recovered',
             'MRUI01_unusable_ack', 'MRUI01_recovered', 'MRUI02_other_batch', 'MRUI02_original_opened', 'MRUI03_retired', 'MRUI03_corrected', 'MRUI04_invalid_editable', 'MRUI04_correctable', 'MRUI05_saved_other_context', 'MRUI05_saved_recovered', 'MRUI06_unbound_recovery', 'MRUI06_reauthed_status', 'MRUI07_precise_display', 'MRUI07_stale_resolve')
+P3_AFTER = {
+    'DUI01_done': ('DUI01_p3_1366_toast', 'DUI01_p3_1366_clear'),
+    'DUI02_denied': ('DUI02_p3_narrow_warning_options', 'DUI02_p3_narrow_scrolled',
+                     'DUI02_p3_short_warning', 'DUI02_p3_short_workspace')}
+P3_VIEWPORTS = {
+    'DUI01_p3_1366_toast': (1366, 768), 'DUI01_p3_1366_clear': (1366, 768),
+    'DUI02_p3_narrow_warning_options': (390, 844), 'DUI02_p3_narrow_scrolled': (390, 844),
+    'DUI02_p3_short_warning': (390, 480), 'DUI02_p3_short_workspace': (390, 480)}
+CAPTURES = tuple(name for original in ORIGINAL_CAPTURES for name in ((original,) + P3_AFTER.get(original, ())))
+CAPTURE_VIEWPORTS = {name: P3_VIEWPORTS.get(name, (1280, 900)) for name in CAPTURES}
 RUNTIME_REPORTS = frozenset(('platform-foundation.json', 'platform-native-mappings.json',
     'desktop-runtime-driver.json', 'desktop-runtime-summary.json', 'desktop-network-ledger.json',
     'desktop-console-ledger.json', 'desktop-page-errors.json', 'desktop-download-events.json',
@@ -587,15 +597,47 @@ def validate_evidence(evidence):
           and summary['cleanup_complete'] is True and summary['browser_closed'] is True and not summary['suite_errors']
           and summary['final_validation_after_context_fixture_and_browser_close'] is True,
           'ALL_SIXTEEN_CASE_FINAL_GATES')
-    check(runtime['successful'] is True and [runtime[key] for key in ('flows', 'captures', 'verified_downloads', 'actual_download_events')] == [16, 32, 8, 8]
+    check(runtime['successful'] is True and [runtime[key] for key in ('flows', 'captures', 'verified_downloads', 'actual_download_events')] == [16, 38, 8, 8]
           and runtime['mandatory_distributions'] == 18 and runtime['regular_python_files'] == 1202,
           'EXACT_RUNTIME_16_32_8_8_18_1202')
     check(summary['label_ids'] == list(LABEL_IDS) and summary['auth_setup_ids'] == list(AUTH_SETUP_IDS)
           and summary['manual_ids'] == list(MANUAL_IDS)
           and summary['cohort_counts'] == {'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'flows': 16,
-              'captures': 32, 'verified_downloads': 8, 'actual_download_events': 8, 'render_workers': 7}
+              'captures': 38, 'verified_downloads': 8, 'actual_download_events': 8, 'render_workers': 7}
           and runtime['label_flows'] == 7 and runtime['auth_setup_flows'] == 2 and runtime['manual_flows'] == 7 and runtime['render_workers'] == 7,
           'EXPLICIT_LABEL_AND_AUTH_SETUP_COHORTS')
+    # Closed geometry-only evidence; original cases and every original final gate remain required.
+    probe_keys = {'hook', 'status', 'restore_setter_completed', 'resize_calls', 'geometry_calls',
+                  'press_calls', 'scroll_into_view_calls', 'captures', 'geometry',
+                  'warning_length', 'warning_sha256', 'elapsed_seconds'}
+    for case in summary['cases']:
+        records = case.get('presentation_probes', [])
+        check(type(records) is list and len(records) == (1 if case['id'] in ('DUI01', 'DUI02') else 0),
+              'EXACT_TWO_PRESENTATION_PROBE_OWNERS')
+        for probe in records:
+            hook = 'DUI01_done' if case['id'] == 'DUI01' else 'DUI02_denied'
+            counts = (2, 6, 0, 0) if case['id'] == 'DUI01' else (3, 18, 2, 1)
+            check(type(probe) is dict and set(probe) == probe_keys and probe['hook'] == hook
+                  and probe['status'] == 'PASS' and probe['restore_setter_completed'] is True
+                  and all(type(probe[k]) is int for k in ('resize_calls', 'geometry_calls', 'press_calls', 'scroll_into_view_calls'))
+                  and tuple(probe[k] for k in ('resize_calls', 'geometry_calls', 'press_calls', 'scroll_into_view_calls')) == counts
+                  and probe['captures'] == list(P3_AFTER[hook])
+                  and type(probe['elapsed_seconds']) in (int, float) and 0 <= probe['elapsed_seconds'] <= (7 if case['id'] == 'DUI01' else 5),
+                  'EXACT_FINITE_PRESENTATION_PROBE_FACTS')
+            check(type(probe['geometry']) is list and len(probe['geometry']) == counts[1],
+                  'EXACT_PRESENTATION_GEOMETRY_COUNT')
+            for geometry in probe['geometry']:
+                check(type(geometry) is dict and set(geometry) == {'phase', 'element', 'rect'}
+                      and geometry['phase'] in ('done_notice', 'done_clear', 'narrow', 'narrow_scrolled', 'short_notice', 'short_workspace')
+                      and geometry['element'] in ('main', 'toast', 'pdf', 'row_count', 'layout', 'resolution', 'start', 'count', 'checkbox', 'checkbox_label', 'recovery', 'primary', 'shell')
+                      and type(geometry['rect']) is dict and set(geometry['rect']) == {'x', 'y', 'width', 'height'}
+                      and all(type(value) in (int, float) and -1000000 < value < 1000000 for value in geometry['rect'].values())
+                      and geometry['rect']['width'] > 0 and geometry['rect']['height'] > 0,
+                      'BOUNDED_CLOSED_PRESENTATION_GEOMETRY')
+            check((case['id'] == 'DUI01' and probe['warning_length'] == 0 and probe['warning_sha256'] is None)
+                  or (case['id'] == 'DUI02' and type(probe['warning_length']) is int
+                      and 0 < probe['warning_length'] <= 4096 and digest(probe['warning_sha256'])),
+                  'TESTED_REAL_WARNING_METADATA_ONLY')
     extra = [row for row in summary['cases'] if row['id'] in AUTH_SETUP_IDS]
     check(len(extra) == 2 and all(row['auth_setup']['zero_render_workers'] is True
           and row['auth_setup']['facts']['financial_unchanged'] is True
@@ -631,7 +673,7 @@ def validate_evidence(evidence):
         check(actual['bytes'] == row['bytes'] and actual['sha256'] == digest(row['sha256']), 'ACTUAL_CAPTURE_DISK_PIN')
         with Path(actual['path']).open('rb') as stream:
             header = stream.read(24)
-        check(header[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', header[16:24]) == (1280, 900), 'ACTUAL_CAPTURE_PNG_VIEWPORT')
+        check(header[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', header[16:24]) == CAPTURE_VIEWPORTS[row['name']], 'ACTUAL_CAPTURE_PNG_VIEWPORT')
         total += actual['bytes']
     check(total <= 8 * 1024 * 1024, 'ACTUAL_CAPTURE_TOTAL_BYTE_LIMIT')
     sandbox, _ = read_json(evidence / 'desktop-sandbox.json')
@@ -647,7 +689,7 @@ def validate_evidence(evidence):
     check(actual['renderers'] and all(row['seccomp'] == 2 and row['seccomp_filters'] > actual['browser']['seccomp_filters']
           and all(row['namespaces'][key] != actual['driver']['namespaces'][key] for key in ('user', 'pid', 'net'))
           for row in actual['renderers']), 'ACTUAL_RENDERER_KERNEL_NAMESPACES_AND_SECCOMP_FACTS')
-    return {'successful': True, 'flows': 16, 'captures': 32, 'verified_downloads': 8, 'actual_download_events': 8,
+    return {'successful': True, 'flows': 16, 'captures': 38, 'verified_downloads': 8, 'actual_download_events': 8,
             'label_flows': 7, 'auth_setup_flows': 2, 'manual_flows': 7, 'render_workers': 7,
             'actual_capture_bytes': total, 'visual_review_still_required': True, 'customer_readiness_claim': False}
 
