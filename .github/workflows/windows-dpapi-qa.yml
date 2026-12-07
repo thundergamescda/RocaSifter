@@ -24,7 +24,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $file = 'tools/windows_dpapi_qa_inputs.json'
           $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -cne '527e2ac94127a3779d282d24af34a79db2807c1daa477b5cf519570038057301') { throw 'INPUT_GRAPH_PIN' }
+          if ($hash -cne '1e5b767ddd2293bba2eb2ffa225719569da1aa5f94e5f03859d6deeaab3c56ba') { throw 'INPUT_GRAPH_PIN' }
           $g = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
           if ($null -ne $g.execution_hold -or $g.root_scope_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $g.independent_source_review_sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'FRESH_REVIEW_AND_SCOPE_REQUIRED' }
           $parents = ((& git rev-list --parents -n 1 HEAD).Trim()).Split(' ')

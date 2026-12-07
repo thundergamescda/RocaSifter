@@ -1,9 +1,9 @@
 {
   "format": "stock-and-sleeve:held-Windows-DPAPI-QA-inputs:v1",
   "execution_hold": null,
-  "root_scope_sha256": "2eae8b2127f62fadde61a6ec293cfade0d2010719b32e31413018ef1cdd3459c",
-  "independent_source_review_sha256": "89528c14c21955da0a6113b1083f06852f6f3535f97d9958c9ea47a383c1292a",
-  "expected_parent": "7c6fc08851dc5f59e7647e69ae4e30874bc67c42",
+  "root_scope_sha256": "884a8ddef0bc9b23878e9f6b859de10918aa993a81da6ab03daba48c4e198b96",
+  "independent_source_review_sha256": "f532f1ede3577e4450d0a2005a350aa5f172292b8dfb27bf3cd36af8dfa46100",
+  "expected_parent": "cc72a127468a160c20568eaa80800cf2807bb3ef",
   "repository": "thundergamescda/RocaSifter",
   "branch_prefix": "stock-sleeve-windows-dpapi-qa-",
   "platform": {
@@ -14,8 +14,8 @@
   },
   "controller": {
     "path": "tools/windows_dpapi_qa.py",
-    "bytes": 19990,
-    "sha256": "0fbbe738e50557d3012192a4da63132f54c69b5195893ce69da4b35f9391bf6c"
+    "bytes": 25401,
+    "sha256": "71d094ec17b86ab280f9fe3ffeed7daea6211b22f60975bd636559b143d4381f"
   },
   "bootstrap": {
     "checkout_action": "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",

@@ -36,7 +36,11 @@ SAFE_QA_CODES = frozenset((
     'REAL_DPAPI_CIPHERTEXT', 'REGULAR_GIL_REQUIRED', 'RESTART_STATE_EQUALITY',
     'REVIEW_BINDING_REQUIRED', 'SANITIZED_CHILD_OUTPUT', 'SEQUENTIAL_REAL_RESTART',
     'UNEXPECTED_APPLICATION_NETWORK_OR_PROCESS', 'UNEXPECTED_APPLICATION_PROCESS',
-    'WRITER_FAILED'))
+    'WRITER_FAILED', 'EXACT_DRIVER_VENV', 'EXACT_STOCK_BASE_EXECUTABLE',
+    'REAL_BASE_RUNTIME_PROVENANCE', 'OWNED_CHILD_SITE_PACKAGES',
+    'NO_TARGET_PREIMPORT', 'EXACT_CHILD_TARGET_DISTRIBUTIONS',
+    'EXACT_DIRECT_BASE_PAYLOAD', 'REAL_BASE_PAYLOAD_BINDING',
+    'EXACT_CHILD_REQUESTS_SOURCE', 'CHILD_REPLY_OBJECT_REQUIRED'))
 
 
 class QAError(Exception):
@@ -177,6 +181,57 @@ def snapshot(client, profile, transport, key, fixture):
             'transport_calls': transport.request.call_count}
 
 
+def stock_base_binding():
+    base = Path(sys._base_executable).resolve(strict=True)
+    root = Path(sys.base_prefix).resolve(strict=True)
+    need(base.parent == root and base.name.lower() == 'python.exe'
+         and base.is_file(), 'EXACT_STOCK_BASE_EXECUTABLE')
+    return base, {'root': 'python-base', 'relative_path': 'python.exe',
+        'bytes': base.stat().st_size, 'sha256': digest(base),
+        'python': platform.python_version(), 'pointer_bits': 8 * struct.calcsize('P')}
+
+
+def parent_payload_binding(runtime):
+    work = Path(os.environ['WINDOWS_DPAPI_QA_RUNROOT']).resolve(strict=True)
+    venv = (work / 'venv').resolve(strict=True)
+    need(venv == work / 'venv' and Path(sys.prefix).resolve(strict=True) == venv
+         and Path(sys.executable).resolve(strict=True) == venv / 'Scripts' / 'python.exe',
+         'EXACT_DRIVER_VENV')
+    base, binding = stock_base_binding()
+    observed = next((row for row in runtime['files']
+                     if row['name'] == 'python-base.exe'), None)
+    need(observed is not None and observed['root'] == 'python-base'
+         and observed['relative_path'] == 'python.exe'
+         and observed['bytes'] == binding['bytes']
+         and observed['sha256'] == binding['sha256'], 'REAL_BASE_RUNTIME_PROVENANCE')
+    return base, binding
+
+
+def child_payload_site(data):
+    base, binding = stock_base_binding()
+    need(Path(sys.executable).resolve(strict=True) == base
+         and Path(sys.prefix).resolve(strict=True) == Path(sys.base_prefix).resolve(strict=True),
+         'EXACT_DIRECT_BASE_PAYLOAD')
+    work = Path(os.environ['WINDOWS_DPAPI_QA_RUNROOT']).resolve(strict=True)
+    venv = (work / 'venv').resolve(strict=True)
+    site = (venv / 'Lib' / 'site-packages').resolve(strict=True)
+    need(venv == work / 'venv' and site == venv / 'Lib' / 'site-packages'
+         and site.is_dir(), 'OWNED_CHILD_SITE_PACKAGES')
+    need(not any(name in sys.modules for name in
+         ('requests', 'urllib3', 'idna', 'certifi', 'charset_normalizer')),
+         'NO_TARGET_PREIMPORT')
+    # Direct insertion processes no venv .pth file and changes no environment.
+    sys.path.insert(0, str(site))
+    versions = {}
+    for row in data['wheels']:
+        distribution = importlib.metadata.distribution(row['name'])
+        need(distribution.version == row['version']
+             and Path(distribution.locate_file('')).resolve(strict=True) == site,
+             'EXACT_CHILD_TARGET_DISTRIBUTIONS')
+        versions[row['name']] = distribution.version
+    return binding, site, versions
+
+
 def child(role, stage, profile, key_path):
     started = time.monotonic_ns()
     result = {'role': role, 'pid': os.getpid(), 'parent_pid': os.getppid(),
@@ -187,7 +242,14 @@ def child(role, stage, profile, key_path):
         need(stage.resolve() == owned / 'project' and profile.resolve() == owned / 'restart-profile'
              and key_path.resolve() == owned / 'proof.key', 'EXACT_OWNED_CHILD_PATHS')
         before = pins(stage, data['project'])
+        binding, site, versions = child_payload_site(data)
+        result['base_runtime_binding'] = binding
+        result['target_distributions'] = versions
+        result['target_site_verified'] = True
         fixture = import_fixture(stage)
+        need(Path(fixture.requests.__file__).resolve(strict=True).is_relative_to(site / 'requests'),
+             'EXACT_CHILD_REQUESTS_SOURCE')
+        result['requests_source_verified'] = True
         key = key_path.read_bytes()
         need(len(key) == 32 and role in ('writer', 'reader'), 'CHILD_INPUTS')
         transport = fixture.Mock()
@@ -239,35 +301,71 @@ class CaseResult(unittest.TestResult):
         super().addFailure(test, error)
 
 
-def launch(role, stage, profile, key_path):
+def launch(role, stage, profile, key_path, base, binding, records):
     global SPAWNING
     started = time.monotonic_ns()
     process = None
+    record = None
     try:
         SPAWNING = True
-        process = subprocess.Popen([sys.executable, '-I', '-B', str(Path(__file__).resolve()),
+        process = subprocess.Popen([str(base), '-I', '-B', str(Path(__file__).resolve()),
             '_child', role, str(stage), str(profile), str(key_path)],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=subprocess.CREATE_NO_WINDOW)
         SPAWNING = False
+        # Capture actual owned handle/PID facts before any output or join guard.
+        record = {'role': role, 'pid': process.pid, 'expected_parent_pid': os.getpid(),
+                  'wait_returncode': None, 'parent_started_monotonic_ns': started,
+                  'parent_reaped_monotonic_ns': None, 'reply_pid': None,
+                  'reply_parent_pid': None, 'reply_role': None, 'reply_passed': None,
+                  'phase': 'STARTED'}
+        records.append(record)
         try:
             output, errors = process.communicate(timeout=90)
         except subprocess.TimeoutExpired:
             process.kill()
             process.communicate()
             raise QAError('OWNED_CHILD_TIMEOUT')
+        record.update(wait_returncode=process.returncode,
+                      parent_reaped_monotonic_ns=time.monotonic_ns(),
+                      output_bytes=len(output), stderr_bytes=len(errors), phase='REAPED')
         need(len(output) <= 4096 and not errors, 'SANITIZED_CHILD_OUTPUT')
         reply = json.loads(output.decode('utf-8'))
+        need(isinstance(reply, dict), 'CHILD_REPLY_OBJECT_REQUIRED')
+        for key in ('pid', 'parent_pid'):
+            value = reply.get(key)
+            if type(value) is int and value > 0:
+                record['reply_' + key] = value
+        if reply.get('role') in ('writer', 'reader'):
+            record['reply_role'] = reply['role']
+        if type(reply.get('passed')) is bool:
+            record['reply_passed'] = reply['passed']
+        name = reply.get('error_type')
+        if isinstance(name, str) and name.isascii() and name.isidentifier() and len(name) <= 100:
+            record['child_error_type'] = name
+        code = reply.get('error_code')
+        if isinstance(code, str) and code in SAFE_QA_CODES:
+            record['child_error_code'] = code
+        record['join_predicates'] = {
+            'pid_matches': record['reply_pid'] == process.pid,
+            'parent_matches': record['reply_parent_pid'] == os.getpid(),
+            'role_matches': record['reply_role'] == role}
         need(reply['pid'] == process.pid and reply['parent_pid'] == os.getpid()
              and reply['role'] == role, 'REAL_CHILD_PID_JOIN')
-        return {'role': role, 'pid': process.pid, 'wait_returncode': process.returncode,
-                'parent_started_monotonic_ns': started,
-                'parent_reaped_monotonic_ns': time.monotonic_ns(), 'reply': reply}
+        need(reply.get('base_runtime_binding') == binding, 'REAL_BASE_PAYLOAD_BINDING')
+        record['reply'] = reply
+        record['phase'] = 'JOINED'
+        return record
     finally:
         SPAWNING = False
         if process is not None and process.poll() is None:
             process.kill()
             process.communicate()
+        if process is not None and record is not None:
+            record['wait_returncode'] = process.returncode
+            record['process_terminal_observed'] = process.returncode is not None
+            if process.returncode is not None and record['parent_reaped_monotonic_ns'] is None:
+                record['parent_reaped_monotonic_ns'] = time.monotonic_ns()
 
 
 def provenance():
@@ -338,6 +436,8 @@ def main():
         (owned / 'case-temp').mkdir()
         tempfile.tempdir = str(owned / 'case-temp')
         report['runtime'] = provenance()
+        base, binding = parent_payload_binding(report['runtime'])
+        report['payload_runtime_binding'] = binding
         actual = {row['name']: importlib.metadata.version(row['name']) for row in data['wheels']}
         need(actual == {row['name']: row['version'] for row in data['wheels']},
              'EXACT_FIVE_TARGET_DISTRIBUTIONS')
@@ -356,11 +456,9 @@ def main():
         profile.mkdir()
         key = owned / 'proof.key'
         key.write_bytes(os.urandom(32))
-        writer = launch('writer', stage, profile, key)
-        report['children'].append(writer)
+        writer = launch('writer', stage, profile, key, base, binding, report['children'])
         need(writer['wait_returncode'] == 0 and writer['reply']['passed'] is True, 'WRITER_FAILED')
-        reader = launch('reader', stage, profile, key)
-        report['children'].append(reader)
+        reader = launch('reader', stage, profile, key, base, binding, report['children'])
         need(reader['wait_returncode'] == 0 and reader['reply']['passed'] is True, 'READER_FAILED')
         need(writer['parent_reaped_monotonic_ns'] < reader['parent_started_monotonic_ns'],
              'SEQUENTIAL_REAL_RESTART')
