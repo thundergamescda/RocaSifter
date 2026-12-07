@@ -20,7 +20,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $file = 'tools/windows_dpapi_qa_inputs.json'
           $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -cne '8774b2f190d0a4b41254dd6031970eacb9e644fd5d9daa7d39a32c3968447d91') { throw 'INPUT_GRAPH_PIN' }
+          if ($hash -cne '6057105b3352435ec801f26acb17a0d8a74ce8a3ef47f26401c1601ce01a3cbf') { throw 'INPUT_GRAPH_PIN' }
           $g = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
           if ($null -ne $g.execution_hold -or $g.root_scope_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $g.independent_source_review_sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'FRESH_REVIEW_AND_SCOPE_REQUIRED' }
           $parents = ((& git rev-list --parents -n 1 HEAD).Trim()).Split(' ')
@@ -59,12 +59,46 @@ jobs:
             $local = Join-Path $wheels $wheel.filename
             Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $local
             if ((Get-Item -LiteralPath $local).Length -ne $wheel.bytes -or (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant() -cne $wheel.sha256) { throw 'TARGET_WHEEL_PIN' }
-            $lines += ('"' + $local.Replace('\','/') + '" --hash=sha256:' + $wheel.sha256)
+            $wheelPath = [IO.Path]::GetFullPath($local)
+            $wheelRoot = [IO.Path]::GetFullPath($wheels).TrimEnd('\') + '\'
+            $fileUri = [Uri]::new($wheelPath, [UriKind]::Absolute)
+            if (-not $wheelPath.StartsWith($wheelRoot, [StringComparison]::OrdinalIgnoreCase) -or -not $fileUri.IsFile -or $fileUri.IsUnc -or $fileUri.Host -cne '' -or $fileUri.Query -cne '' -or $fileUri.Fragment -cne '' -or [IO.Path]::GetFullPath($fileUri.LocalPath) -ine $wheelPath -or $fileUri.AbsoluteUri -cmatch '[\s"#]') { throw 'OWNED_LOCAL_FILE_URI_REQUIRED' }
+            $lines += ($fileUri.AbsoluteUri + ' --hash=sha256:' + $wheel.sha256)
           }
           $requirements = Join-Path $work 'target-requirements.txt'
           [IO.File]::WriteAllLines($requirements, $lines, (New-Object Text.UTF8Encoding($false)))
-          & $py -I -B -m pip install --no-index --no-deps --no-compile --require-hashes --disable-pip-version-check -r $requirements *> (Join-Path $work 'private-pip.log')
-          if ($LASTEXITCODE -ne 0) { throw 'EXACT_LOCAL_TARGET_INSTALL_FAILED' }
+          $pipLog = Join-Path $work 'private-pip.log'
+          & $py -I -B -m pip install --no-index --no-deps --no-compile --require-hashes --disable-pip-version-check -r $requirements *> $pipLog
+          $pipExitCode = $LASTEXITCODE
+          $pipDiagnostic = [ordered]@{format='stock-and-sleeve:windows-bootstrap-pip-diagnostic:v1'; phase='local_target_install'; exit_code=$pipExitCode; log_total_bytes=$null; prefix_bytes=0; prefix_sha256=$null; prefix_truncated=$false; category='UNCLASSIFIED_NONZERO'; diagnostic_collection_failed=$false}
+          try {
+            $stream = [IO.File]::OpenRead($pipLog)
+            try {
+              $pipDiagnostic.log_total_bytes = $stream.Length
+              $prefix = [byte[]]::new([int][Math]::Min(65536, $stream.Length))
+              $offset = 0
+              while ($offset -lt $prefix.Length) {
+                $read = $stream.Read($prefix, $offset, $prefix.Length - $offset)
+                if ($read -le 0) { throw 'PIP_DIAGNOSTIC_SHORT_READ' }
+                $offset += $read
+              }
+              $pipDiagnostic.prefix_bytes = $prefix.Length
+              $pipDiagnostic.prefix_sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($prefix)).ToLowerInvariant()
+              $pipDiagnostic.prefix_truncated = $stream.Length -gt $prefix.Length
+            } finally { $stream.Dispose() }
+            # Only fixed ASCII marker membership is exported, never log text.
+            $markers = [Text.Encoding]::ASCII.GetString($prefix)
+            if ($pipExitCode -eq 0) { $pipDiagnostic.category='INSTALL_RETURNED_ZERO' }
+            elseif ($markers.Contains('Invalid requirement:')) { $pipDiagnostic.category='PIP_REPORTED_INVALID_REQUIREMENT' }
+            elseif ($markers.Contains('DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE')) { $pipDiagnostic.category='PIP_REPORTED_HASH_MISMATCH' }
+            elseif ($markers.Contains('is not a supported wheel on this platform')) { $pipDiagnostic.category='PIP_REPORTED_UNSUPPORTED_WHEEL' }
+            elseif ($markers.Contains('No matching distribution found')) { $pipDiagnostic.category='PIP_REPORTED_NO_MATCHING_DISTRIBUTION' }
+          } catch {
+            $pipDiagnostic.category='DIAGNOSTIC_READ_FAILED'
+            $pipDiagnostic.diagnostic_collection_failed=$true
+          }
+          Write-Output ('WINDOWS_BOOTSTRAP_PIP_DIAGNOSTIC_JSON:' + ($pipDiagnostic | ConvertTo-Json -Compress))
+          if ($pipExitCode -ne 0) { throw 'EXACT_LOCAL_TARGET_INSTALL_FAILED' }
           $receipt = Get-Content -LiteralPath (Join-Path $work 'bootstrap.json') -Raw | ConvertFrom-Json
           $receipt | Add-Member -NotePropertyName python_file_version -NotePropertyValue (Get-Item -LiteralPath $py).VersionInfo.FileVersion
           [IO.File]::WriteAllText((Join-Path $work 'bootstrap.json'), ($receipt | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
