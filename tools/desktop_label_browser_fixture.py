@@ -1366,6 +1366,9 @@ class ManualDesktopFixture(DesktopFixture):
         self.manual_ready = False
         self.manual_primary_paths = None
         self.manual_lock = threading.RLock()
+        # Only the actual owned HTTP thread may expose its parsed manual action
+        # to the four original service passthrough observers below.
+        self._manual_dispatch = threading.local()
         self.native_keys = 0
         self.manual_raw_replay = {}
         self.pricing_fault = {'armed': False, 'used': 0, 'request_id': None}
@@ -1860,11 +1863,43 @@ class ManualDesktopFixture(DesktopFixture):
                         'REAL_EDITABLE_MANUAL_BASELINE_RECEIPT')
                 self.manual_receipts[slot] = receipt['id']
             base_handler, owner = self.server.RequestHandlerClass, self
+            from station_service import StationService
+            require(type(self.service) is StationService, 'ACTUAL_MANUAL_SERVICE_CLASS_REQUIRED')
+
+            def observe_manual_action(actual, expected_kind):
+                def observed(instance, data, context):
+                    handler = getattr(owner._manual_dispatch, 'handler', None)
+                    if handler is not None:
+                        found = owner.manual_kind(handler.command, handler.path)
+                        require(instance is owner.service and instance is handler.server.station
+                                and handler.command == 'POST' and found is not None
+                                and found[0] == expected_kind and handler._manual_capture
+                                and handler._manual_scope is None,
+                                'ONE_EXACT_PARSED_OWNED_MANUAL_ACTION')
+                        handler._manual_scope = owner.manual_begin(
+                            handler.command, handler.path, data, headers=handler.headers)
+                        require(context == handler._manual_scope['_manual_auth_context'],
+                                'ORIGINAL_MANUAL_ACTION_CONTEXT_MATCHES_NATIVE_HEADER')
+                    # No response, owner or journal effect is synthesized here.
+                    # Forward the original already-parsed objects exactly once.
+                    return actual(instance, data, context)
+                return observed
+
+            for name, kind in (('owned_manual_register', 'register'),
+                               ('owned_manual_execute', 'save'),
+                               ('owned_manual_reconcile', 'reconcile'),
+                               ('owned_manual_acknowledge', 'ack')):
+                original = getattr(StationService, name)
+                item = patch.object(StationService, name,
+                                    new=observe_manual_action(original, kind))
+                self._patches.append(item)
+                item.start()
 
             class ManualHandler(base_handler):
                 def dispatch_post(self, data):
                     found = owner.manual_kind(self.command, self.path)
                     if found is not None and self._manual_capture:
+                        require(self._manual_scope is None, 'ONE_PARSED_MANUAL_DISPATCH_SCOPE')
                         self._manual_scope = owner.manual_begin(self.command, self.path, data, headers=self.headers)
                         if self._manual_scope['kind'] in ('price', 'price_links'):
                             wire = getattr(self, '_price_wire', None)
@@ -1895,6 +1930,11 @@ class ManualDesktopFixture(DesktopFixture):
                         return method()
                     self._manual_capture, self._manual_delivery, self._manual_scope = True, None, None
                     delivered = False
+                    direct = self.command == 'POST' and found[0] in ('register', 'save', 'reconcile', 'ack')
+                    if direct:
+                        require(getattr(owner._manual_dispatch, 'handler', None) is None,
+                                'ONE_OWNED_MANUAL_HTTP_HANDLER_PER_THREAD')
+                        owner._manual_dispatch.handler = self
                     if self.command == 'GET':
                         self._manual_scope = owner.manual_begin(self.command, self.path, headers=self.headers)
                     try:
@@ -1918,10 +1958,16 @@ class ManualDesktopFixture(DesktopFixture):
                         delivered = super().send_bytes(content, status, mime, cookie=cookie, disposition=disposition)
                         return delivered
                     finally:
-                        self._manual_capture = False
-                        self._manual_delivery = None
-                        if self._manual_scope is not None:
-                            owner.manual_finish(self._manual_scope, delivered)
+                        try:
+                            self._manual_capture = False
+                            self._manual_delivery = None
+                            if self._manual_scope is not None:
+                                owner.manual_finish(self._manual_scope, delivered)
+                        finally:
+                            if direct:
+                                require(getattr(owner._manual_dispatch, 'handler', None) is self,
+                                        'EXACT_OWNED_MANUAL_HTTP_HANDLER_RESTORE')
+                                del owner._manual_dispatch.handler
 
                 def do_GET(self):
                     return self._deliver_after_real_handler(super().do_GET)

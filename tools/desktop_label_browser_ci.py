@@ -1381,7 +1381,24 @@ def _run_browser_suite(browser, runtime_identity):
     for row, ctx, fixture in attempts:
         # No PASS, live-list export or final validation occurs before every
         # context/fixture close and the real browser-close protocol has finished.
-        owned = fixture.evidence()
+        try:
+            owned = fixture.evidence()
+        except BaseException as error:
+            # This fixed enum-only receipt names actual dispatch state; it does
+            # not infer a case from screenshots or expose journal/request data.
+            try:
+                save_json('desktop-case-evidence-failure.json', {
+                    'format': 'stock-and-sleeve:actual-case-evidence-failure:v1',
+                    'case_id': row['id'] if row['id'] in EXPECTED_IDS else None,
+                    'phase': 'FINAL_FIXTURE_EVIDENCE',
+                    'error_type': error_type(error),
+                    'native_flow_complete': row['native_flow_complete'] is True,
+                    'fixture_cleanup_complete': fixture.cleanup_complete is True,
+                    'context_created': ctx is not None,
+                    'original_failure_preserved': True})
+            except BaseException:
+                pass
+            raise
         final = ctx.snapshot() if ctx is not None else None
         row['evidence_finalized'] = bool(browser_closed and final is not None and final['context_closed']
             and final['all_pages_closed'] and owned['cleanup_complete'] and not owned['active_threads']

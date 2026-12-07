@@ -2,9 +2,9 @@
   "format": "stock-and-sleeve:trusted-platform-host-root-grant:v1",
   "execution_hold": null,
   "host_execution_admitted": true,
-  "source_manifest_sha256": "73185ffca2e8b6ee98f2ae45a9cbb3accb58eb22eeee8c513ed572b7287f1ae3",
-  "source_review_sha256": "905abcc4c0f73b7e8756a45e88ff93ffbe9f5ed5aee413e5cd3577ed8209ea79",
-  "runtime_source_review_sha256": "953f773d08a8052d0da05f89753575334fa11fd49b1a6bf6468aac75457ce3d0",
-  "node_api_scope_sha256": "905abcc4c0f73b7e8756a45e88ff93ffbe9f5ed5aee413e5cd3577ed8209ea79",
+  "source_manifest_sha256": "84b661e81e58af1650f3944c65fbc5ea435dc887994e1b1d1620595991cde4fe",
+  "source_review_sha256": "99dd3d87b22dd69afd7d85ca2fd3303dfd232332b135728c0d6c0729ac575de5",
+  "runtime_source_review_sha256": "e3811a4391d68bd8babc678bcba35105e32f898539e5ee032335905d65f2177f",
+  "node_api_scope_sha256": "99dd3d87b22dd69afd7d85ca2fd3303dfd232332b135728c0d6c0729ac575de5",
   "foundation_scope": "fresh-github-ubuntu24-preinstalled-chrome-functional-only"
 }

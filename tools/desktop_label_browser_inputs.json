@@ -145,8 +145,8 @@
     },
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 114205,
-      "sha256": "21ae26a0229212f7f049fef99d32e2094e895ab196895f8e6319cd0ed7702ec3"
+      "bytes": 117247,
+      "sha256": "d17b6502b36aab1bb354b6db8dfc8f6cda5d80308ed06da3fbb5ce0e0e3ad7c1"
     },
     {
       "path": "tools/hosted_browser_ci.py",
@@ -535,8 +535,8 @@
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 97425,
-      "sha256": "0e15f1c30ac4c2229ff9ecf7899811c15b385219d781c268eff77d276c4574b3"
+      "bytes": 98344,
+      "sha256": "e3b7d8901d94e8b0d15ca0041a384d37250e4eb70534cdc04cb7940e6504f3c6"
     },
     {
       "path": "test_station_mfa.py",
@@ -549,65 +549,95 @@
       "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
     }
   ],
-  "parent_binding_sha256": "60ebfee8365f4ee5935c0a2191b73358fc9e12758b594b405ab867f3eec535f5",
+  "parent_binding_sha256": "a94638c64f1d7eb1499bdf7f893abbccc649bb7c3347ccdd22bf1f666e8cec2f",
   "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE",
   "source_provenance": {
-    "functional_commit": "7aac77c611d6aaaafe899ddd59a108d474170a6a",
-    "functional_tree": "c53b231442a9cbde195467816a3027b84ec00868",
+    "functional_commit": "e4b12e35c877f3d57883a92975a4210d2f31570e",
+    "functional_tree": "8390b5885ba4326b28d1469bceb0c0e2d35e5ee2",
     "parent_binding_sha256_mean": "Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.",
     "canonical_tree_capsule": {
-      "path": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/native6-real-browser-close-two-path-activation-candidate-20261206-r1/ACTUAL_COMPLETE_TREE_TOOL_CAPSULE.json",
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current-exact-two-path-activation-candidate-20261206-r1\\ACTUAL_COMPLETE_TREE_TOOL_CAPSULE.json",
       "pin": {
         "bytes": 489100,
-        "sha256": "60ebfee8365f4ee5935c0a2191b73358fc9e12758b594b405ab867f3eec535f5",
-        "git_blob_sha1": "8edb0dcf436f3da3b82fe04dc7a226729fc21e4f"
+        "sha256": "a94638c64f1d7eb1499bdf7f893abbccc649bb7c3347ccdd22bf1f666e8cec2f",
+        "git_blob_sha1": "2c786aeef1e71fb3f6bd502ffad40684da565fa7"
       }
     },
-    "current_canonical_rows": 109,
-    "private_source_rows": 0,
-    "reviewed_R4_product_closure": "d8acebff51a7c3689f433c8c97d4116f6b279c550c293333cb80c90b0e3c1742",
-    "reviewed_R2_browser_closure": "2831cb3b4c0853d8c4cb5e2117fb0aaff59dbfbac1714df1413e92916fd5d4a1",
-    "no_WORK_checkpoint_created_or_written": true,
-    "prior_input_provenance_history_only": {
-      "functional_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
-      "functional_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
-      "parent_binding_sha256_mean": "SHA256 of the referenced immutable actual current canonical tree tool capsule; provenance only, not an executable source-parent guard.",
-      "canonical_tree_capsule": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-backend820-Root-canonical-admission-20261202-r1\\CANONICAL_TREE_TOOL_CAPSULE.json",
-        "pin": {
-          "bytes": 480392,
-          "sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
-          "git_blob_sha1": "b506a2da9738adff0e5455ee87bd5887eabc64c1"
-        }
-      },
-      "current_canonical_rows": 107,
-      "private_UI2_R2_rows": 2,
-      "private_source_package": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-logout-setup-lifecycle-source-candidate-20261202-r2\\SOURCE_REVIEW_PACKAGE.json",
-        "pin": {
-          "bytes": 6613,
-          "sha256": "3688ef02daac9dc365f90fdd52f64fb115799e9d2edad41d53dc75624f1e0356",
-          "git_blob_sha1": "115690afd6eab5fbf470b41be70fd072ffdf7b34"
-        }
-      },
-      "private_source_review": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_UI16_LOGOUT_SETUP_LIFECYCLE_R2_CLOSURE_20261202_r1.json",
-        "pin": {
-          "bytes": 14969,
-          "sha256": "d800aee9c7dd2078d2a43ae45c5afa0b19d77658816dda8dc7a7a5112be955e6",
-          "git_blob_sha1": "57bdae430ddd3b5be108b501aadcbd9889250547"
-        }
-      },
-      "no_WORK_checkpoint_created_or_written": true,
-      "prior_input_provenance": {
-        "actual_work_checkpoint_sha256": "4f9f6c01c183573bbef0a743941b92d8334792ac431bf6d20dca2c95cb567dc9",
-        "parent_binding_sha256": "9e34de450bcacca67759c6283cd23de185bc17cad17c4ec970529581823302dc",
-        "before_inputs_sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5"
-      },
-      "external_parent_condition": "Root must independently verify actualcomplete679 leaves and soleparent7ece before any laterfreshref; existing UI workflow/preparer does not enforce a fixedsource-parent literal. No validator guarantee invented.",
-      "review": "HELD; UI2R2 independent sourceGOd800aee9 is selected; independentheldmetadata review and freshRootsource/Node scope remain required; runtimeUNRUN."
+    "current_canonical_rows": 107,
+    "private_source_rows": 2,
+    "private_source_package": {
+      "path": "",
+      "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-manual-owned-dispatch-observer-held3-candidate-20261207-r2\\SOURCE_REVIEW_PACKAGE.json",
+      "bytes": 8169,
+      "sha256": "4b504bcdcf45ef005dfe35695ab34810bed8f140476b976fc7735ab4393dd6ae",
+      "git_blob_sha1": "a9c9843079a035a419b297abbf102279abfd7216",
+      "mode": "100644",
+      "type": "blob"
     },
-    "external_parent_condition": "Root must independently verify actual complete695 selection and soleparent7aac77c611d6aaaafe899ddd59a108d474170a6a before one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
-    "review": "HELD metadata only; independent source/data review, fresh precise UI16 Node/API/admission-observer/current-helper READ scope and separate activation REQUIRED_PENDING. No prior runtime authority inherited."
+    "external_host_source": "The same source package also replaces the outer HOST, outside these109 runtime project rows; the static HOST manifest binds its exact source.",
+    "reviewed_R4_product_closure": "d8acebff51a7c3689f433c8c97d4116f6b279c550c293333cb80c90b0e3c1742",
+    "reviewed_R2_browser_closure_history_only": "2831cb3b4c0853d8c4cb5e2117fb0aaff59dbfbac1714df1413e92916fd5d4a1",
+    "prior_input_provenance_history_only": {
+      "functional_commit": "7aac77c611d6aaaafe899ddd59a108d474170a6a",
+      "functional_tree": "c53b231442a9cbde195467816a3027b84ec00868",
+      "parent_binding_sha256_mean": "Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.",
+      "canonical_tree_capsule": {
+        "path": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/native6-real-browser-close-two-path-activation-candidate-20261206-r1/ACTUAL_COMPLETE_TREE_TOOL_CAPSULE.json",
+        "pin": {
+          "bytes": 489100,
+          "sha256": "60ebfee8365f4ee5935c0a2191b73358fc9e12758b594b405ab867f3eec535f5",
+          "git_blob_sha1": "8edb0dcf436f3da3b82fe04dc7a226729fc21e4f"
+        }
+      },
+      "current_canonical_rows": 109,
+      "private_source_rows": 0,
+      "reviewed_R4_product_closure": "d8acebff51a7c3689f433c8c97d4116f6b279c550c293333cb80c90b0e3c1742",
+      "reviewed_R2_browser_closure": "2831cb3b4c0853d8c4cb5e2117fb0aaff59dbfbac1714df1413e92916fd5d4a1",
+      "no_WORK_checkpoint_created_or_written": true,
+      "prior_input_provenance_history_only": {
+        "functional_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
+        "functional_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
+        "parent_binding_sha256_mean": "SHA256 of the referenced immutable actual current canonical tree tool capsule; provenance only, not an executable source-parent guard.",
+        "canonical_tree_capsule": {
+          "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-backend820-Root-canonical-admission-20261202-r1\\CANONICAL_TREE_TOOL_CAPSULE.json",
+          "pin": {
+            "bytes": 480392,
+            "sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
+            "git_blob_sha1": "b506a2da9738adff0e5455ee87bd5887eabc64c1"
+          }
+        },
+        "current_canonical_rows": 107,
+        "private_UI2_R2_rows": 2,
+        "private_source_package": {
+          "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-logout-setup-lifecycle-source-candidate-20261202-r2\\SOURCE_REVIEW_PACKAGE.json",
+          "pin": {
+            "bytes": 6613,
+            "sha256": "3688ef02daac9dc365f90fdd52f64fb115799e9d2edad41d53dc75624f1e0356",
+            "git_blob_sha1": "115690afd6eab5fbf470b41be70fd072ffdf7b34"
+          }
+        },
+        "private_source_review": {
+          "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_UI16_LOGOUT_SETUP_LIFECYCLE_R2_CLOSURE_20261202_r1.json",
+          "pin": {
+            "bytes": 14969,
+            "sha256": "d800aee9c7dd2078d2a43ae45c5afa0b19d77658816dda8dc7a7a5112be955e6",
+            "git_blob_sha1": "57bdae430ddd3b5be108b501aadcbd9889250547"
+          }
+        },
+        "no_WORK_checkpoint_created_or_written": true,
+        "prior_input_provenance": {
+          "actual_work_checkpoint_sha256": "4f9f6c01c183573bbef0a743941b92d8334792ac431bf6d20dca2c95cb567dc9",
+          "parent_binding_sha256": "9e34de450bcacca67759c6283cd23de185bc17cad17c4ec970529581823302dc",
+          "before_inputs_sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5"
+        },
+        "external_parent_condition": "Root must independently verify actualcomplete679 leaves and soleparent7ece before any laterfreshref; existing UI workflow/preparer does not enforce a fixedsource-parent literal. No validator guarantee invented.",
+        "review": "HELD; UI2R2 independent sourceGOd800aee9 is selected; independentheldmetadata review and freshRootsource/Node scope remain required; runtimeUNRUN."
+      },
+      "external_parent_condition": "Root must independently verify actual complete695 selection and soleparent7aac77c611d6aaaafe899ddd59a108d474170a6a before one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
+      "review": "HELD metadata only; independent source/data review, fresh precise UI16 Node/API/admission-observer/current-helper READ scope and separate activation REQUIRED_PENDING. No prior runtime authority inherited."
+    },
+    "no_WORK_checkpoint_created_or_written": true,
+    "external_parent_condition": "Root must independently verify actual complete695 selection and soleparent e4b12e35c877f3d57883a92975a4210d2f31570e before one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
+    "review": "HELD. Current owned-service dispatch observer, fixed enum-only evidence-failure diagnostic and optional failure-only outer delivery require independent source/data review, fresh finite Root scope and separate activation. Consumed905a authority is not reused."
   }
 }

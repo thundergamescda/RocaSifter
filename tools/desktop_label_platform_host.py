@@ -43,6 +43,7 @@ RUNTIME_REPORTS = frozenset(('platform-foundation.json', 'platform-native-mappin
     'desktop-source-after.json', 'desktop-sandbox.json', 'desktop-browser-summary.json', 'desktop-label-workers.json'))
 RUNTIME_FAILURE_REPORT = 'desktop-runtime-failure.json'
 RUNTIME_STARTUP_REPORT = 'desktop-browser-startup.json'
+RUNTIME_CASE_FAILURE_REPORT = 'desktop-case-evidence-failure.json'
 HOST_REPORTS = frozenset(('host-bootstrap.json', 'host-stage-inventory.json', 'host-process-cleanup.json',
     'host-runtime-result.json', 'host-functional-acceptance.json', 'host-tool-results.json',
     'host-stage-progress.json', 'host-summary.json'))
@@ -127,6 +128,38 @@ def read_json(path, expected=None, maximum=4 * 1024 * 1024):
     check(len(raw) == before['bytes'] and hashlib.sha256(raw).hexdigest() == before['sha256']
           and pin(path, maximum) == before, 'JSON_BOOKEND')
     return json.loads(raw, object_pairs_hook=unique, parse_constant=lambda _: check(False, 'JSON_NONFINITE')), before
+
+
+def optional_case_failure(path, evidence, delivery, source_sha):
+    # A derived enum receipt is eligible only alongside this original runtime's
+    # real nonzero result and typed failure. It never relaxes success namespace.
+    result, _ = read_json(delivery / 'host-runtime-result.json', maximum=4096)
+    original, _ = read_json(evidence / RUNTIME_FAILURE_REPORT, maximum=4096)
+    check(type(result) is dict and result.get('successful') is False
+          and type(result.get('returncode_before_cleanup')) is int
+          and result['returncode_before_cleanup'] != 0,
+          'CASE_FAILURE_REQUIRES_ORIGINAL_NONZERO_RUNTIME')
+    check(type(original) is dict
+          and original.get('format') == 'stock-and-sleeve:typed-desktop-runtime-failure:v1'
+          and original.get('successful') is False and original.get('source_sha') == source_sha,
+          'CASE_FAILURE_REQUIRES_THIS_TYPED_RUNTIME_FAILURE')
+    value, actual = read_json(path, maximum=4096)
+    fields = {'format', 'case_id', 'phase', 'error_type', 'native_flow_complete',
+              'fixture_cleanup_complete', 'context_created', 'original_failure_preserved'}
+    safe_types = {'FixtureFailure', 'AssertionError', 'BrokenPipeError',
+        'ConnectionResetError', 'ConnectionAbortedError', 'TimeoutError', 'OSError',
+        'ValueError', 'TypeError', 'RuntimeError', 'Error', 'TargetClosedError',
+        'KeyboardInterrupt', 'SystemExit', 'OtherException'}
+    check(type(value) is dict and set(value) == fields
+          and value['format'] == 'stock-and-sleeve:actual-case-evidence-failure:v1'
+          and (value['case_id'] is None or type(value['case_id']) is str and value['case_id'] in IDS)
+          and value['phase'] == 'FINAL_FIXTURE_EVIDENCE'
+          and type(value['error_type']) is str and value['error_type'] in safe_types
+          and all(type(value[name]) is bool for name in (
+              'native_flow_complete', 'fixture_cleanup_complete', 'context_created'))
+          and value['original_failure_preserved'] is True,
+          'EXACT_ENUM_ONLY_OPTIONAL_CASE_FAILURE_SCHEMA')
+    return actual
 
 
 def save(path, value):
@@ -756,6 +789,7 @@ def main():
                 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_COUNT': '0'}
     successful, failure, process_cleanup, stage_pins, runtime_started = False, None, None, [], False
     source_copies, downloads, installed_receipts, installed, last_step = [], [], [], {}, 'preflight'
+    case_failure_admitted = False
     try:
         for chosen_signal in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             signal.signal(chosen_signal, lambda *_: check(False, 'HOST_SIGNAL_INTERRUPTION'))
@@ -862,7 +896,18 @@ def main():
         # Preserve all original bounded JSON/PNG evidence and private raw logs
         # before removing source, wheels, packages, profiles and transient data.
         for path in sorted(evidence.iterdir(), key=lambda p: p.name):
-            if path.name in RUNTIME_REPORTS or path.name == RUNTIME_FAILURE_REPORT or path.name == RUNTIME_STARTUP_REPORT or path.name in {name + '.png' for name in CAPTURES}:
+            if path.name == RUNTIME_CASE_FAILURE_REPORT:
+                try:
+                    check(runtime_started and not successful and process_cleanup is not None
+                          and process_cleanup['runtime_successful'] is False,
+                          'OPTIONAL_CASE_FAILURE_ONLY_AFTER_FAILED_RUNTIME')
+                    observed = optional_case_failure(path, evidence, delivery, metadata['source_sha'])
+                    copy_exact(path, delivery / path.name, observed, mode=0o400)
+                    case_failure_admitted = True
+                except BaseException as error:
+                    successful = False
+                    failure = failure or safe_error(error)
+            elif path.name in RUNTIME_REPORTS or path.name == RUNTIME_FAILURE_REPORT or path.name == RUNTIME_STARTUP_REPORT or path.name in {name + '.png' for name in CAPTURES}:
                 try:
                     observed = pin(path, 4 * 1024 * 1024)
                     copy_exact(path, delivery / path.name, observed, mode=0o400)
@@ -911,6 +956,7 @@ def main():
         names = sorted(path.name for path in delivery.iterdir()
                        if path.name in HOST_REPORTS or path.name in RUNTIME_REPORTS
                        or path.name == RUNTIME_FAILURE_REPORT or path.name == RUNTIME_STARTUP_REPORT
+                       or case_failure_admitted and path.name == RUNTIME_CASE_FAILURE_REPORT
                        or path.name in {name + '.png' for name in CAPTURES})
         emit(delivery, names, successful)
     check(successful, 'OWNED_PLATFORM_SEVEN_FLOW_ACCEPTANCE_FAILED')

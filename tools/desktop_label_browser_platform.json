@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:trusted-platform-desktop-ui:v1",
-  "execution_hold": "AWAITING_UI2_R2_CURRENT_SOURCE_REVIEW_AND_FRESH_ROOT_CI_SCOPE",
+  "execution_hold": "HELD_CURRENT_UI16_OWNED_DISPATCH_OBSERVER_REQUIRES_SOURCE_REVIEW_AND_FRESH_ROOT_SCOPE",
   "trusted_platform_execution_admitted": false,
   "foundation_scope": "fresh-github-ubuntu24-preinstalled-chrome-functional-only",
   "independent_source_go_sha256": null,
@@ -8,7 +8,7 @@
   "native_image_flags_inherited": false,
   "browser_path": "/opt/google/chrome/chrome",
   "browser_version_pattern": "(?:157\\.[0-9]+\\.[0-9]+\\.[0-9]+|158\\.0\\.8127\\.(?:36|88))",
-  "source_inputs_sha256": "e541cad3ea43c9f5a025f98aec86faa02a4d4b6644557aabc8b2910847df1997",
+  "source_inputs_sha256": "43f76d20689e6d74575dfcb1a470b707daff5cde43d14b6285009b23a3973edd",
   "installed_files_sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96",
   "runtime_source_files": [
     {
@@ -28,8 +28,8 @@
     },
     {
       "name": "desktop_label_browser_admission.json",
-      "bytes": 1386,
-      "sha256": "f5e143107066324d6cdb269a6f5d7ca596d41547230c89876edcfe6d06b99ac7"
+      "bytes": 1410,
+      "sha256": "3199b6f57b59877090bc1245e6bd54735f00da0d2403fba48d8c2e8c382ef9b6"
     }
   ],
   "observations_are_not_immutable_shipping_graph": true,
