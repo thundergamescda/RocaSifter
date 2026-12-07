@@ -34,8 +34,8 @@
     },
     {
       "path": "tools/scanner_intake79_inputs.json",
-      "bytes": 18351,
-      "sha256": "8f95c6838f6e7befc330a50c5cdcb399b773f243e5c6f1da2196180b7918ba9b"
+      "bytes": 18352,
+      "sha256": "e6e513568c668bae178af9ed8072878dec99bdd19bdb34a2cdd18a7017135be9"
     },
     {
       "path": "tools/scanner_intake79_cases.json",
