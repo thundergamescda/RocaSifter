@@ -4,23 +4,23 @@
   "files": [
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 97998,
-      "sha256": "515399ddb63053cfaefdcb70c96dac31ea39d5f5d40cf49fce0cf9cf25b87a42"
+      "bytes": 114205,
+      "sha256": "21ae26a0229212f7f049fef99d32e2094e895ab196895f8e6319cd0ed7702ec3"
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 61341,
-      "sha256": "4cd0b6c6554a5c17c683179111820ebbaac309b0b4e0822b77b93a05170d757e"
+      "bytes": 61731,
+      "sha256": "9878b2a3ac35ac1108ae3ff7e959d0fbb68a37ceb2fccfe380c2b10f14c07315"
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 86563,
-      "sha256": "fb9eaa549d9e92c9e9516fdd9f87563fc5a9ffbe1ff2441d60471cb94a53e500"
+      "bytes": 97425,
+      "sha256": "0e15f1c30ac4c2229ff9ecf7899811c15b385219d781c268eff77d276c4574b3"
     },
     {
       "path": "tools/desktop_label_browser_platform_runtime.py",
-      "bytes": 88598,
-      "sha256": "c6c90ed4c642bd202de254bcef0375d3d4d9ede88a4e3c47f8761422c308025c"
+      "bytes": 99381,
+      "sha256": "c03d94b8373c6d28fc12034d5b521311ead86adc0524fd0aaa79c8033aacf5a9"
     },
     {
       "path": "tools/desktop_label_browser_platform_sandbox.py",
@@ -34,18 +34,18 @@
     },
     {
       "path": "tools/desktop_label_browser_inputs.json",
-      "bytes": 20807,
-      "sha256": "91a564d391943966ebc73c1d6dfb0af7197c35f2260a2852484c6e83d7a34e1b"
+      "bytes": 22486,
+      "sha256": "e541cad3ea43c9f5a025f98aec86faa02a4d4b6644557aabc8b2910847df1997"
     },
     {
       "path": "tools/desktop_label_browser_admission.json",
       "bytes": 1386,
-      "sha256": "caac3829d1f09a15e964447f68ca96b9aa6986cc1cd8ccd1a64b792df432e4fe"
+      "sha256": "f5e143107066324d6cdb269a6f5d7ca596d41547230c89876edcfe6d06b99ac7"
     },
     {
       "path": "tools/desktop_label_browser_platform.json",
       "bytes": 1888,
-      "sha256": "41b59d4a07cec5f3d5cb0323e2d41d07fa302ab98b972cf058283df95a78c437"
+      "sha256": "06946c623b5243ef485b95b2ba8369be3f38b509b63198964f855175829f089c"
     },
     {
       "path": "tools/desktop_label_platform_host.py",

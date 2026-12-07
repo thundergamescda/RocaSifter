@@ -60,18 +60,18 @@
     },
     {
       "path": "test_station_cloud.py",
-      "bytes": 20986,
-      "sha256": "f1b62e930c12ff81031ee89fb280f4221ea4eac51bdaf7ebf63bf93c7bd7c5c4"
+      "bytes": 46769,
+      "sha256": "ff2f7fbe2d01f0a590aaa2c04ee9ab29a1514eec3af0a55ac3f0f667ad9b6de4"
     },
     {
       "path": "test_shared_trade.py",
-      "bytes": 37006,
-      "sha256": "3f5218a70a3744f8403aba2b0586f6adeee7665cbf831a897a0d86412cedbf3a"
+      "bytes": 38532,
+      "sha256": "2bebcba2c474697c5506ab3db71f05e26fe04ad4313fff21f3ccf5e468690647"
     },
     {
       "path": "test_hosted_receive.py",
-      "bytes": 37359,
-      "sha256": "59ba9339e63f0457267c652dbafa0ae1b61fd39841f8c639f3437173699c00dd"
+      "bytes": 37391,
+      "sha256": "5e58a7dd6b20d00cf980625514c3718897e1af181c9030670541e079bd505814"
     },
     {
       "path": "store_pricing.py",
@@ -100,13 +100,13 @@
     },
     {
       "path": "station_service.py",
-      "bytes": 91474,
-      "sha256": "e6754a97e2d44993e9c1f429938833329e71f15d54a18713b59c100e3a01c4df"
+      "bytes": 93886,
+      "sha256": "5b107691d7ca8275abaa1e76f7c17fd86a4dca219950140b13611c9d8703146f"
     },
     {
       "path": "station_server.py",
-      "bytes": 39597,
-      "sha256": "bfe22efab9227a39422b9ccc65f8bb1a68b6c9fb23eb86ccb9061e68f57e7458"
+      "bytes": 41478,
+      "sha256": "0df7255ec43ddc107cbc0644654a88936665b497d574fefe4861c7d3f194cd28"
     },
     {
       "path": "station_recovery_review.py",
@@ -125,8 +125,8 @@
     },
     {
       "path": "cloud.js",
-      "bytes": 30702,
-      "sha256": "a41aae159079131e601ea833d53c7711247cb35eab50037b3b98ad4c6c23f629"
+      "bytes": 36590,
+      "sha256": "ef94fd4fbe7d5ea32f356f9be6a8f6a4448f0065841422e1a42c726fd1348f63"
     },
     {
       "path": "station_receiving_registry.py",
@@ -145,8 +145,8 @@
     },
     {
       "path": "tools/desktop_label_browser_fixture.py",
-      "bytes": 97998,
-      "sha256": "515399ddb63053cfaefdcb70c96dac31ea39d5f5d40cf49fce0cf9cf25b87a42"
+      "bytes": 114205,
+      "sha256": "21ae26a0229212f7f049fef99d32e2094e895ab196895f8e6319cd0ed7702ec3"
     },
     {
       "path": "tools/hosted_browser_ci.py",
@@ -165,8 +165,8 @@
     },
     {
       "path": "station.js",
-      "bytes": 184851,
-      "sha256": "7ba12f53079f633f2e13499dadb90c091273ec1fcc86a2031ed71f050bb69182"
+      "bytes": 185836,
+      "sha256": "c29dbfac62b265f0950197b04100b1c83426b24db1597b94f95aaadef578f9be"
     },
     {
       "path": "station.css",
@@ -265,8 +265,8 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 61341,
-      "sha256": "4cd0b6c6554a5c17c683179111820ebbaac309b0b4e0822b77b93a05170d757e"
+      "bytes": 61731,
+      "sha256": "9878b2a3ac35ac1108ae3ff7e959d0fbb68a37ceb2fccfe380c2b10f14c07315"
     },
     {
       "path": "station_receiving_reference_retirement.py",
@@ -395,8 +395,8 @@
     },
     {
       "path": "station_cloud.py",
-      "bytes": 71634,
-      "sha256": "f749659130ca1c2fb571e47d3f3fa1ad0a0fdeb86068f6b399267efceaa97396"
+      "bytes": 95694,
+      "sha256": "9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3"
     },
     {
       "path": "station_receiving_reference_fences.py",
@@ -460,8 +460,8 @@
     },
     {
       "path": "station_profile.py",
-      "bytes": 38945,
-      "sha256": "5e8adcfe70ddb47c40484ccca36b91ac89deb318433179f1f744730e8ffbaeee"
+      "bytes": 41706,
+      "sha256": "d066a8c9bd83c789e3d1c9c989776fbaa226cda10df530cd69b84f37da908755"
     },
     {
       "path": "station_pricing.py",
@@ -535,13 +535,13 @@
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 86563,
-      "sha256": "fb9eaa549d9e92c9e9516fdd9f87563fc5a9ffbe1ff2441d60471cb94a53e500"
+      "bytes": 97425,
+      "sha256": "0e15f1c30ac4c2229ff9ecf7899811c15b385219d781c268eff77d276c4574b3"
     },
     {
       "path": "test_station_mfa.py",
-      "bytes": 23394,
-      "sha256": "1fe7292c458108d3574eac577092490939ae13b9b905d505d7375a25775a6fca"
+      "bytes": 36415,
+      "sha256": "31e5aeb3626153f54c8dfeec307dcc0955fd12002cf25fad04a7c8cc04ca6c12"
     },
     {
       "path": "station_manual_recovery.py",
@@ -549,45 +549,65 @@
       "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
     }
   ],
-  "parent_binding_sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
+  "parent_binding_sha256": "60ebfee8365f4ee5935c0a2191b73358fc9e12758b594b405ab867f3eec535f5",
   "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE",
   "source_provenance": {
-    "functional_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
-    "functional_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
-    "parent_binding_sha256_mean": "SHA256 of the referenced immutable actual current canonical tree tool capsule; provenance only, not an executable source-parent guard.",
+    "functional_commit": "7aac77c611d6aaaafe899ddd59a108d474170a6a",
+    "functional_tree": "c53b231442a9cbde195467816a3027b84ec00868",
+    "parent_binding_sha256_mean": "Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.",
     "canonical_tree_capsule": {
-      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-backend820-Root-canonical-admission-20261202-r1\\CANONICAL_TREE_TOOL_CAPSULE.json",
+      "path": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/native6-real-browser-close-two-path-activation-candidate-20261206-r1/ACTUAL_COMPLETE_TREE_TOOL_CAPSULE.json",
       "pin": {
-        "bytes": 480392,
-        "sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
-        "git_blob_sha1": "b506a2da9738adff0e5455ee87bd5887eabc64c1"
+        "bytes": 489100,
+        "sha256": "60ebfee8365f4ee5935c0a2191b73358fc9e12758b594b405ab867f3eec535f5",
+        "git_blob_sha1": "8edb0dcf436f3da3b82fe04dc7a226729fc21e4f"
       }
     },
-    "current_canonical_rows": 107,
-    "private_UI2_R2_rows": 2,
-    "private_source_package": {
-      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-logout-setup-lifecycle-source-candidate-20261202-r2\\SOURCE_REVIEW_PACKAGE.json",
-      "pin": {
-        "bytes": 6613,
-        "sha256": "3688ef02daac9dc365f90fdd52f64fb115799e9d2edad41d53dc75624f1e0356",
-        "git_blob_sha1": "115690afd6eab5fbf470b41be70fd072ffdf7b34"
-      }
-    },
-    "private_source_review": {
-      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_UI16_LOGOUT_SETUP_LIFECYCLE_R2_CLOSURE_20261202_r1.json",
-      "pin": {
-        "bytes": 14969,
-        "sha256": "d800aee9c7dd2078d2a43ae45c5afa0b19d77658816dda8dc7a7a5112be955e6",
-        "git_blob_sha1": "57bdae430ddd3b5be108b501aadcbd9889250547"
-      }
-    },
+    "current_canonical_rows": 109,
+    "private_source_rows": 0,
+    "reviewed_R4_product_closure": "d8acebff51a7c3689f433c8c97d4116f6b279c550c293333cb80c90b0e3c1742",
+    "reviewed_R2_browser_closure": "2831cb3b4c0853d8c4cb5e2117fb0aaff59dbfbac1714df1413e92916fd5d4a1",
     "no_WORK_checkpoint_created_or_written": true,
-    "prior_input_provenance": {
-      "actual_work_checkpoint_sha256": "4f9f6c01c183573bbef0a743941b92d8334792ac431bf6d20dca2c95cb567dc9",
-      "parent_binding_sha256": "9e34de450bcacca67759c6283cd23de185bc17cad17c4ec970529581823302dc",
-      "before_inputs_sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5"
+    "prior_input_provenance_history_only": {
+      "functional_commit": "7ece9c97812dd9aaeb78bc969927f6d4b978c386",
+      "functional_tree": "87706e030ae2ce04791f1a59ab4d9da0de7f98db",
+      "parent_binding_sha256_mean": "SHA256 of the referenced immutable actual current canonical tree tool capsule; provenance only, not an executable source-parent guard.",
+      "canonical_tree_capsule": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-backend820-Root-canonical-admission-20261202-r1\\CANONICAL_TREE_TOOL_CAPSULE.json",
+        "pin": {
+          "bytes": 480392,
+          "sha256": "8fa2323141ef5698fccbb3aaa1454876832d8b33bdfdbf6fa09ac6f24195f5e9",
+          "git_blob_sha1": "b506a2da9738adff0e5455ee87bd5887eabc64c1"
+        }
+      },
+      "current_canonical_rows": 107,
+      "private_UI2_R2_rows": 2,
+      "private_source_package": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-logout-setup-lifecycle-source-candidate-20261202-r2\\SOURCE_REVIEW_PACKAGE.json",
+        "pin": {
+          "bytes": 6613,
+          "sha256": "3688ef02daac9dc365f90fdd52f64fb115799e9d2edad41d53dc75624f1e0356",
+          "git_blob_sha1": "115690afd6eab5fbf470b41be70fd072ffdf7b34"
+        }
+      },
+      "private_source_review": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_UI16_LOGOUT_SETUP_LIFECYCLE_R2_CLOSURE_20261202_r1.json",
+        "pin": {
+          "bytes": 14969,
+          "sha256": "d800aee9c7dd2078d2a43ae45c5afa0b19d77658816dda8dc7a7a5112be955e6",
+          "git_blob_sha1": "57bdae430ddd3b5be108b501aadcbd9889250547"
+        }
+      },
+      "no_WORK_checkpoint_created_or_written": true,
+      "prior_input_provenance": {
+        "actual_work_checkpoint_sha256": "4f9f6c01c183573bbef0a743941b92d8334792ac431bf6d20dca2c95cb567dc9",
+        "parent_binding_sha256": "9e34de450bcacca67759c6283cd23de185bc17cad17c4ec970529581823302dc",
+        "before_inputs_sha256": "b99ec36f7dba354ba2f2dbaef36400cf86ad3e08d9bf696877dbf8eb86fb9bf5"
+      },
+      "external_parent_condition": "Root must independently verify actualcomplete679 leaves and soleparent7ece before any laterfreshref; existing UI workflow/preparer does not enforce a fixedsource-parent literal. No validator guarantee invented.",
+      "review": "HELD; UI2R2 independent sourceGOd800aee9 is selected; independentheldmetadata review and freshRootsource/Node scope remain required; runtimeUNRUN."
     },
-    "external_parent_condition": "Root must independently verify actualcomplete679 leaves and soleparent7ece before any laterfreshref; existing UI workflow/preparer does not enforce a fixedsource-parent literal. No validator guarantee invented.",
-    "review": "HELD; UI2R2 independent sourceGOd800aee9 is selected; independentheldmetadata review and freshRootsource/Node scope remain required; runtimeUNRUN."
+    "external_parent_condition": "Root must independently verify actual complete695 selection and soleparent7aac77c611d6aaaafe899ddd59a108d474170a6a before one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
+    "review": "HELD metadata only; independent source/data review, fresh precise UI16 Node/API/admission-observer/current-helper READ scope and separate activation REQUIRED_PENDING. No prior runtime authority inherited."
   }
 }
