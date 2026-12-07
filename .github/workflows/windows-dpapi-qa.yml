@@ -11,6 +11,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
           fetch-depth: 2
@@ -20,7 +24,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $file = 'tools/windows_dpapi_qa_inputs.json'
           $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($hash -cne '6057105b3352435ec801f26acb17a0d8a74ce8a3ef47f26401c1601ce01a3cbf') { throw 'INPUT_GRAPH_PIN' }
+          if ($hash -cne '527e2ac94127a3779d282d24af34a79db2807c1daa477b5cf519570038057301') { throw 'INPUT_GRAPH_PIN' }
           $g = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
           if ($null -ne $g.execution_hold -or $g.root_scope_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $g.independent_source_review_sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'FRESH_REVIEW_AND_SCOPE_REQUIRED' }
           $parents = ((& git rev-list --parents -n 1 HEAD).Trim()).Split(' ')
@@ -105,6 +109,39 @@ jobs:
       - name: Run retained Windows case and real restart companion
         shell: pwsh
         run: |
+          $g = Get-Content -LiteralPath 'tools/windows_dpapi_qa_inputs.json' -Raw | ConvertFrom-Json
+          $sourceDiagnostic = [ordered]@{format='stock-and-sleeve:windows-controller-source-diagnostic:v1'; phase='before_original_controller'; expected_bytes=$g.controller.bytes; expected_sha256=$g.controller.sha256; observed_bytes=$null; observed_sha256=$null; cr_bytes=$null; lf_bytes=$null; crlf_pairs=$null; bare_lf=$null; bare_cr=$null; matches_expected=$null; category='DIAGNOSTIC_READ_FAILED'; diagnostic_collection_failed=$false}
+          try {
+            $stream = [IO.File]::OpenRead('tools/windows_dpapi_qa.py')
+            try {
+              $sourceDiagnostic.observed_bytes = $stream.Length
+              if ($stream.Length -gt 1048576) { throw 'SOURCE_DIAGNOSTIC_READ_LIMIT' }
+              $raw = [byte[]]::new([int]$stream.Length)
+              $offset = 0
+              while ($offset -lt $raw.Length) {
+                $read = $stream.Read($raw, $offset, $raw.Length - $offset)
+                if ($read -le 0) { throw 'SOURCE_DIAGNOSTIC_SHORT_READ' }
+                $offset += $read
+              }
+              $sourceDiagnostic.observed_sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+              $cr = 0; $lf = 0; $crlf = 0
+              for ($i=0; $i -lt $raw.Length; $i++) {
+                if ($raw[$i] -eq 13) { $cr++ }
+                if ($raw[$i] -eq 10) {
+                  $lf++
+                  if ($i -gt 0 -and $raw[$i-1] -eq 13) { $crlf++ }
+                }
+              }
+              $sourceDiagnostic.cr_bytes=$cr; $sourceDiagnostic.lf_bytes=$lf; $sourceDiagnostic.crlf_pairs=$crlf
+              $sourceDiagnostic.bare_lf=$lf-$crlf; $sourceDiagnostic.bare_cr=$cr-$crlf
+              $sourceDiagnostic.matches_expected = $raw.Length -eq $g.controller.bytes -and $sourceDiagnostic.observed_sha256 -ceq $g.controller.sha256
+              $sourceDiagnostic.category = if ($sourceDiagnostic.matches_expected) { 'SOURCE_PIN_MATCH' } else { 'SOURCE_PIN_MISMATCH' }
+            } finally { $stream.Dispose() }
+          } catch {
+            $sourceDiagnostic.category='DIAGNOSTIC_READ_FAILED'
+            $sourceDiagnostic.diagnostic_collection_failed=$true
+          }
+          Write-Output ('WINDOWS_CONTROLLER_SOURCE_DIAGNOSTIC_JSON:' + ($sourceDiagnostic | ConvertTo-Json -Compress))
           & (Join-Path $env:WINDOWS_DPAPI_QA_RUNROOT 'venv\Scripts\python.exe') -I -B tools/windows_dpapi_qa.py
           if ($LASTEXITCODE -ne 0) { throw 'WINDOWS_DPAPI_QA_FAILED' }
       - name: Preserve bounded receipt and clean owned bootstrap

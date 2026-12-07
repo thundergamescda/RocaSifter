@@ -1,9 +1,9 @@
 {
   "format": "stock-and-sleeve:held-Windows-DPAPI-QA-inputs:v1",
   "execution_hold": null,
-  "root_scope_sha256": "372b1892a1bc61bb1015655ccfdb549eb805571defbbf6586f9aba30f877e037",
-  "independent_source_review_sha256": "43be2b96bbcc286a914ac2a5151a9e91ab97a357233020289fa46e4191e09656",
-  "expected_parent": "c77afd7417a0dcf21bf5f58728b91f037fbb1c36",
+  "root_scope_sha256": "2eae8b2127f62fadde61a6ec293cfade0d2010719b32e31413018ef1cdd3459c",
+  "independent_source_review_sha256": "89528c14c21955da0a6113b1083f06852f6f3535f97d9958c9ea47a383c1292a",
+  "expected_parent": "7c6fc08851dc5f59e7647e69ae4e30874bc67c42",
   "repository": "thundergamescda/RocaSifter",
   "branch_prefix": "stock-sleeve-windows-dpapi-qa-",
   "platform": {
