@@ -1,0 +1,249 @@
+{
+  "format": "stock-and-sleeve:held-Windows-DPAPI-QA-inputs:v1",
+  "execution_hold": null,
+  "root_scope_sha256": "ba7d063a51c45986a4eb2a6f8c9371fd8f87152283240e50e88841f87cab283a",
+  "independent_source_review_sha256": "5f140d49f34f697265003ddb71fdc81592cf8ac19077089928b5aa4733b6f45a",
+  "expected_parent": "7aac77c611d6aaaafe899ddd59a108d474170a6a",
+  "repository": "thundergamescda/RocaSifter",
+  "branch_prefix": "stock-sleeve-windows-dpapi-qa-",
+  "platform": {
+    "runner": "windows-2025",
+    "python": "3.14.10",
+    "architecture": "x64",
+    "freethreaded": false
+  },
+  "controller": {
+    "path": "tools/windows_dpapi_qa.py",
+    "bytes": 19990,
+    "sha256": "0fbbe738e50557d3012192a4da63132f54c69b5195893ce69da4b35f9391bf6c"
+  },
+  "bootstrap": {
+    "checkout_action": "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+    "setup_python_action": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+    "action_runtime": "node24",
+    "trust": "Official pinned actions and fresh managedVM stock OS/bootstrap/cache. Normal official toolcache/registry/install/pip-bootstrap effects allowed only inside this VM; not on userPC.",
+    "origin_reference": {
+      "filename": "python-3.14.10-win32-x64.zip",
+      "bytes": 33210246,
+      "sha256": "6cc56cec3d548538f418dfe2d8e18fdfcc6d2565616c82ebbde7a82ae1bb2692",
+      "release": "3.14.10-40336797752",
+      "url": "https://github.com/actions/python-versions/releases/download/3.14.10-40336797752/python-3.14.10-win32-x64.zip",
+      "interpretation": "Published origin reference, NOT cached-runtime byte-equality or signature proof"
+    }
+  },
+  "product_basis": {
+    "commit": "6024ccb9d3aa0940d5fe29bbd773366522463599",
+    "tree": "c6efa4b29422d4404c1ae9b8e5d18a70e5e1b9c9",
+    "count": 23,
+    "future_current_canonical_gate_required": true
+  },
+  "project": [
+    {
+      "path": "station_receiving_journal_cas.py",
+      "bytes": 6093,
+      "sha256": "78eb826f0f853bed78e37f663b548de5702250273128f252519d3e04c80cfdb5",
+      "git_blob_sha1": "a9981a819d379b55ba6ba03b544dfbf33ba3a77c"
+    },
+    {
+      "path": "test_station_cloud.py",
+      "bytes": 46769,
+      "sha256": "ff2f7fbe2d01f0a590aaa2c04ee9ab29a1514eec3af0a55ac3f0f667ad9b6de4",
+      "git_blob_sha1": "2b33cb8a5869ede0aa3f015d8cdcd13234b25bc8"
+    },
+    {
+      "path": "station_cloud.py",
+      "bytes": 95694,
+      "sha256": "9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3",
+      "git_blob_sha1": "56ba746f20e632faf32096932a7ac290e270965f"
+    },
+    {
+      "path": "station_store.py",
+      "bytes": 33513,
+      "sha256": "abb80093549021a3f837593c7e02f3851cd75f2c4602824fbb11681892f7e8a1",
+      "git_blob_sha1": "363ad676f3e066567e8050b90e3e29f4cb787734"
+    },
+    {
+      "path": "station_profile.py",
+      "bytes": 41706,
+      "sha256": "d066a8c9bd83c789e3d1c9c989776fbaa226cda10df530cd69b84f37da908755",
+      "git_blob_sha1": "2038739eb0323e843da1f87471b5fc2cb94670ba"
+    },
+    {
+      "path": "station_http_json.py",
+      "bytes": 2293,
+      "sha256": "6a0c7197cfb8502be12c5c0547afd8f3b81e67bacac5da9a2b726ee3cae497c4",
+      "git_blob_sha1": "4e8443fafe91fbbe2702cbdedbe19e5e0a3e88a2"
+    },
+    {
+      "path": "station_cloud_journal_cas.py",
+      "bytes": 12833,
+      "sha256": "67f48a368df0cd332cc40f5cf88c1b440a996c1988cfe9805dda67553f762df0",
+      "git_blob_sha1": "fb764d5b9904c4ebfbc63dd9f3893a51233e547a"
+    },
+    {
+      "path": "station_hosted_receive.py",
+      "bytes": 75313,
+      "sha256": "fd5347045a82fd8d4080cf6b17419dcd381bf187cf73bdc3907da9db9cb44615",
+      "git_blob_sha1": "e3a8b3607548c16e4fd7564e9ebda866edb67ac3"
+    },
+    {
+      "path": "hosted_labels.py",
+      "bytes": 12556,
+      "sha256": "354eeb4549f97d1d4809b5087db72328ba508843259b931d7615642ce5fc5374",
+      "git_blob_sha1": "3b145f42d72874b464d0f1c416548c9cf48272b9"
+    },
+    {
+      "path": "intake_manifest.py",
+      "bytes": 9604,
+      "sha256": "91a6c5f083a08471eb19dfc1bc9d110af25ae5d71dd6d218ca710d5ab5292ba0",
+      "git_blob_sha1": "92013ebfe535b1b508ea42480a4eefdbc9c5e205"
+    },
+    {
+      "path": "station_intake_claim.py",
+      "bytes": 27565,
+      "sha256": "9ca8a2623168d752799abf3dbb8b2e7488013c81e9a15f96da2f67ccccdf75cc",
+      "git_blob_sha1": "707e05bb369024a721e29e2c727340896ba161e4"
+    },
+    {
+      "path": "catalog_physical_ownership.py",
+      "bytes": 3786,
+      "sha256": "726e6f202438e655582bd54992358a335cab38906a0b32056eeb2c6dd28351e5",
+      "git_blob_sha1": "5658e76efb11fe59dc6a8cded6887775e4f9b2d6"
+    },
+    {
+      "path": "intake_physical_identity.py",
+      "bytes": 2959,
+      "sha256": "140c11b4c47e9ecd225253fb35d3d49c424f3312d9d0a2fd620fe4c693e7d403",
+      "git_blob_sha1": "bf807ec80a319a5bb6515cd220c9d108a546facd"
+    },
+    {
+      "path": "square_variations.py",
+      "bytes": 14314,
+      "sha256": "05b7d2d3878786f9880918bf2bf0d93b802eaa44b267e44608dadf6695dd764f",
+      "git_blob_sha1": "b18d92968670325139579fee62cd0f84692e1aa8"
+    },
+    {
+      "path": "receiving_evidence.py",
+      "bytes": 7409,
+      "sha256": "8d318fb8175f564786123cf02ce226f85c5c8b22d3b554b4883774b8a11a1bda",
+      "git_blob_sha1": "a6ffd0a17a4a6fe6f6c29749e569a7c049e6502e"
+    },
+    {
+      "path": "station_receiving_budget.py",
+      "bytes": 14434,
+      "sha256": "428e78aa8cfb6e664f386e31ef89cdd77f22c21b01c95bd4d7f3c5ac46681ff0",
+      "git_blob_sha1": "e15af378622093effda7daad75c1f51508b76188"
+    },
+    {
+      "path": "station_receiving_reference_fences.py",
+      "bytes": 21568,
+      "sha256": "124633f669b26a0d76654848aac1a430ee587d028eeec304c8a0e723b5cbbd3e",
+      "git_blob_sha1": "4a596ff8de7ef2b48ba639419c5c302d3738e7b1"
+    },
+    {
+      "path": "station_intake_receiving_registry.py",
+      "bytes": 66687,
+      "sha256": "22cf8bf55ab304e8bc68bb5986ce0c8f58ac53015d22eb9f117f5830c983c2de",
+      "git_blob_sha1": "bc7fa873ca777d2eb24551d038b97129388f1c79"
+    },
+    {
+      "path": "station_intake_stock_action_registry.py",
+      "bytes": 36290,
+      "sha256": "1f31592c1ca0cf34825c4d52a5dcdfec1398f9ad8f0e6737bc9e8f4fdc57d2ff",
+      "git_blob_sha1": "d69532747f56dbcce256773199a00f7c9ae37383"
+    },
+    {
+      "path": "station_intake_stock_action_codec.py",
+      "bytes": 19213,
+      "sha256": "157f470cfe9dbb6240ef1f779c5f11a0b06f3b20a4ade4f64c245120a40e0adc",
+      "git_blob_sha1": "7a9f6c9b9eb3c1d024294383aa13a08f94454c2d"
+    },
+    {
+      "path": "hosted/__init__.py",
+      "bytes": 82,
+      "sha256": "23698d290e6386539fc135bb3c8ef4ef9d6ad3811daa1a1b18349c094ee84b6d",
+      "git_blob_sha1": "038f350dda989065ebfca3797fcf0bacee4f2ba2"
+    },
+    {
+      "path": "hosted/receiving_plan.py",
+      "bytes": 24379,
+      "sha256": "5227b7a21ec6278bff6ab7051c36de2d368bf499d784efc9ebfd92c5ec524247",
+      "git_blob_sha1": "afcc206251309447eaec16c3eea7edb2ac1b5cac"
+    },
+    {
+      "path": "hosted/security.py",
+      "bytes": 2847,
+      "sha256": "3495703c32387754a7e79f7df7f4a078362191b6237184abd0ea0eb8742f0346",
+      "git_blob_sha1": "9713a533f92057fe5928e17f6b1373e11120fe14"
+    }
+  ],
+  "wheels": [
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "filename": "requests-2.34.2-py3-none-any.whl",
+      "bytes": 73075,
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "urllib3",
+      "version": "2.8.0",
+      "filename": "urllib3-2.8.0-py3-none-any.whl",
+      "bytes": 135717,
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+      "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+      "requires_python": ">=3.10"
+    },
+    {
+      "name": "idna",
+      "version": "3.20",
+      "filename": "idna-3.20-py3-none-any.whl",
+      "bytes": 69583,
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+      "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+      "requires_python": ">=3.9"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.10.23",
+      "filename": "certifi-2026.10.23-py3-none-any.whl",
+      "bytes": 135082,
+      "sha256": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+      "url": "https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl",
+      "requires_python": ">=3.7"
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "filename": "charset_normalizer-3.5.2-py3-none-any.whl",
+      "bytes": 68872,
+      "sha256": "b6b751274acb69d77b3323d6b7dbaa3c7fdfc1eb829b7eb61d262f32e1af9685",
+      "url": "https://files.pythonhosted.org/packages/fc/ad/d07d7862a62ffa6d79d68074d14823243dd235a77c45262acbf6adeb28bf/charset_normalizer-3.5.2-py3-none-any.whl",
+      "requires_python": ">=3.7"
+    }
+  ],
+  "wheel_policy": "Five added target purePython distributions only; exactlocalwheelhashes, noindex/nodeps/noresolver. Bootstrap pip/toolchain trust is separate, actualpip version recorded.",
+  "cases": [
+    "test_station_cloud.CloudTests.test_windows_vault_encrypts_staff_session_and_reopens",
+    "WINDOWS_DPAPI_SAME_USER_TWO_PROCESS_RESTART"
+  ],
+  "resources": {
+    "qa_driver": 1,
+    "restart_payload_children": 2,
+    "max_payload_children_concurrent": 1,
+    "child_communicate_timeout_seconds": 90,
+    "job_timeout_minutes": 15,
+    "fixture_clock": 1000,
+    "bootstrap_processes": "Official actions/venv/pip bootstrap processes are a separate trusted role, not counted as QA payload children"
+  },
+  "native_effects": {
+    "application": "ctypesCryptProtectData/UnprotectData flags1 currentuser, kernel32LocalFree, msvcrt byte locks, finite GetModuleFileNameW provenance reads",
+    "owned_fixture_writes": "Owned temporary stage/profile/proofkey only; no merchant input",
+    "dpapi_system_effect": "NormalDPAPI may use/create OS-managed masterkey/cache inside ephemeral managed userprofile beyondownedtemp; not redirected throughAPPDATA, read, inventoried or exported",
+    "observed_PE_facts": "Actual selectedruntime/systemDLL paths relative to approvedroots,size/SHA,Python/OS/pipversions; no exhaustivePE/native/vendor inventory or signature/ABI certification"
+  },
+  "evidence": "Two meaningfuloutcomes; twoactualsequentialPopen.wait/communicate terminals;23sourcebookends;ciphertextSHA/session+ownerHMACequal;zero readerMockcalls;ownedcleanup. No rawsession/token/SID/userprofiledata export.",
+  "authority": "None. Rootsourcepeer/freshfiniteWindowsbootstrap+DPAPI+restartscope/activation/currentcanonicalgate required beforeanyjob."
+}

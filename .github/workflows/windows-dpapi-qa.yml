@@ -1,0 +1,100 @@
+name: Windows DPAPI limited QA
+on:
+  push:
+    branches: ['stock-sleeve-windows-dpapi-qa-*']
+permissions:
+  contents: read
+jobs:
+  windows-dpapi:
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check held source and sole parent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = 'tools/windows_dpapi_qa_inputs.json'
+          $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne '8774b2f190d0a4b41254dd6031970eacb9e644fd5d9daa7d39a32c3968447d91') { throw 'INPUT_GRAPH_PIN' }
+          $g = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+          if ($null -ne $g.execution_hold -or $g.root_scope_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $g.independent_source_review_sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'FRESH_REVIEW_AND_SCOPE_REQUIRED' }
+          $parents = ((& git rev-list --parents -n 1 HEAD).Trim()).Split(' ')
+          if ($LASTEXITCODE -ne 0 -or $parents.Count -ne 2 -or $parents[0] -cne $env:GITHUB_SHA -or $parents[1] -cne $g.expected_parent) { throw 'EXACT_SOLE_PARENT_REQUIRED' }
+          $work = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP ('windows-dpapi-qa-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)))
+          $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\') + '\'
+          if (-not $work.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $work)) { throw 'FRESH_OWNED_RUNROOT_REQUIRED' }
+          New-Item -ItemType Directory -Path $work | Out-Null
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ('WINDOWS_DPAPI_QA_RUNROOT=' + $work)
+          $receipt = @{head=$parents[0]; sole_parent=$parents[1]; source_graph_sha256=$hash; bootstrap_trust='Fresh managed Windows VM / exact pinned official actions; cached runtime is not asserted byte-identical to origin archive'}
+          [IO.File]::WriteAllText((Join-Path $work 'bootstrap.json'), ($receipt | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14.10'
+          architecture: x64
+          freethreaded: false
+          allow-prereleases: false
+          check-latest: false
+      - name: Prepare exact five local target wheels
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $g = Get-Content -LiteralPath 'tools/windows_dpapi_qa_inputs.json' -Raw | ConvertFrom-Json
+          $work = $env:WINDOWS_DPAPI_QA_RUNROOT
+          $wheels = Join-Path $work 'wheels'
+          New-Item -ItemType Directory -Path $wheels | Out-Null
+          $base = (Get-Command python).Source
+          & $base -I -B -m venv (Join-Path $work 'venv')
+          if ($LASTEXITCODE -ne 0) { throw 'OWNED_VENV_FAILED' }
+          $py = Join-Path $work 'venv\Scripts\python.exe'
+          $lines = @()
+          if ($g.wheels.Count -ne 5) { throw 'EXACT_FIVE_WHEELS_REQUIRED' }
+          foreach ($wheel in $g.wheels) {
+            $uri = [Uri]$wheel.url
+            if ($uri.Scheme -cne 'https' -or $uri.Host -cne 'files.pythonhosted.org' -or $wheel.filename -cnotmatch '^[A-Za-z0-9_.-]+-py3-none-any\.whl$') { throw 'EXACT_PURE_WHEEL_SOURCE_REQUIRED' }
+            $local = Join-Path $wheels $wheel.filename
+            Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $local
+            if ((Get-Item -LiteralPath $local).Length -ne $wheel.bytes -or (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant() -cne $wheel.sha256) { throw 'TARGET_WHEEL_PIN' }
+            $lines += ('"' + $local.Replace('\','/') + '" --hash=sha256:' + $wheel.sha256)
+          }
+          $requirements = Join-Path $work 'target-requirements.txt'
+          [IO.File]::WriteAllLines($requirements, $lines, (New-Object Text.UTF8Encoding($false)))
+          & $py -I -B -m pip install --no-index --no-deps --no-compile --require-hashes --disable-pip-version-check -r $requirements *> (Join-Path $work 'private-pip.log')
+          if ($LASTEXITCODE -ne 0) { throw 'EXACT_LOCAL_TARGET_INSTALL_FAILED' }
+          $receipt = Get-Content -LiteralPath (Join-Path $work 'bootstrap.json') -Raw | ConvertFrom-Json
+          $receipt | Add-Member -NotePropertyName python_file_version -NotePropertyValue (Get-Item -LiteralPath $py).VersionInfo.FileVersion
+          [IO.File]::WriteAllText((Join-Path $work 'bootstrap.json'), ($receipt | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+      - name: Run retained Windows case and real restart companion
+        shell: pwsh
+        run: |
+          & (Join-Path $env:WINDOWS_DPAPI_QA_RUNROOT 'venv\Scripts\python.exe') -I -B tools/windows_dpapi_qa.py
+          if ($LASTEXITCODE -ne 0) { throw 'WINDOWS_DPAPI_QA_FAILED' }
+      - name: Preserve bounded receipt and clean owned bootstrap
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP ('windows-dpapi-qa-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)))
+          $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\') + '\'
+          if (-not $work.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase)) { throw 'OWNED_CLEANUP_PATH_REQUIRED' }
+          $file = Join-Path $work 'windows-dpapi-qa.json'
+          try {
+            if (Test-Path -LiteralPath $file) {
+              $raw = [IO.File]::ReadAllBytes($file)
+              if ($raw.Length -gt 65536) { throw 'RECEIPT_LIMIT' }
+              $null = (New-Object Text.UTF8Encoding($false,$true)).GetString($raw) | ConvertFrom-Json
+              $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+              Write-Output ('BEGIN WINDOWS_DPAPI_QA_JSON encoding=base64 bytes=' + $raw.Length + ' sha256=' + $sha)
+              $encoded = [Convert]::ToBase64String($raw)
+              for ($i=0; $i -lt $encoded.Length; $i+=4096) { Write-Output $encoded.Substring($i,[Math]::Min(4096,$encoded.Length-$i)) }
+              Write-Output ('END WINDOWS_DPAPI_QA_JSON bytes=' + $raw.Length + ' sha256=' + $sha)
+            } else { Write-Output 'MISSING WINDOWS_DPAPI_QA_JSON' }
+          } finally {
+            if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+          }
+          if (Test-Path -LiteralPath $work) { throw 'OWNED_BOOTSTRAP_CLEANUP_INCOMPLETE' }
+          Write-Output 'WINDOWS_DPAPI_OWNED_BOOTSTRAP_CLEANUP_COMPLETE'
