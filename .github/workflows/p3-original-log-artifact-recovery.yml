@@ -1,0 +1,268 @@
+name: Recover fixed P3 original log artifact
+run-name: Preserve existing failed P3 log 147127710838 without rerunning tests
+on:
+  push:
+    branches:
+      - 'stock-sleeve-p3-artifact-recovery-47962367472-*'
+permissions:
+  actions: read
+concurrency:
+  group: p3-original-log-artifact-recovery-147127710838
+  cancel-in-progress: false
+jobs:
+  fetch_p3_original_log:
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      manifest_sha256: ${{ steps.fetch.outputs.manifest_sha256 }}
+    steps:
+      - name: Preserve only the fixed original log and bounded manifest
+        id: fetch
+        env:
+          RECOVERY_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set +x
+          set -Eeuo pipefail
+          python3 -I -S -B - <<'SS_FIXED_LOG_FETCH_SOURCE'
+          """SOURCE ONLY. Recover one existing public GitHub job log; never execute tests."""
+          import os
+          for trust_override in ('SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OPENSSL_MODULES'):
+              os.environ.pop(trust_override, None)
+          import codecs
+          import gzip
+          import hashlib
+          import http.client
+          import json
+          from pathlib import Path
+          import re
+          import resource
+          import ssl
+          import stat
+          import sys
+          import tempfile
+          import time
+          from urllib.parse import urlsplit
+          
+          REPOSITORY = 'thundergamescda/RocaSifter'
+          RUN_ID = 47962367472
+          JOB_ID = 147127710838
+          HEAD_SHA = '13dd322e7bd2f8a6d0d8c7c2a5c5f90f53594914'
+          MAX_ORIGINAL = 16777216
+          MAX_GZIP = 16777216
+          CHUNK = 1048576
+          START = time.monotonic()
+          
+          
+          def need(value, code):
+              if not value:
+                  raise ValueError(code)
+          
+          
+          def remaining():
+              value = 90 - (time.monotonic() - START)
+              need(value > 0, 'RECOVERY_DEADLINE')
+              return min(10, value)
+          
+          
+          def exclusive(path, value):
+              with path.open('xb') as stream:
+                  stream.write(value)
+                  stream.flush()
+                  os.fsync(stream.fileno())
+          
+          
+          def fetch(host, target, headers, destination=None, redirect=False):
+              # Direct HTTPS ignores proxy environment. Redirects are never automatic.
+              connection = http.client.HTTPSConnection(host, timeout=remaining(), context=TLS)
+              try:
+                  connection.request('GET', target, headers=headers)
+                  response = connection.getresponse()
+                  if redirect:
+                      need(response.status == 302, 'RECOVERY_EXPECTED_API_REDIRECT')
+                      locations = [value for key, value in response.getheaders() if key.lower() == 'location']
+                      need(len(locations) == 1 and 0 < len(locations[0]) <= 8192,
+                           'RECOVERY_LOCATION_FORM')
+                      return locations[0]
+                  need(response.status == 200, 'RECOVERY_HTTP_STATUS')
+                  need(response.getheader('Content-Encoding', 'identity').lower() == 'identity',
+                       'RECOVERY_CONTENT_ENCODING')
+                  cap = MAX_ORIGINAL if destination is not None else 1048576
+                  size_header = response.getheader('Content-Length')
+                  if size_header is not None:
+                      need(re.fullmatch('[0-9]{1,10}', size_header), 'RECOVERY_CONTENT_LENGTH')
+                      if int(size_header) > cap:
+                          print(json.dumps({'successful': False, 'code': 'RECOVERY_CONTENT_LENGTH_BOUND',
+                                            'observed_bytes': int(size_header), 'cap_bytes': cap},
+                                           sort_keys=True, separators=(',', ':')))
+                          need(False, 'RECOVERY_CONTENT_LENGTH_BOUND')
+                  total = 0
+                  digest = hashlib.sha256()
+                  prefix = bytearray()
+                  content = bytearray()
+                  decoder = codecs.getincrementaldecoder('utf-8')(errors='strict') if destination else None
+                  stream = destination.open('xb') if destination else None
+                  try:
+                      while True:
+                          socket_timeout = remaining()
+                          if connection.sock is not None:
+                              connection.sock.settimeout(socket_timeout)
+                          block = response.read(65536)
+                          if not block:
+                              break
+                          total += len(block)
+                          need(total <= cap, 'RECOVERY_BODY_BOUND')
+                          digest.update(block)
+                          if stream is None:
+                              content.extend(block)
+                          else:
+                              decoder.decode(block, final=False)
+                              if len(prefix) < 3:
+                                  prefix.extend(block[:3 - len(prefix)])
+                              stream.write(block)
+                      if size_header is not None:
+                          need(total == int(size_header), 'RECOVERY_BODY_TRUNCATED')
+                      if stream is not None:
+                          decoder.decode(b'', final=True)
+                          stream.flush()
+                          os.fsync(stream.fileno())
+                  finally:
+                      if stream is not None:
+                          stream.close()
+                  need(total > 0, 'RECOVERY_EMPTY_BODY')
+                  return (total, digest.hexdigest(), bytes(prefix) == b'\xef\xbb\xbf') if destination else bytes(content)
+              finally:
+                  connection.close()
+          
+          
+          def main():
+              global TLS
+              need(sys.platform == 'linux' and sys.flags.isolated and sys.flags.no_site
+                   and sys.flags.ignore_environment and sys.dont_write_bytecode, 'RECOVERY_START_FLAGS')
+              resource.setrlimit(resource.RLIMIT_AS, (402653184, 402653184))
+              resource.setrlimit(resource.RLIMIT_FSIZE, (18874368, 18874368))
+              resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+              resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+              need(os.environ.get('GITHUB_REPOSITORY') == REPOSITORY
+                   and os.environ.get('GITHUB_RUN_ATTEMPT') == '1', 'RECOVERY_RUN_SCOPE')
+              token = os.environ.pop('RECOVERY_TOKEN', '')
+              need(0 < len(token) <= 4096 and '\r' not in token and '\n' not in token, 'RECOVERY_TOKEN_FORM')
+              # Use runner system trust, without ambient user CA/crypto configuration.
+              for name in ('SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OPENSSL_MODULES'):
+                  os.environ.pop(name, None)
+              TLS = ssl.create_default_context()
+              api_headers = {'Authorization': 'Bearer ' + token,
+                             'Accept': 'application/vnd.github+json',
+                             'X-GitHub-Api-Version': '2026-03-10',
+                             'User-Agent': 'StockAndSleeve-fixed-job-log-recovery',
+                             'Accept-Encoding': 'identity'}
+              base = '/repos/' + REPOSITORY + '/actions/'
+              run = json.loads(fetch('api.github.com', base + 'runs/' + str(RUN_ID), api_headers))
+              need(run['id'] == RUN_ID and run['run_attempt'] == 1 and run['head_sha'] == HEAD_SHA
+                   and run['status'] == 'completed' and run['conclusion'] == 'failure', 'RECOVERY_ORIGINAL_RUN')
+              job = json.loads(fetch('api.github.com', base + 'jobs/' + str(JOB_ID), api_headers))
+              need(job['id'] == JOB_ID and job['run_id'] == RUN_ID and job['head_sha'] == HEAD_SHA
+                   and job['status'] == 'completed' and job['conclusion'] == 'failure', 'RECOVERY_ORIGINAL_JOB')
+              location = fetch('api.github.com', base + 'jobs/' + str(JOB_ID) + '/logs',
+                               api_headers, redirect=True)
+              parts = urlsplit(location)
+              need(parts.scheme == 'https' and parts.port in (None, 443)
+                   and parts.username is None and parts.password is None and '#' not in location
+                   and parts.hostname is not None
+                   and re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.blob\.core\.windows\.net', parts.hostname)
+                   and parts.path.startswith('/') and len(parts.path) <= 4096
+                   and not any(ord(char) < 33 or ord(char) > 126 for char in location),
+                   'RECOVERY_STORAGE_DESTINATION')
+              temp = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+              need(temp.is_dir() and temp.stat().st_uid == os.getuid(), 'RECOVERY_TEMP_OWNER')
+              root = Path(tempfile.mkdtemp(prefix='ss-p3-original-log-artifact-', dir=temp))
+              os.chmod(root, 0o700)
+              original = root / 'original-job.log'
+              # Construct a NEW header dictionary: Authorization never reaches storage.
+              storage_headers = {'User-Agent': 'StockAndSleeve-fixed-job-log-recovery',
+                                 'Accept-Encoding': 'identity'}
+              target = parts.path + ('?' + parts.query if parts.query else '')
+              size, original_sha, bom = fetch(parts.hostname, target, storage_headers, original)
+              del location, parts, target, token, api_headers
+              directory = root / 'artifact'
+              directory.mkdir(mode=0o700)
+              compressed = directory / 'original.log.gz'
+              with original.open('rb') as source, compressed.open('xb') as output:
+                  with gzip.GzipFile(fileobj=output, filename='', mode='wb', mtime=0, compresslevel=6) as compressor:
+                      while True:
+                          remaining()
+                          block = source.read(65536)
+                          if not block:
+                              break
+                          compressor.write(block)
+                          need(output.tell() <= MAX_GZIP, 'RECOVERY_GZIP_BOUND')
+                  output.flush()
+                  os.fsync(output.fileno())
+              need(0 < compressed.stat().st_size <= MAX_GZIP, 'RECOVERY_GZIP_FINAL_BOUND')
+              # Rehash original bytes independently after compression; UTF8 BOM is not stripped.
+              check = hashlib.sha256()
+              with original.open('rb') as source:
+                  while True:
+                      remaining()
+                      block = source.read(65536)
+                      if not block:
+                          break
+                      check.update(block)
+              need(original.stat().st_size == size and check.hexdigest() == original_sha,
+                   'RECOVERY_ORIGINAL_CHANGED')
+              gzip_digest = hashlib.sha256()
+              gzip_bytes = 0
+              with compressed.open('rb') as source:
+                  while True:
+                      remaining()
+                      block = source.read(65536)
+                      if not block:
+                          break
+                      gzip_bytes += len(block)
+                      need(gzip_bytes <= MAX_GZIP, 'RECOVERY_GZIP_FINAL_BOUND')
+                      gzip_digest.update(block)
+              need(gzip_bytes == compressed.stat().st_size, 'RECOVERY_GZIP_CHANGED')
+              manifest = {'format': 'stock-and-sleeve:fixed-P3-original-log-artifact:v1',
+                          'repository': REPOSITORY, 'original_run_id': RUN_ID, 'original_attempt': 1,
+                          'original_job_id': JOB_ID, 'original_head_sha': HEAD_SHA,
+                          'original_run_status': run['status'], 'original_run_conclusion': run['conclusion'],
+                          'original_job_status': job['status'], 'original_job_conclusion': job['conclusion'],
+                          'original_bytes': size, 'original_sha256': original_sha, 'original_utf8_bom': bom,
+                          'gzip_file': 'original.log.gz', 'gzip_bytes': gzip_bytes,
+                          'gzip_sha256': gzip_digest.hexdigest(), 'gzip_mtime': 0,
+                          'test_rerun': False, 'credential_forwarded_to_storage': False,
+                          'only_existing_public_job_log': True}
+              encoded = (json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False) + '\n').encode()
+              need(len(encoded) <= 4096, 'RECOVERY_MANIFEST_BOUND')
+              exclusive(directory / 'manifest.json', encoded)
+              digest = hashlib.sha256(encoded).hexdigest()
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                  output.write('artifact_directory=' + str(directory) + '\nmanifest_sha256=' + digest + '\n')
+              print(encoded.decode('utf-8').rstrip('\n'))
+          
+          
+          if __name__ == '__main__':
+              try:
+                  main()
+              except Exception as error:
+                  code = str(error)
+                  if not re.fullmatch('[A-Z][A-Z0-9_]{0,127}', code):
+                      code = 'RECOVERY_REDACTED_FAILURE'
+                  print(json.dumps({'successful': False, 'code': code}, separators=(',', ':')))
+                  raise SystemExit(1)
+          SS_FIXED_LOG_FETCH_SOURCE
+      - name: Upload exactly the original gzip and small manifest
+        id: upload
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # official v7.0.0 Node24
+        with:
+          name: p3-original-log-147127710838-${{ github.run_id }}
+          path: |
+            ${{ steps.fetch.outputs.artifact_directory }}/original.log.gz
+            ${{ steps.fetch.outputs.artifact_directory }}/manifest.json
+          if-no-files-found: error
+          include-hidden-files: false
+          overwrite: false
+          retention-days: 7
+          compression-level: 0
