@@ -1,0 +1,862 @@
+"""HELD normal packaged cold-start/restart acceptance; never run at import.
+
+The caller supplies a verified fresh compiled artifact, installed Chrome pin
+and genuine preceding CLI receipt. No browser settings/content are read. Only
+newly owned dedicated-profile browser windows can receive WM_CLOSE.
+"""
+import ctypes
+from ctypes import wintypes
+import hashlib
+import html
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import time
+
+from tools import windows_frozen_cli_smoke as provision
+from station_browser import CHROME_FLAGS, browser_profile_plan
+
+APP_VERSION = '2.6.0'
+REQUIRED_APP_SOURCE = {"roca_to_square.py":"f87711c32cfbbc9fac692eb43420490852bb9f9750a434e17054ad0dec6d82dd","station_browser.py":"5f6f9587e0da609de7ace54aa76e9136c1cd94d33c9c6c8d567a3bea6fc8aadb","station_server.py":"0df7255ec43ddc107cbc0644654a88936665b497d574fefe4861c7d3f194cd28","station_service.py":"5b107691d7ca8275abaa1e76f7c17fd86a4dca219950140b13611c9d8703146f","station_profile.py":"d066a8c9bd83c789e3d1c9c989776fbaa226cda10df530cd69b84f37da908755","station_cloud.py":"9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3","station_setup.py":"573c81c1c0c9dcbe2c5a1caa8373fa61732385be54e88d2daf82daa3d0c6cda6","station_pricing.py":"077e078f98b5b51b4ce8f23b0f7352fa8da2f95a213d7e4e036afbf1a306c9e6","station_runtime.py":"fa61cf6e09ceca703b060579642c3c33a3b5fe53b1d4d4b28a1164ae34e1e6e9"}
+
+
+class ColdRestartSmokeError(RuntimeError):
+    def __init__(self, code, receipt=None):
+        super().__init__(code)
+        self.code, self.receipt = code, receipt or {}
+
+
+def require(value, code):
+    if not value:
+        raise ColdRestartSmokeError(code)
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True,
+        separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+
+
+def validate_compiled_source_binding(manifest, build_id):
+    require(type(manifest) is dict and type(manifest.get('format_version')) is int
+        and manifest['format_version'] == 1 and manifest.get('channel') == 'private-pilot'
+        and manifest.get('build_id') == build_id
+        and type(manifest.get('input_sha256')) is dict,
+        'ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED')
+    inputs = manifest['input_sha256']
+    require(all(type(k) is str and type(v) is str and re.fullmatch('[a-f0-9]{64}', v)
+                for k, v in inputs.items())
+        and _digest(inputs) == build_id
+        and all(inputs.get(k) == v for k, v in REQUIRED_APP_SOURCE.items()),
+        'DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED')
+
+
+def validate_runtime_record(raw, build_id, port):
+    record = provision._json(raw)
+    require(type(record) is dict and set(record) == {
+        'instance', 'shutdownToken', 'port', 'version', 'pid', 'build'},
+        'RUNTIME_CLOSED_SCHEMA_REQUIRED')
+    require(type(record['instance']) is str and re.fullmatch('[a-f0-9]{48}', record['instance'])
+        and type(record['shutdownToken']) is str and re.fullmatch('[a-f0-9]{64}', record['shutdownToken'])
+        and type(record['port']) is int and record['port'] == port
+        and type(record['pid']) is int and record['pid'] > 0
+        and record['version'] == APP_VERSION and record['build'] == 'package:' + build_id,
+        'RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED')
+    return record  # Private control value; never put this in a receipt.
+
+
+def validate_signed_out_readiness(context, setup, expected_context):
+    require(type(context) is dict
+        and json.dumps(context, sort_keys=True, allow_nan=False)
+            == json.dumps(expected_context, sort_keys=True, allow_nan=False),
+        'GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED')
+    require(type(setup) is dict and type(setup.get('protocolVersion')) is int
+        and setup['protocolVersion'] == 1 and setup.get('sessionId') is None
+        and type(setup.get('profile')) is dict
+        and setup['profile'].get('profileMode') == 'hosted'
+        and setup['profile'].get('storeBound') is False
+        and type(setup.get('account')) is dict
+        and setup['account'].get('state') == 'sign_in_required'
+        and setup.get('checkoutEnabled') is False and setup.get('commerceReady') is False
+        and setup.get('reasonCodes') == ['SIGN_IN_REQUIRED'],
+        'GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED')
+
+
+def dedicated_browser_arguments_match(arguments, url, directory, executable):
+    if (type(arguments) is not list or not arguments
+            or not all(type(x) is str for x in arguments)):
+        return False
+    weakening_names = {'--headless', '--no-sandbox', '--disable-web-security',
+        '--remote-debugging-port', '--remote-debugging-pipe', '--disable-background-networking'}
+    if any(value.partition('=')[0] in weakening_names for value in arguments[1:]):
+        return False
+    try:
+        # The caller separately joins the real process image to the pinned
+        # Chrome binary. Join argv[0] to that same canonical image too.
+        image = Path(arguments[0]).resolve(strict=True)
+        expected_image = Path(executable).resolve(strict=True)
+    except (OSError, ValueError, TypeError):
+        return False
+    expected = ['--user-data-dir=' + str(directory), *CHROME_FLAGS,
+                '--app=' + url, '--window-size=1150,820']
+    return image == expected_image and arguments[1:] == expected
+
+
+def _http(port, method, path, body=None, limit=2 * 1024 * 1024):
+    # http.client uses this fixed loopback address directly; no proxy discovery.
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+    raw = None if body is None else json.dumps(body, separators=(',', ':')).encode('utf-8')
+    headers = {'Origin': 'http://127.0.0.1:' + str(port)}
+    if raw is not None:
+        headers['Content-Type'] = 'application/json'
+    try:
+        connection.request(method, path, body=raw, headers=headers)
+        response = connection.getresponse()
+        length = response.getheader('Content-Length')
+        require(type(length) is str and re.fullmatch('[0-9]{1,9}', length)
+            and int(length) <= limit, 'LOOPBACK_RESPONSE_LENGTH_REQUIRED')
+        content = response.read(limit + 1)
+        require(len(content) == int(length) <= limit, 'LOOPBACK_RESPONSE_BOUND')
+        return response.status, response.getheader('Content-Type', ''), content
+    finally:
+        connection.close()
+
+
+def _same(ps, pid, birth, executable=None):
+    try:
+        process = ps.Process(pid)
+        return (process.create_time() == birth
+            and (executable is None or Path(process.exe()).resolve(strict=True) == executable))
+    except (ps.NoSuchProcess, ps.AccessDenied, OSError):
+        return False
+
+
+def _gone(ps, pid, birth):
+    try:
+        return ps.Process(pid).create_time() != birth
+    except ps.NoSuchProcess:
+        return True
+    except ps.AccessDenied:
+        return False
+
+
+def _family(ps, root, executable):
+    require(_same(ps, root.pid, root.create_time(), executable), 'ORIGINAL_APP_PROCESS_REQUIRED')
+    values = [root] + root.children(recursive=True)
+    require(len(values) <= 128, 'OWNED_PROCESS_FAMILY_BOUND')
+    return values
+
+
+def _runtime_owner(ps, app, app_exe, record):
+    candidates = {p.pid: p for p in _family(ps, app, app_exe)}
+    require(record['pid'] in candidates, 'RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP')
+    process = candidates[record['pid']]
+    require(Path(process.exe()).resolve(strict=True) == app_exe,
+            'RUNTIME_PID_COMPILED_IMAGE_REQUIRED')
+    birth = process.create_time()
+    require(birth >= app.create_time(), 'RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED')
+    require(any(c.status == ps.CONN_LISTEN and c.laddr.ip == '127.0.0.1'
+        and c.laddr.port == record['port'] for c in process.net_connections(kind='tcp')),
+        'OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED')
+    return birth
+
+
+def _browser(ps, app, app_exe, chrome, url, data):
+    for process in _family(ps, app, app_exe):
+        try:
+            if (Path(process.exe()).resolve(strict=True) == chrome
+                    and dedicated_browser_arguments_match(process.cmdline(), url, data, chrome)):
+                require(process.create_time() >= app.create_time(), 'BROWSER_BIRTH_REQUIRED')
+                return process
+        except (ps.NoSuchProcess, ps.AccessDenied):
+            # Unreadable descendants are not adopted, closed or called absent.
+            continue
+    return None
+
+
+def _browser_members(ps, main, main_birth, chrome):
+    if not _same(ps, main.pid, main_birth, chrome):
+        return {}
+    values = [main] + main.children(recursive=True)
+    require(len(values) <= 128, 'OWNED_BROWSER_MEMBERS_BOUND')
+    result = {}
+    for process in values:
+        try:
+            if Path(process.exe()).resolve(strict=True) == chrome:
+                result[process.pid] = process.create_time()
+        except ps.NoSuchProcess:
+            continue
+    return result
+
+
+def _windows(ps, members, chrome):
+    user = ctypes.windll.user32
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user.EnumWindows.argtypes, user.EnumWindows.restype = [callback_type, wintypes.LPARAM], wintypes.BOOL
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user.IsWindowVisible.argtypes, user.IsWindowVisible.restype = [wintypes.HWND], wintypes.BOOL
+    found, overflow, seen = [], [], [0]
+    @callback_type
+    def collect(window, unused):
+        seen[0] += 1
+        if seen[0] > 512:
+            overflow.append(True)
+            return False
+        pid = wintypes.DWORD()
+        user.GetWindowThreadProcessId(window, ctypes.byref(pid))
+        if pid.value in members and user.IsWindowVisible(window):
+            if len(found) >= 32:
+                overflow.append(True)
+                return False
+            found.append((window, pid.value))
+        return True
+    success = user.EnumWindows(collect, 0)
+    require(success and not overflow, 'BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED')
+    return [(window, pid) for window, pid in found
+            if _same(ps, pid, members[pid], chrome)]
+
+
+def _close_browser(ps, main, birth, chrome, observed):
+    user = ctypes.windll.user32
+    user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user.PostMessageW.restype = wintypes.BOOL
+    sent = 0
+    members = dict(observed)
+    members.update(_browser_members(ps, main, birth, chrome))
+    for window, pid in _windows(ps, members, chrome):
+        # Rejoin actual PID/birth immediately before WM_CLOSE; no titles/content.
+        current = wintypes.DWORD()
+        user.GetWindowThreadProcessId(window, ctypes.byref(current))
+        require(current.value == pid and _same(ps, pid, members[pid], chrome),
+                'OWNED_WINDOW_IDENTITY_CHANGED')
+        require(user.PostMessageW(window, 0x0010, 0, 0), 'OWNED_WINDOW_CLOSE_REQUEST_FAILED')
+        sent += 1
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        members.update(_browser_members(ps, main, birth, chrome))
+        if all(_gone(ps, pid, created) for pid, created in members.items()):
+            return sent, len(members)
+        time.sleep(.1)
+    raise ColdRestartSmokeError('OBSERVED_OWNED_BROWSER_DID_NOT_EXIT')
+
+
+def _empty_work(profile):
+    import sqlite3
+    database = profile / 'station_data' / 'station.sqlite3'
+    for suffix in ('-wal', '-shm'):
+        require(not os.path.lexists(str(database) + suffix), 'QUIESCENT_SQLITE_IMAGE_REQUIRED')
+    before = hashlib.sha256(provision._read(database, 16 * 1024 * 1024)).digest()
+    # No connection to a running/writable DB: only quiescent snapshots before or
+    # after real child completion. immutable=1 avoids creating WAL/SHM/locks.
+    db = sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True, timeout=3)
+    try:
+        require(db.execute('SELECT COUNT(*) FROM price_jobs').fetchone()[0] == 0
+                and db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0] == 0,
+                'EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED')
+        row = db.execute("SELECT value FROM settings WHERE key='preferences'").fetchone()
+        require(row is not None and provision._json(row[0].encode('utf-8')).get('watchFolder') == '',
+                'EMPTY_PROFILE_WATCH_DISABLED_REQUIRED')
+    finally:
+        db.close()
+    require(hashlib.sha256(provision._read(database, 16 * 1024 * 1024)).digest() == before,
+            'QUIESCENT_READ_ONLY_DATABASE_CHANGED')
+
+
+def _auth(profile):
+    vault, policy = provision._durable_paths(profile)
+    encrypted, policy_raw = provision._read(vault, 256 * 1024), provision._read(policy, 16384)
+    plain = provision._unprotect(encrypted)
+    try:
+        provision.validate_durable(policy_raw, plain)
+        value = provision._json(plain)
+        context = {'version': 1, 'installationId': value['installation_id'],
+            'generation': 0, 'intentId': value['intent']['id'], 'phase': 'SIGNED_OUT',
+            'sessionId': None, 'settled': True}
+        return context, hashlib.sha256(encrypted).digest(), hashlib.sha256(policy_raw).digest()
+    finally:
+        del plain
+
+
+def _shutdown(ps, process, app, exe, record, runtime_path):
+    latest = validate_runtime_record(provision._read(runtime_path, 4096),
+                                    record['build'].removeprefix('package:'), record['port'])
+    require(latest == record, 'EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED')
+    runtime_birth = _runtime_owner(ps, app, exe, latest)
+    status, _, raw = _http(record['port'], 'POST', '/api/shutdown',
+                          {'token': record['shutdownToken']}, limit=4096)
+    require(status == 202 and provision._json(raw) == {'status': 'stopping'},
+            'GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED')
+    require(process.wait(timeout=30) == 0, 'ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED')
+    require(_gone(ps, record['pid'], runtime_birth), 'OWN_RUNTIME_PROCESS_MUST_EXIT')
+    require(not os.path.lexists(runtime_path), 'OWN_RUNTIME_RECORD_REMOVAL_REQUIRED')
+    with socket.socket() as test:
+        test.settimeout(1)
+        require(test.connect_ex(('127.0.0.1', record['port'])) != 0,
+                'OWN_LISTENER_MUST_CLOSE')
+
+
+def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_path,
+        prior_cli_receipt_path, prior_cli_receipt_sha256, chrome_executable,
+        chrome_sha256, closed_environment, standard_program_directories):
+    receipt = {'format': 'stock-and-sleeve:genuine-normal-cold-restart:v1',
+        'successful': False, 'cycles': [], 'normal_starts_requested': 0,
+        'rendered_DOM_or_human_GUI_accepted': False, 'icon_installer_signing_accepted': False,
+        'unrelated_Chrome_controlled': False, 'private_URL_token_or_payload_exported': False,
+        'complete_process_census': False,
+        'browser_descendant_visibility': 'OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS',
+        'cleanup': 'OWNED_DATA_PRESERVED'}
+    process = app = record = browser = None
+    runtime_path = None
+    ps = None
+    chrome = exe = None
+    try:
+        require(hashlib.sha256(provision._read(Path(provision.__file__), 65536)).hexdigest()
+            == 'e00aff4d84bf65fae06bb178f706c44a59fc8bfc4a11b6da0cee78414fa9e6e8',
+            'REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED')
+        import psutil as ps
+        require(sys.platform == 'win32' and os.name == 'nt' and ps.__version__ == '7.2.2'
+            and sys.implementation.name == 'cpython' and sys.version_info[:3] == (3, 14, 10)
+            and ctypes.sizeof(ctypes.c_void_p) == 8,
+                'REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED')
+        requested_profile = os.fspath(profile_path)
+        exe, profile, chrome = map(provision._lexical, (executable, profile_path, chrome_executable))
+        for directory in (exe.parent, profile, chrome.parent):
+            provision._ancestors(directory)
+        provision._normal(exe)
+        provision._normal(chrome)
+        exe, profile, chrome = exe.resolve(strict=True), profile.resolve(strict=True), chrome.resolve(strict=True)
+        require(exe.name == 'StockAndSleeve.exe' and profile.name == 'new-profile',
+                'GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED')
+        require(chrome.name.casefold() == 'chrome.exe'
+            and hashlib.sha256(provision._read(chrome, 256 * 1024 * 1024)).hexdigest() == chrome_sha256,
+            'ACTUAL_INSTALLED_CHROME_PIN_REQUIRED')
+        before = provision._tree(exe.parent, 256 * 1024 * 1024, 512 * 1024 * 1024, 2048)
+        require({k: v['sha256'] for k, v in before['files'].items()} == full_program_hashes,
+                'ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED')
+        validate_compiled_source_binding(provision._json(provision._read(
+            exe.parent / '_internal/desktop_build.json', 512 * 1024)), build_id)
+        cli_path = provision._lexical(prior_cli_receipt_path)
+        provision._ancestors(cli_path.parent)
+        cli_raw = provision._read(cli_path, 16384)
+        require(hashlib.sha256(cli_raw).hexdigest() == prior_cli_receipt_sha256,
+                'ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED')
+        cli = provision._json(cli_raw)
+        normalized = {k: {'bytes': v['bytes'], 'sha256': v['sha256']} for k, v in
+            provision._tree(profile, 16 * 1024 * 1024, 32 * 1024 * 1024, 64)['files'].items()}
+        require(cli.get('format') == 'stock-and-sleeve:managed-frozen-cli-receipt:v1'
+            and cli.get('successful') is True and cli.get('safe_code') == 'PASS'
+            and cli.get('build_id') == build_id and cli.get('profile_inventory_sha256') == _digest(normalized)
+            and cli.get('program_map_sha256') == _digest(full_program_hashes),
+            'SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED')
+        provision.validate_report(provision._read(profile / 'pilot-provision.json', 4096), build_id, requested_profile)
+        expected_context, auth_hash, policy_hash = _auth(profile)
+        _empty_work(profile)
+        require(type(closed_environment) is dict and set(closed_environment) == provision.ENV_KEYS,
+                'REVIEWED_CLOSED_ENVIRONMENT_REQUIRED')
+        environment = dict(closed_environment)
+        root = profile.parent
+        for key, value in {'USERPROFILE': root / 'home', 'HOME': root / 'home',
+                'APPDATA': root / 'home/AppData/Roaming', 'LOCALAPPDATA': root / 'home/AppData/Local',
+                'TEMP': root / 'tmp', 'TMP': root / 'tmp'}.items():
+            provision._ancestors(value)
+            environment[key] = str(value)
+        require(type(standard_program_directories) is dict
+            and set(standard_program_directories) == {'PROGRAMFILES', 'PROGRAMFILES(X86)'},
+            'GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED')
+        for key, value in standard_program_directories.items():
+            path = provision._lexical(value)
+            provision._ancestors(path)
+            environment[key] = str(path)
+        environment['ROCA_DATA_HOME'] = requested_profile
+        plan = browser_profile_plan(profile, exe.parent / '_internal', exe.parent,
+            lexical_data_home=requested_profile, environ=environment, system='Windows')
+        require(not os.path.lexists(plan.owner_directory), 'FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED')
+        runtime_path = profile / 'station_data' / 'runtime.json'
+        require(not os.path.lexists(runtime_path), 'NO_PRIOR_RUNTIME_ALLOWED')
+        with socket.socket() as port_probe:
+            port_probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            port_probe.bind(('127.0.0.1', 0))
+            port = port_probe.getsockname()[1]
+        # Advisory selection only; the real server's exclusive bind and observed
+        # runtime PID/listener are the actual ownership proof.
+        environment['ROCA_STATION_PORT'] = str(port)
+        expected_html = provision._read(exe.parent / '_internal/roca_square_label_app.html', 2 * 1024 * 1024)
+        brand = provision._json(provision._read(exe.parent / '_internal/product_brand.json', 4096))
+        expected_html = expected_html.decode('utf-8').replace(
+            '{{PRODUCT_NAME}}', html.escape(brand['display_name'])).encode('utf-8')
+        last_instance = last_token = None
+        for cycle in range(2):
+            row = {'cycle': cycle + 1, 'successful': False, 'started': time.monotonic()}
+            receipt['cycles'].append(row)
+            require(not os.path.lexists(runtime_path), 'COLD_START_RUNTIME_MUST_BE_ABSENT')
+            process = subprocess.Popen([str(exe)], cwd=root, env=environment,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            receipt['normal_starts_requested'] += 1
+            app = ps.Process(process.pid)
+            row.update(app_pid=app.pid, app_birth=app.create_time())
+            record = browser = None
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                require(process.poll() is None, 'NORMAL_APP_EXITED_BEFORE_READINESS')
+                if os.path.lexists(runtime_path):
+                    candidate = validate_runtime_record(provision._read(runtime_path, 4096), build_id, port)
+                    birth = _runtime_owner(ps, app, exe, candidate)
+                    try:
+                        status, _, raw = _http(port, 'GET', '/api/runtime', limit=4096)
+                        value = provision._json(raw)
+                        if (status == 200 and type(value) is dict
+                                and set(value) == {'instance', 'version', 'build', 'stopping'}
+                                and value.get('instance') == candidate['instance']
+                                and value.get('version') == APP_VERSION
+                                and value.get('build') == 'package:' + build_id
+                                and value.get('stopping') is False):
+                            record = candidate
+                            row.update(runtime_pid=record['pid'], runtime_birth=birth,
+                                       actual_listener_owner_verified=True)
+                            break
+                    except (OSError, http.client.HTTPException):
+                        pass
+                time.sleep(.1)
+            require(record is not None, 'GENUINE_RUNTIME_READY_DEADLINE')
+            require(record['instance'] != last_instance and record['shutdownToken'] != last_token,
+                    'NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED')
+            last_instance, last_token = record['instance'], record['shutdownToken']
+            status, content_type, raw = _http(port, 'GET', '/')
+            require(status == 200 and content_type.startswith('text/html') and raw == expected_html,
+                    'ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED')
+            row.update(html_bytes=len(raw), html_sha256=hashlib.sha256(raw).hexdigest())
+            status, _, auth_raw = _http(port, 'GET', '/api/cloud/auth-context', limit=16384)
+            require(status == 200, 'AUTH_CONTEXT_HTTP200_REQUIRED')
+            status, _, setup_raw = _http(port, 'GET', '/api/cloud/setup-status', limit=65536)
+            require(status == 200, 'LOCAL_SETUP_HTTP200_REQUIRED')
+            validate_signed_out_readiness(provision._json(auth_raw), provision._json(setup_raw), expected_context)
+            row.update(actual_signed_out_local_setup=True, commerce_ready=False)
+            deadline = time.monotonic() + 30
+            members = {}
+            url = 'http://127.0.0.1:' + str(port)
+            while time.monotonic() < deadline:
+                browser = _browser(ps, app, exe, chrome, url, plan.data_directory)
+                if browser is not None:
+                    browser_birth = browser.create_time()
+                    members = _browser_members(ps, browser, browser_birth, chrome)
+                    windows = _windows(ps, members, chrome)
+                    if windows:
+                        row.update(browser_main_pid=browser.pid, browser_main_birth=browser_birth,
+                            observed_owned_browser_members=len(members),
+                            owned_native_visible_style_windows=len(windows))
+                        break
+                time.sleep(.1)
+            require(browser is not None and row.get('owned_native_visible_style_windows', 0) > 0,
+                    'OWNED_DEDICATED_CHROME_WINDOW_REQUIRED')
+            _shutdown(ps, process, app, exe, record, runtime_path)
+            row.update(shutdown_http202=True, original_app_returncode=process.returncode,
+                       runtime_record_removed=True)
+            closes, observed = _close_browser(ps, browser, browser_birth, chrome, members)
+            row.update(owned_window_close_requests=closes, observed_browser_members_at_close=observed,
+                       observed_owned_browser_members_exited=True)
+            _, current_auth, current_policy = _auth(profile)
+            require(current_auth == auth_hash and current_policy == policy_hash,
+                    'SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART')
+            _empty_work(profile)
+            row.update(durable_profile_unchanged=True, empty_work_guard=True,
+                       successful=True, finished=time.monotonic())
+            process = app = record = browser = None
+        require(provision._tree(exe.parent, 256 * 1024 * 1024, 512 * 1024 * 1024, 2048) == before,
+                'PROGRAM_BOOKENDS_CHANGED')
+        receipt.update(successful=True, safe_code='PASS', build_id=build_id,
+            installed_chrome_sha256=chrome_sha256, program_bookends_unchanged=True)
+        require(len(json.dumps(receipt, allow_nan=False).encode('utf-8')) <= 16384,
+                'SAFE_RECEIPT_BOUND')
+        return receipt
+    except BaseException as error:
+        code = error.code if type(error) is ColdRestartSmokeError else 'COLD_RESTART_CONTROL_FAILED'
+        # Never expose generic exceptions, private paths, response bodies,
+        # runtime identities, command lines or DPAPI plaintext.
+        receipt.update(successful=False, safe_code=code,
+                       failure_cleanup='NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN')
+        if ps is not None and process is not None and app is not None and record is not None:
+            try:
+                _shutdown(ps, process, app, exe, record, runtime_path)
+                receipt['failure_cleanup'] = 'ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED'
+            except BaseException:
+                pass
+        raise ColdRestartSmokeError(code, receipt) from None
+
+PROVIDER_POWERSHELL = r'''$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$TaskRecord = [ordered]@{
+    format = 'stock-and-sleeve:chrome-os-provider-metadata:v1'
+    successful = $false
+    safe_code = 'OS_PROVIDER_METADATA_FAILED'
+    metadata_only = $true
+    chrome_image_executed = $false
+    trust_policy = 'WINDOWS_AUTHENTICODE_DEFAULTS'
+    fresh_revocation_asserted = $false
+}
+try {
+    $TaskPath = $env:SS_CHROME_PROVIDER_PATH
+    $TaskOutput = $env:SS_CHROME_PROVIDER_OUTPUT
+    if ([string]::IsNullOrWhiteSpace($TaskPath) -or [string]::IsNullOrWhiteSpace($TaskOutput)) {
+        throw 'FIXED_PROVIDER_PATHS_REQUIRED'
+    }
+    $TaskBefore = Get-Item -LiteralPath $TaskPath -Force -ErrorAction Stop
+    if ($TaskBefore.PSIsContainer -or ($TaskBefore.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        -or $TaskBefore.Length -le 0 -or $TaskBefore.Length -gt 134217728) {
+        throw 'REGULAR_PROVIDER_IMAGE_REQUIRED'
+    }
+    $TaskHashBefore = (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $TaskPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $TaskStream = [IO.File]::Open($TaskPath, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+        ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try {
+        $TaskReader = [IO.BinaryReader]::new($TaskStream, [Text.Encoding]::UTF8, $true)
+        if ($TaskReader.ReadUInt16() -ne 0x5A4D) { throw 'DOS_IMAGE_REQUIRED' }
+        $TaskStream.Position = 0x3C
+        $TaskPE = $TaskReader.ReadInt32()
+        if ($TaskPE -lt 64 -or $TaskPE -gt 1048576 -or $TaskPE + 24 -gt $TaskStream.Length) {
+            throw 'BOUNDED_PE_HEADER_REQUIRED'
+        }
+        $TaskStream.Position = $TaskPE
+        if ($TaskReader.ReadUInt32() -ne 0x00004550) { throw 'PE_IMAGE_REQUIRED' }
+        $TaskMachine = $TaskReader.ReadUInt16()
+        $TaskStream.Position = $TaskPE + 20
+        $TaskOptionalBytes = $TaskReader.ReadUInt16()
+        $TaskCharacteristics = $TaskReader.ReadUInt16()
+        if ($TaskMachine -ne 0x8664 -or $TaskOptionalBytes -lt 112
+            -or $TaskPE + 24 + $TaskOptionalBytes -gt $TaskStream.Length
+            -or -not ($TaskCharacteristics -band 0x0002)
+            -or ($TaskCharacteristics -band 0x2000)) { throw 'AMD64_EXE_REQUIRED' }
+        $TaskStream.Position = $TaskPE + 24
+        if ($TaskReader.ReadUInt16() -ne 0x20B) { throw 'PE32PLUS_REQUIRED' }
+        $TaskStream.Position = $TaskPE + 24 + 68
+        $TaskSubsystem = $TaskReader.ReadUInt16()
+        if ($TaskSubsystem -ne 2) { throw 'WINDOWS_GUI_IMAGE_REQUIRED' }
+        $TaskReader.Dispose()
+    } finally { $TaskStream.Dispose() }
+    $TaskSignature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $TaskPath -ErrorAction Stop
+    if ([string]$TaskSignature.Status -cne 'Valid'
+        -or [string]$TaskSignature.SignatureType -cne 'Authenticode'
+        -or $null -eq $TaskSignature.SignerCertificate
+        -or $TaskSignature.SignerCertificate.GetNameInfo(
+            [Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -cne 'Google LLC') {
+        throw 'GOOGLE_OS_AUTHENTICODE_REQUIRED'
+    }
+    $TaskVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($TaskPath)
+    if ($TaskVersion.CompanyName -cne 'Google LLC' -or $TaskVersion.ProductName -cne 'Google Chrome'
+        -or $TaskVersion.OriginalFilename -ine 'chrome.exe'
+        -or $TaskVersion.FileVersion -notmatch '^[0-9]{1,5}(\.[0-9]{1,5}){3}$'
+        -or $TaskVersion.ProductVersion -notmatch '^[0-9]{1,5}(\.[0-9]{1,5}){3}$') {
+        throw 'GOOGLE_CHROME_VERSION_RESOURCE_REQUIRED'
+    }
+    $TaskHashAfter = (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $TaskPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $TaskAfter = Get-Item -LiteralPath $TaskPath -Force -ErrorAction Stop
+    if ($TaskHashBefore -cne $TaskHashAfter -or $TaskBefore.Length -ne $TaskAfter.Length
+        -or $TaskBefore.CreationTimeUtc.Ticks -ne $TaskAfter.CreationTimeUtc.Ticks
+        -or $TaskBefore.LastWriteTimeUtc.Ticks -ne $TaskAfter.LastWriteTimeUtc.Ticks
+        -or ($TaskAfter.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'PROVIDER_IMAGE_BOOKENDS_CHANGED'
+    }
+    $TaskCertificateHash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $TaskCertificateSHA = ([BitConverter]::ToString($TaskCertificateHash.ComputeHash(
+            $TaskSignature.SignerCertificate.RawData))).Replace('-', '').ToLowerInvariant()
+    } finally { $TaskCertificateHash.Dispose() }
+    $TaskRecord.successful = $true
+    $TaskRecord.safe_code = 'PASS'
+    $TaskRecord.bytes = [long]$TaskAfter.Length
+    $TaskRecord.sha256 = $TaskHashAfter
+    $TaskRecord.signature_status = 'Valid'
+    $TaskRecord.signature_type = 'Authenticode'
+    $TaskRecord.publisher = 'Google LLC'
+    $TaskRecord.certificate_sha256 = $TaskCertificateSHA
+    $TaskRecord.timestamp_present = ($null -ne $TaskSignature.TimeStamperCertificate)
+    $TaskRecord.company_name = 'Google LLC'
+    $TaskRecord.product_name = 'Google Chrome'
+    $TaskRecord.original_filename = 'chrome.exe'
+    $TaskRecord.file_version = $TaskVersion.FileVersion
+    $TaskRecord.product_version = $TaskVersion.ProductVersion
+    $TaskRecord.machine = 34404
+    $TaskRecord.optional_magic = 523
+    $TaskRecord.subsystem = 2
+    $TaskRecord.image_bookends_equal = $true
+} catch {
+    # Do not export StatusMessage, certificate subject, path or exception text.
+    $TaskRecord.successful = $false
+    $TaskRecord.safe_code = 'OS_PROVIDER_METADATA_FAILED'
+}
+$TaskRaw = [Text.UTF8Encoding]::new($false).GetBytes(($TaskRecord | ConvertTo-Json -Depth 4 -Compress) + [char]10)
+if ($TaskRaw.Length -gt 16384) { exit 1 }
+$TaskOut = [IO.File]::Open($env:SS_CHROME_PROVIDER_OUTPUT, [IO.FileMode]::CreateNew,
+                         [IO.FileAccess]::Write, [IO.FileShare]::None)
+try { $TaskOut.Write($TaskRaw, 0, $TaskRaw.Length); $TaskOut.Flush($true) }
+finally { $TaskOut.Dispose() }
+if ($TaskRecord.successful) { exit 0 } else { exit 1 }
+'''
+
+MANAGED_SAFE_CODES = frozenset(["ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED","ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED","ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED","ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED","ACTUAL_INSTALLED_CHROME_PIN_REQUIRED","ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED","ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED","AUTH_CONTEXT_HTTP200_REQUIRED","BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED","BROWSER_BIRTH_REQUIRED","CANONICAL_COLD_CONTROL_PATHS_REQUIRED","CANONICAL_PRODUCTION_CHROME_REQUIRED","CANONICAL_PROGRAMFILES_REQUIRED","CLOSED_MANAGED_COLD_INPUT_REQUIRED","CLOSED_OS_PROVIDER_METADATA_REQUIRED","COLD_RESTART_CONTROL_FAILED","COLD_START_RUNTIME_MUST_BE_ABSENT","DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED","EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED","EMPTY_PROFILE_WATCH_DISABLED_REQUIRED","EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED","EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED","FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED","GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED","GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED","GENUINE_RUNTIME_READY_DEADLINE","GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED","GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED","GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED","LOCAL_SETUP_HTTP200_REQUIRED","LOOPBACK_RESPONSE_BOUND","LOOPBACK_RESPONSE_LENGTH_REQUIRED","MANAGED_COLD_CONTROL_FAILED","MANAGED_COLD_INPUT_PIN_REQUIRED","MANAGED_COLD_JSON_BOUND","NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED","NORMAL_APP_EXITED_BEFORE_READINESS","NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN","NO_PRIOR_RUNTIME_ALLOWED","OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS","OBSERVED_OWNED_BROWSER_DID_NOT_EXIT","ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED","ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED","ORIGINAL_APP_PROCESS_REQUIRED","ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO","OS_PROVIDER_IMAGE_BOOKENDS_CHANGED","OWNED_BROWSER_MEMBERS_BOUND","OWNED_DATA_PRESERVED","OWNED_DEDICATED_CHROME_WINDOW_REQUIRED","OWNED_PROCESS_FAMILY_BOUND","OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED","OWNED_WINDOW_CLOSE_REQUEST_FAILED","OWNED_WINDOW_IDENTITY_CHANGED","OWN_LISTENER_MUST_CLOSE","OWN_RUNTIME_PROCESS_MUST_EXIT","OWN_RUNTIME_RECORD_REMOVAL_REQUIRED","PREINSTALLED_PRODUCTION_CHROME_REQUIRED","PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED","PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES","PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED","PROGRAM_BOOKENDS_CHANGED","PROVIDER_IMAGE_LENGTH_REQUIRED","QUIESCENT_READ_ONLY_DATABASE_CHANGED","QUIESCENT_SQLITE_IMAGE_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED","REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED","ROCA_STATION_PORT","RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED","RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED","RUNTIME_CLOSED_SCHEMA_REQUIRED","RUNTIME_PID_COMPILED_IMAGE_REQUIRED","RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP","SAFE_RECEIPT_BOUND","SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART","SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED","SIGN_IN_REQUIRED","SS_MANAGED_COLD_INPUT","SS_MANAGED_COLD_INPUT_SHA256","TWO_GENUINE_NORMAL_STARTS_MUST_PASS","WINDOWS_AUTHENTICODE_DEFAULTS"])
+
+
+# NEW CONDITIONAL PROVIDER ROLE. This is invoked only by the managed main below,
+# after a fresh Root scope has admitted the OS trust and preinstalled-Chrome role.
+PROVIDER_FORMAT = 'stock-and-sleeve:chrome-os-provider-metadata:v1'
+PROVIDER_FIELDS = frozenset({
+    'format', 'successful', 'safe_code', 'metadata_only', 'chrome_image_executed',
+    'trust_policy', 'fresh_revocation_asserted', 'bytes', 'sha256',
+    'signature_status', 'signature_type', 'publisher', 'certificate_sha256',
+    'timestamp_present', 'company_name', 'product_name', 'original_filename',
+    'file_version', 'product_version', 'machine', 'optional_magic', 'subsystem',
+    'image_bookends_equal'})
+
+
+def validate_provider_metadata(value, image_bytes, image_sha256):
+    """Pure schema/identity check; a fixture cannot attest an OS signature."""
+    require(type(value) is dict and set(value) == PROVIDER_FIELDS,
+            'CLOSED_OS_PROVIDER_METADATA_REQUIRED')
+    fixed = {'format': PROVIDER_FORMAT, 'successful': True, 'safe_code': 'PASS',
+        'metadata_only': True, 'chrome_image_executed': False,
+        'trust_policy': 'WINDOWS_AUTHENTICODE_DEFAULTS', 'fresh_revocation_asserted': False,
+        'signature_status': 'Valid', 'signature_type': 'Authenticode',
+        'publisher': 'Google LLC', 'company_name': 'Google LLC',
+        'product_name': 'Google Chrome', 'original_filename': 'chrome.exe',
+        'machine': 34404, 'optional_magic': 523, 'subsystem': 2,
+        'image_bookends_equal': True}
+    require(all(type(value[k]) is type(v) and value[k] == v for k, v in fixed.items())
+        and type(value['bytes']) is int and 0 < value['bytes'] <= 128 * 1024 * 1024
+        and value['bytes'] == image_bytes and type(image_bytes) is int
+        and type(value['sha256']) is str and re.fullmatch('[a-f0-9]{64}', value['sha256'])
+        and value['sha256'] == image_sha256
+        and type(value['certificate_sha256']) is str
+        and re.fullmatch('[a-f0-9]{64}', value['certificate_sha256'])
+        and type(value['timestamp_present']) is bool
+        and all(type(value[k]) is str and re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,5}){3}', value[k])
+                for k in ('file_version', 'product_version')),
+        'ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED')
+    return dict(value)
+
+
+def _provider_stamp(path):
+    info = provision._normal(path)
+    return tuple(getattr(info, key) for key in (
+        'st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+        'st_mtime_ns', 'st_ctime_ns', 'st_birthtime_ns'))
+
+
+def _production_chrome(standard_directories):
+    # Use the unchanged production candidate function under the same app cwd
+    # and environment. Do not skip an untrusted existing first candidate.
+    from station_browser import _chrome_candidates
+    candidate = next((item for item in _chrome_candidates()
+                      if item and os.path.isfile(item)), None)
+    require(candidate is not None, 'PREINSTALLED_PRODUCTION_CHROME_REQUIRED')
+    selected = provision._lexical(candidate)
+    provision._ancestors(selected.parent)
+    provision._normal(selected)
+    resolved = selected.resolve(strict=True)
+    require(selected == resolved and resolved.name.casefold() == 'chrome.exe',
+            'CANONICAL_PRODUCTION_CHROME_REQUIRED')
+    roots = []
+    for value in standard_directories.values():
+        root = provision._lexical(value)
+        provision._ancestors(root)
+        require(root == root.resolve(strict=True), 'CANONICAL_PROGRAMFILES_REQUIRED')
+        roots.append(root)
+    require(any(resolved.is_relative_to(root) for root in roots),
+            'PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES')
+    return resolved
+
+
+def _write_private_json(path, value, bound):
+    provision._ancestors(path.parent)
+    raw = (json.dumps(value, sort_keys=True, separators=(',', ':'),
+                      allow_nan=False) + '\n').encode('utf-8')
+    require(len(raw) <= bound, 'MANAGED_COLD_JSON_BOUND')
+    with path.open('xb') as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _provider_metadata(chrome, environment, control, output, report):
+    before = _provider_stamp(chrome)
+    raw = provision._read(chrome, 128 * 1024 * 1024)
+    digest = hashlib.sha256(raw).hexdigest()
+    require(len(raw) == before[4], 'PROVIDER_IMAGE_LENGTH_REQUIRED')
+    del raw
+    powershell = provision._lexical(environment['SystemRoot']) / (
+        'System32/WindowsPowerShell/v1.0/powershell.exe')
+    provision._ancestors(powershell.parent)
+    provision._normal(powershell)
+    script = control / 'chrome-provider-metadata.ps1'
+    # Fixed reviewed source, not a shell command assembled from user paths.
+    with script.open('x', encoding='utf-8', newline='\n') as stream:
+        stream.write(PROVIDER_POWERSHELL)
+        stream.flush()
+        os.fsync(stream.fileno())
+    metadata_path = control / 'chrome-provider-metadata.private.json'
+    child_environment = dict(environment, SS_CHROME_PROVIDER_PATH=str(chrome),
+        SS_CHROME_PROVIDER_OUTPUT=str(metadata_path))
+    row = {'phase': 'chrome-os-provider-metadata', 'pid_from_Popen': None,
+        'wait_completed': False, 'returncode': None, 'timeout': False,
+        'direct_child_kill_requested': False, 'metadata_only': True,
+        'chrome_image_execution_requested': False, 'complete_process_census': False,
+        'started': time.monotonic()}
+    report['metadata_process'] = row
+    process = subprocess.Popen([str(powershell), '-NoLogo', '-NoProfile', '-NonInteractive',
+        '-File', str(script)], cwd=control.parent, env=child_environment,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    row['pid_from_Popen'] = process.pid
+    try:
+        row['returncode'] = process.wait(timeout=90)
+        row['wait_completed'] = True
+    except subprocess.TimeoutExpired:
+        row['timeout'] = row['direct_child_kill_requested'] = True
+        process.kill()
+        try:
+            row['returncode'] = process.wait(timeout=10)
+            row['wait_completed'] = True
+        except subprocess.TimeoutExpired:
+            pass
+    row['finished'] = time.monotonic()
+    require(row['wait_completed'] and not row['timeout'] and row['returncode'] == 0,
+            'ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO')
+    metadata = validate_provider_metadata(
+        provision._json(provision._read(metadata_path, 16384)), before[4], digest)
+    require(_provider_stamp(chrome) == before
+        and hashlib.sha256(provision._read(chrome, 128 * 1024 * 1024)).hexdigest() == digest,
+        'OS_PROVIDER_IMAGE_BOOKENDS_CHANGED')
+    _write_private_json(output / 'chrome-provider.json', metadata, 16384)
+    report['provider'] = metadata
+    return digest, before
+
+
+def managed_main():
+    # The outer -I -S controller launches this reviewed venv -B -m entry from
+    # ROOT. No source is injected into the compiled app or added to sys.path.
+    report = {'format': 'stock-and-sleeve:managed-normal-cold-control:v1',
+        'successful': False, 'safe_code': 'MANAGED_COLD_CONTROL_FAILED',
+        'metadata_process': None, 'provider': None, 'normal': None,
+        'complete_process_census': False, 'owned_work_preserved': True,
+        'private_URL_token_or_payload_exported': False}
+    output = None
+    previous_cwd, previous_environment = Path.cwd(), dict(os.environ)
+    try:
+        require(sys.platform == 'win32' and os.name == 'nt'
+            and sys.implementation.name == 'cpython'
+            and sys.version_info[:3] == (3, 14, 10)
+            and ctypes.sizeof(ctypes.c_void_p) == 8
+            and len(sys.argv) == 1 and not sys.flags.isolated
+            and sys.flags.dont_write_bytecode and sys.flags.no_user_site,
+            'EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED')
+        descriptor = provision._lexical(os.environ['SS_MANAGED_COLD_INPUT'])
+        provision._ancestors(descriptor.parent)
+        input_raw = provision._read(descriptor, 512 * 1024)
+        require(hashlib.sha256(input_raw).hexdigest()
+            == os.environ['SS_MANAGED_COLD_INPUT_SHA256'], 'MANAGED_COLD_INPUT_PIN_REQUIRED')
+        data = provision._json(input_raw)
+        keys = {'format', 'program_directory', 'program_hashes', 'build_id', 'profile_path',
+            'cli_receipt_path', 'cli_receipt_sha256', 'closed_environment',
+            'standard_program_directories', 'project_root', 'interpreter',
+            'output_directory', 'control_source_sha256'}
+        require(type(data) is dict and set(data) == keys
+            and data['format'] == 'stock-and-sleeve:managed-normal-cold-input:v1',
+            'CLOSED_MANAGED_COLD_INPUT_REQUIRED')
+        project = provision._lexical(data['project_root'])
+        provision._ancestors(project)
+        module = Path(__file__).resolve(strict=True)
+        require(project == project.resolve(strict=True) and Path.cwd() == project
+            and module == project / 'tools/windows_cold_restart_smoke.py'
+            and Path(provision.__file__).resolve(strict=True)
+                == project / 'tools/windows_frozen_cli_smoke.py'
+            and sys.path and Path(sys.path[0]).resolve(strict=True) == project
+            and '' not in sys.path
+            and Path(sys.executable).resolve(strict=True)
+                == provision._lexical(data['interpreter']).resolve(strict=True)
+            and hashlib.sha256(provision._read(module, 128 * 1024)).hexdigest()
+                == data['control_source_sha256'],
+            'ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED')
+        profile = provision._lexical(data['profile_path'])
+        program = provision._lexical(data['program_directory'])
+        candidate_output = provision._lexical(data['output_directory'])
+        for directory in (profile, program, candidate_output):
+            provision._ancestors(directory)
+            require(directory == directory.resolve(strict=True), 'CANONICAL_COLD_CONTROL_PATHS_REQUIRED')
+        control = descriptor.parent
+        require(not control.is_relative_to(project) and not control.is_relative_to(program)
+            and not candidate_output.is_relative_to(project) and not candidate_output.is_relative_to(program)
+            and control != candidate_output and not profile.is_relative_to(program),
+            'PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED')
+        output = candidate_output
+        require(type(data['closed_environment']) is dict
+            and set(data['closed_environment']) == provision.ENV_KEYS,
+            'REVIEWED_CLOSED_ENVIRONMENT_REQUIRED')
+        environment = dict(data['closed_environment'])
+        for key, value in {'USERPROFILE': profile.parent / 'home',
+                'HOME': profile.parent / 'home',
+                'APPDATA': profile.parent / 'home/AppData/Roaming',
+                'LOCALAPPDATA': profile.parent / 'home/AppData/Local',
+                'TEMP': profile.parent / 'tmp', 'TMP': profile.parent / 'tmp'}.items():
+            provision._ancestors(value)
+            environment[key] = str(value)
+        directories = data['standard_program_directories']
+        require(type(directories) is dict
+            and set(directories) == {'PROGRAMFILES', 'PROGRAMFILES(X86)'},
+            'GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED')
+        for key, value in directories.items():
+            path = provision._lexical(value)
+            provision._ancestors(path)
+            require(path == path.resolve(strict=True), 'CANONICAL_PROGRAMFILES_REQUIRED')
+            environment[key] = str(path)
+        environment['ROCA_DATA_HOME'] = str(profile)
+        # Match the actual app context before calling its discovery function.
+        # The advisory port added by run_cold_restart_smoke is not a discovery input.
+        os.chdir(profile.parent)
+        os.environ.clear()
+        os.environ.update(environment)
+        chrome = _production_chrome(directories)
+        chrome_sha, stamp = _provider_metadata(chrome, environment, control, output, report)
+        normal = run_cold_restart_smoke(program / 'StockAndSleeve.exe',
+            data['program_hashes'], data['build_id'], profile, data['cli_receipt_path'],
+            data['cli_receipt_sha256'], chrome, chrome_sha,
+            data['closed_environment'], directories)
+        report['normal'] = normal
+        require(_production_chrome(directories) == chrome
+            and _provider_stamp(chrome) == stamp
+            and hashlib.sha256(provision._read(chrome, 128 * 1024 * 1024)).hexdigest() == chrome_sha,
+            'PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED')
+        require(normal.get('successful') is True and normal.get('normal_starts_requested') == 2
+            and len(normal.get('cycles', [])) == 2
+            and all(row.get('successful') is True for row in normal['cycles']),
+            'TWO_GENUINE_NORMAL_STARTS_MUST_PASS')
+        report.update(successful=True, safe_code='PASS')
+    except BaseException as error:
+        if type(error) is ColdRestartSmokeError:
+            if type(error.code) is str and error.code in MANAGED_SAFE_CODES:
+                report['safe_code'] = error.code
+            if type(error.receipt) is dict and error.receipt:
+                report['normal'] = error.receipt
+        # Never stringify/serialize generic exceptions, their args or locals.
+    finally:
+        try:
+            os.chdir(previous_cwd)
+            os.environ.clear()
+            os.environ.update(previous_environment)
+        except BaseException:
+            report.update(successful=False, safe_code='MANAGED_COLD_CONTROL_FAILED')
+    if output is not None:
+        try:
+            _write_private_json(output / 'normal-cold-control.json', report, 32768)
+        except BaseException:
+            report['successful'] = False
+    print(json.dumps({'successful': report['successful'],
+        'safe_code': report['safe_code']}, sort_keys=True))
+    return 0 if report['successful'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(managed_main())

@@ -631,43 +631,10 @@ RocaStationHandler = make_handler(sys.modules[__name__])
 
 
 def open_station_browser(url):
-    # Chrome is often installed outside PATH on Windows.
-    chrome_candidates = []
-    if platform.system() == "Windows":
-        chrome_candidates.append(shutil.which("chrome.exe"))
-        # Chrome can be registered at a custom location outside PATH.
-        import winreg
-        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-            for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
-                try:
-                    with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
-                                        0, winreg.KEY_READ | view) as key:
-                        chrome_candidates.append(winreg.QueryValueEx(key, "")[0].strip('"'))
-                except OSError:
-                    pass
-        for variable in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
-            directory = os.environ.get(variable)
-            if directory:
-                chrome_candidates.append(os.path.join(directory, "Google", "Chrome", "Application", "chrome.exe"))
-    elif platform.system() == "Darwin":
-        chrome_candidates = [
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-        ]
-    else:
-        chrome_candidates = [shutil.which("google-chrome"), shutil.which("google-chrome-stable")]
-
-    opened_app_window = False
-    for browser_exe in chrome_candidates:
-        if browser_exe and os.path.isfile(browser_exe):
-            try:
-                subprocess.Popen([browser_exe, f"--app={url}", "--window-size=1150,820"])
-                opened_app_window = True
-                break
-            except OSError:
-                continue
-
-    return opened_app_window
+    from station_browser import open_station_browser as open_profile_browser
+    return open_profile_browser(url, data_home=DATA_DIR, resources_directory=APP_DIR,
+        program_directory=os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else APP_DIR,
+        lexical_data_home=os.environ.get('ROCA_DATA_HOME') or DATA_DIR)
 
 
 def launch_desktop_station(reuse_existing=False):
