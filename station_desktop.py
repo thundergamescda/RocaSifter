@@ -56,6 +56,17 @@ def stop_station(core):
 
 
 def main():
+    # Explicit installer-only new-profile mode is noninteractive and never
+    # upgrades an existing profile. Its completion file is the installer ACK.
+    if '--initialize-new-pilot-profile' in sys.argv[1:]:
+        if sys.argv[1:] != ['--initialize-new-pilot-profile']:
+            return 2
+        try:
+            from station_pilot_provision import initialize_new_pilot
+            initialize_new_pilot()
+        except Exception:
+            return 1
+        return 0
     # Check mode exits before logging, store initialization, migrations or networking.
     if '--self-check' in sys.argv[1:]:
         import argparse

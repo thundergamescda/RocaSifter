@@ -190,6 +190,64 @@ function New-PilotShortcut([string]$Folder, [string]$Name, [string]$Tag, [string
     }
 }
 
+function Invoke-PilotProfileProvisioning([string]$Program, [string]$Profile) {
+    if (Test-Path -LiteralPath $Profile) { throw 'A new pilot profile is required. Existing profiles are never upgraded here.' }
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $Program
+    $start.Arguments = '--initialize-new-pilot-profile'
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.WorkingDirectory = [IO.Path]::GetDirectoryName($Program)
+    $start.EnvironmentVariables['ROCA_DATA_HOME'] = $Profile
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $start
+    try {
+        if (-not $process.Start()) { throw 'The new pilot profile could not be initialized.' }
+        if (-not $process.WaitForExit(120000)) {
+            try { $process.Kill() } catch {}
+            $null = $process.WaitForExit(10000)
+            throw 'New pilot initialization timed out. Its partial profile was kept; install again to a new profile.'
+        }
+        if ($process.ExitCode -ne 0) {
+            throw 'New pilot initialization failed. Its partial profile was kept; install again to a new profile.'
+        }
+    } finally { $process.Dispose() }
+}
+
+function Assert-PilotProfileProvisioning([string]$Profile, [string]$BuildId) {
+    if ($BuildId -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid pilot build identity.' }
+    $report = Join-Path $Profile 'pilot-provision.json'
+    $item = Get-Item -LiteralPath $report -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $item.Length -lt 1 -or $item.Length -gt 4096) { throw 'Invalid new-profile completion report.' }
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $binding = [BitConverter]::ToString($algorithm.ComputeHash([Text.Encoding]::UTF8.GetBytes($Profile))).Replace('-','').ToLowerInvariant()
+    } finally { $algorithm.Dispose() }
+    # The program emits canonical ASCII JSON with no free-form values. Exact
+    # wire comparison rejects duplicates, extra keys, BOMs, alternate types
+    # and unbound reports without relying on ConvertFrom-Json key handling.
+    $expected = '{"auth_generation":0,"auth_phase":"SIGNED_OUT","auth_state":"READY","build_id":"' + $BuildId +
+        '","format":"stock-and-sleeve:new-pilot-profile-ready:v1","profile_mode":"hosted","protocol_epoch":1,"requested_profile_sha256":"' +
+        $binding + '","session_present":false,"store_bound":false,"version":1}' + [char]10
+    $expectedRaw = [Text.Encoding]::ASCII.GetBytes($expected)
+    $stream = [IO.File]::Open($report,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try {
+        $buffer = New-Object byte[] ($expectedRaw.Length + 1)
+        $count = 0
+        while ($count -lt $buffer.Length) {
+            $read = $stream.Read($buffer,$count,$buffer.Length-$count)
+            if ($read -eq 0) { break }
+            $count += $read
+        }
+        if ($count -ne $expectedRaw.Length) { throw 'Wrong new-profile completion length.' }
+        for ($index=0; $index -lt $expectedRaw.Length; $index++) {
+            if ($buffer[$index] -ne $expectedRaw[$index]) { throw 'New-profile completion does not match this pilot and profile.' }
+        }
+    } finally { $stream.Dispose() }
+    return $true
+}
+
 function Install-SharedPilot([string]$PackageRoot, [string]$ProgramBase, [string]$ProfileBase,
                             [string[]]$ShortcutFolders, [switch]$ValidateOnly) {
     $package = Get-Content -LiteralPath (Join-Path $PackageRoot 'package.json') -Raw | ConvertFrom-Json
@@ -215,9 +273,12 @@ function Install-SharedPilot([string]$PackageRoot, [string]$ProgramBase, [string
     Copy-PilotPayload $source $programRoot $expected
     $profile = Join-Path $ProfileBase $tag
     if (Test-Path -LiteralPath $profile) { throw 'Pilot profile already exists.' }
-    [IO.Directory]::CreateDirectory($profile) | Out-Null
     $port = Reserve-PilotPort $ProfileBase
     $program = Join-Path $programRoot 'StockAndSleeve.exe'
+    # The exact frozen program must atomically create and provision its new,
+    # unpublished profile before any launcher, shortcut or install receipt.
+    Invoke-PilotProfileProvisioning -Program $program -Profile $profile
+    $null = Assert-PilotProfileProvisioning -Profile $profile -BuildId $package.build_id
     $start = Join-Path $destination 'Start Pilot.vbs'
     $stop = Join-Path $destination 'Stop Pilot.vbs'
     Write-PilotLauncher $start $program $profile $port

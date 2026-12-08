@@ -470,6 +470,26 @@ class WindowsInstallerTests(unittest.TestCase):
         result = self.powershell(body, success=False)
         self.assertIn('junctions', result.stderr)
 
+    @staticmethod
+    def provisioning_fixture_stub():
+        # Unit-only seam for copy/shortcut layout using a non-executable
+        # placeholder payload. This never claims genuine profile provisioning.
+        return r'''$script:FixtureBootstrapCalls=0
+function Invoke-PilotProfileProvisioning([string]$Program, [string]$Profile) {
+    $script:FixtureBootstrapCalls += 1
+    $script:FixtureAttemptedProfile=$Profile
+    [IO.Directory]::CreateDirectory($Profile) | Out-Null
+    $build=Get-Content -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($Program)) '_internal/desktop_build.json') -Raw | ConvertFrom-Json
+    $algorithm=[Security.Cryptography.SHA256]::Create()
+    try { $binding=[BitConverter]::ToString($algorithm.ComputeHash([Text.Encoding]::UTF8.GetBytes($Profile))).Replace('-','').ToLowerInvariant() }
+    finally { $algorithm.Dispose() }
+    $text='{"auth_generation":0,"auth_phase":"SIGNED_OUT","auth_state":"READY","build_id":"' + $build.build_id +
+        '","format":"stock-and-sleeve:new-pilot-profile-ready:v1","profile_mode":"hosted","protocol_epoch":1,"requested_profile_sha256":"' +
+        $binding + '","session_present":false,"store_bound":false,"version":1}' + [char]10
+    [IO.File]::WriteAllText((Join-Path $Profile 'pilot-provision.json'),$text,(New-Object Text.UTF8Encoding($false)))
+}
+'''
+
     def test_unique_profiles_ports_start_stop_and_preserved_shortcuts(self):
         extracted = self.extracted()
         program_base, profile_base = self.root / 'installed', self.root / 'pilot-profiles'
@@ -485,10 +505,11 @@ class WindowsInstallerTests(unittest.TestCase):
         call = ('Install-SharedPilot -PackageRoot ' + self.literal(extracted) + ' -ProgramBase ' + self.literal(program_base)
                 + ' -ProfileBase ' + self.literal(profile_base) + ' -ShortcutFolders @('
                 + ','.join(self.literal(p) for p in folders) + ')')
-        body = '$first=' + call + '\n$second=' + call + '\n'
+        body = self.provisioning_fixture_stub() + '$first=' + call + '\n$second=' + call + '\n'
         body += '$s=New-Object -ComObject WScript.Shell\n$l=$s.CreateShortcut($first.shortcuts[0])\n'
-        body += '@{first=$first;second=$second;link=@{target=$l.TargetPath;args=$l.Arguments;icon=$l.IconLocation}} | ConvertTo-Json -Depth 8'
+        body += '@{first=$first;second=$second;bootstrap_calls=$script:FixtureBootstrapCalls;link=@{target=$l.TargetPath;args=$l.Arguments;icon=$l.IconLocation}} | ConvertTo-Json -Depth 8'
         result = json.loads(self.powershell(body).stdout)
+        self.assertEqual(result['bootstrap_calls'], 2)
         first, second = result['first'], result['second']
         self.assertNotEqual(first['profile'], second['profile'])
         self.assertNotEqual(first['program'], second['program'])

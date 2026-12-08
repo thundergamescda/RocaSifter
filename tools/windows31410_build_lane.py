@@ -1,4 +1,4 @@
-"""HELD managed Windows build/package lane. Never launch the application."""
+"""HELD Windows source-QA/build/package lane. No frozen application launch."""
 import hashlib
 import importlib.metadata
 import json
@@ -18,17 +18,17 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '83e96b52f8dae64d7f2dce0b1b5e60864a1b714490c4532fa34f6d066849d0c9', 'root_scope_sha256': '1130ccb9f0021e9b589242f50fa60f2d37c3b1277bf96cd1d0b5d1e011ae5697'}
+ROOT_ADMISSION = {'source_review_sha256': 'dfbb19719fe32d4661b5ddffd225eb616b4e59c1df234a482a7af2ebfa44c8af', 'root_scope_sha256': '4a654152ac3c8165ed760bcafc8b11bb437646053877c8ed01236c12fc2c0920'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
 WHEELS = json.loads(r'''[{"name":"PyInstaller","version":"6.22.3","filename":"pyinstaller-6.22.3-py3-none-win_amd64.whl","bytes":1454907,"sha256":"500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b","url":"https://files.pythonhosted.org/packages/24/83/c5422204772a27aef643280fdc887b7ef55679989096b21dceb1b9625fc4/pyinstaller-6.22.3-py3-none-win_amd64.whl"},{"name":"PyYAML","version":"6.0.3","filename":"pyyaml-6.0.3-cp314-cp314-win_amd64.whl","bytes":156429,"sha256":"4a2e8cebe2ff6ab7d1050ecd59c25d4c8bd7e6f400f5f82b96557ac0abafd0ac","url":"https://files.pythonhosted.org/packages/23/20/bb6982b26a40bb43951265ba29d4c246ef0ff59c9fdcdf0ed04e0687de4d/pyyaml-6.0.3-cp314-cp314-win_amd64.whl"},{"name":"certifi","version":"2026.10.23","filename":"certifi-2026.10.23-py3-none-any.whl","bytes":135082,"sha256":"e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1","url":"https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl"},{"name":"cffi","version":"2.1.1","filename":"cffi-2.1.1-cp314-cp314-win_amd64.whl","bytes":187949,"sha256":"3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48","url":"https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl"},{"name":"charset-normalizer","version":"3.5.2","filename":"charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl","bytes":210965,"sha256":"e4e81e09c1578b8df602e3db08b0b3ea0a6947ad612f52bf8dc5ea8d47691f0c","url":"https://files.pythonhosted.org/packages/d1/78/5ed86f743d4bc350db307e7636419a0a5ee1d91806d30c7f667bd5c80dae/charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl"},{"name":"cryptography","version":"50.0.2","filename":"cryptography-50.0.2-cp311-abi3-win_amd64.whl","bytes":3824692,"sha256":"7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c","url":"https://files.pythonhosted.org/packages/9a/4f/adfc442765721292fff86d314ce385d3249d22db42295c0dd057727b60f3/cryptography-50.0.2-cp311-abi3-win_amd64.whl"},{"name":"idna","version":"3.20","filename":"idna-3.20-py3-none-any.whl","bytes":69583,"sha256":"ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c","url":"https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl"},{"name":"numpy","version":"2.5.4","filename":"numpy-2.5.4-cp314-cp314-win_amd64.whl","bytes":12703552,"sha256":"2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3","url":"https://files.pythonhosted.org/packages/52/9a/e1e512ebc948d5b9dd33b08736760f0ebbed2848fd4eda1f553088a6dcee/numpy-2.5.4-cp314-cp314-win_amd64.whl"},{"name":"packaging","version":"26.3","filename":"packaging-26.3-py3-none-any.whl","bytes":129956,"sha256":"d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c","url":"https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"},{"name":"pillow","version":"13.0.0","filename":"pillow-13.0.0-cp314-cp314-win_amd64.whl","bytes":7281830,"sha256":"f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a","url":"https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl"},{"name":"psutil","version":"7.2.2","filename":"psutil-7.2.2-cp37-abi3-win_amd64.whl","bytes":137737,"sha256":"eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988","url":"https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl"},{"name":"reportlab","version":"5.1.0","filename":"reportlab-5.1.0-py3-none-any.whl","bytes":2018647,"sha256":"59fdbaec5efe437095ad1d7292ec9a271c8ca2d3ec75e889c6e61400929b90df","url":"https://files.pythonhosted.org/packages/4a/3c/bf68d44f160b44685fc714f746a954c71d0091b3dc4fd3c8670154b44841/reportlab-5.1.0-py3-none-any.whl"},{"name":"requests","version":"2.34.2","filename":"requests-2.34.2-py3-none-any.whl","bytes":73075,"sha256":"2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0","url":"https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"},{"name":"setuptools","version":"84.2.1","filename":"setuptools-84.2.1-py3-none-any.whl","bytes":876263,"sha256":"ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2","url":"https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"},{"name":"typing_extensions","version":"4.16.0","filename":"typing_extensions-4.16.0-py3-none-any.whl","bytes":45571,"sha256":"481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8","url":"https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"},{"name":"urllib3","version":"2.8.0","filename":"urllib3-2.8.0-py3-none-any.whl","bytes":135717,"sha256":"0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3","url":"https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"},{"name":"pycparser","version":"3.12","filename":"pycparser-3.12-py3-none-any.whl","bytes":62600,"sha256":"a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e","url":"https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"},{"name":"altgraph","version":"0.17.5","filename":"altgraph-0.17.5-py2.py3-none-any.whl","bytes":21228,"sha256":"f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597","url":"https://files.pythonhosted.org/packages/a9/ba/000a1996d4308bc65120167c21241a3b205464a2e0b58deda26ae8ac21d1/altgraph-0.17.5-py2.py3-none-any.whl"},{"name":"pyinstaller-hooks-contrib","version":"2026.9","filename":"pyinstaller_hooks_contrib-2026.9-py3-none-any.whl","bytes":462931,"sha256":"fb3e67dd64122561724c48ad0366ac9e8c16e638b63bf7d85de03bf3fdbf06c3","url":"https://files.pythonhosted.org/packages/93/fe/ded0e20de0580257d97dbabb4db7ab4d96ad8ade7d41149e66308057cf52/pyinstaller_hooks_contrib-2026.9-py3-none-any.whl"},{"name":"pefile","version":"2024.8.26","filename":"pefile-2024.8.26-py3-none-any.whl","bytes":74766,"sha256":"76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f","url":"https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl"},{"name":"pywin32-ctypes","version":"0.2.3","filename":"pywin32_ctypes-0.2.3-py3-none-any.whl","bytes":30756,"sha256":"8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8","url":"https://files.pythonhosted.org/packages/de/3d/8161f7711c017e01ac9f008dfddd9410dff3674334c233bde66e7ba65bbf/pywin32_ctypes-0.2.3-py3-none-any.whl"}]''')
 PRIMARY16 = json.loads(r'''["PyInstaller","PyYAML","certifi","cffi","charset-normalizer","cryptography","idna","numpy","packaging","pillow","psutil","reportlab","requests","setuptools","typing_extensions","urllib3"]''')
-EXPECTED_SOURCE = json.loads(r'''{"tools/build_desktop.py":"f2c14a080715aaa56118190f3cc2c965df9d1f6763da6a7df7cf05ec6cc54a28","Install shortcuts.cmd":"c31b0c01196c3352ff1217c2946feec8f75b4494e22fdea92a8d9c330ef10bd4","tools/package_preview.py":"653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c","test_package_preview.py":"30d08668de251ef3ee97932229e8aa308f2c5e86e1cb7a23b551ff1eb831a852","test_build_environment.py":"cb567336ce010a9b7159c5e1add1a53ceac00be7d2dcc5bfb61227e081ffaed1","test_distribution_notices.py":"b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e","test_notice_packaging.py":"1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6"}''')
+EXPECTED_SOURCE = json.loads(r'''{"tools/build_desktop.py":"f2c14a080715aaa56118190f3cc2c965df9d1f6763da6a7df7cf05ec6cc54a28","Install shortcuts.cmd":"c31b0c01196c3352ff1217c2946feec8f75b4494e22fdea92a8d9c330ef10bd4","tools/package_preview.py":"653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c","test_package_preview.py":"a470d3fd60cfdb942a4847b8ffb2212a8c4eb0c04538b629a7443878ba20e4f6","test_build_environment.py":"cb567336ce010a9b7159c5e1add1a53ceac00be7d2dcc5bfb61227e081ffaed1","test_distribution_notices.py":"b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e","test_notice_packaging.py":"1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6","station_desktop.py":"53cea18f27ff93cb85ea5b9d791752f3badd528bb051e6935ac04852c8df9bce","station_pilot_provision.py":"4fb27c6dd0f75f3aa9ef161efc5b8bdbc47192914fc90dccac09e00fd0aa90cd","tools/pilot_installer.ps1":"82f7db85ef7fc57271ff94b9fde5a8c7c5a7b3082d15f7d7f1aace9257c82679","test_station_pilot_provision.py":"bd760173201309d0b7a3aaeb807983725d622749870c24790a0cb1207b728088"}''')
 MAX_LOG = 16 * 1024 * 1024
 MAX_ZIP = 256 * 1024 * 1024
 POWERSHELL_STAGES = ('DOTSOURCE_BEGIN', 'DOTSOURCE_DONE', 'BODY_BEGIN', 'BODY_DONE')
-POWERSHELL_CALL_COUNTS = json.loads(r'''{"test_package_preview.WindowsInstallerTests.test_installer_rejects_tampered_payload_before_install":1,"test_package_preview.WindowsInstallerTests.test_installer_accepts_exact_sbom_pair_and_rejects_tamper_or_extra_json":3,"test_package_preview.WindowsInstallerTests.test_installer_post_copy_hash_check_rejects_changed_copy":1,"test_package_preview.WindowsInstallerTests.test_installer_rejects_path_escape_and_nested_unlisted_data":2,"test_package_preview.WindowsInstallerTests.test_junction_payload_rejected_without_following_target":2,"test_package_preview.WindowsInstallerTests.test_unique_profiles_ports_start_stop_and_preserved_shortcuts":1,"test_package_preview.WindowsInstallerTests.test_port_selection_skips_active_and_reserved_ports":1,"test_notice_packaging.ReviewedNoticePackagingTests.test_windows_installer_accepts_the_exact_source_bound_notice_payload":1,"test_notice_packaging.ReviewedNoticePackagingTests.test_windows_installer_does_not_let_a_forged_hash_map_relabel_notice_changes":2,"test_notice_packaging.ReviewedNoticePackagingTests.test_windows_installer_rejects_encrypted_intake_and_receiving_journals_even_in_hash_map":2}''')
+POWERSHELL_CALL_COUNTS = json.loads(r'''{"test_package_preview.WindowsInstallerTests.test_installer_rejects_tampered_payload_before_install":1,"test_package_preview.WindowsInstallerTests.test_installer_accepts_exact_sbom_pair_and_rejects_tamper_or_extra_json":3,"test_package_preview.WindowsInstallerTests.test_installer_post_copy_hash_check_rejects_changed_copy":1,"test_package_preview.WindowsInstallerTests.test_installer_rejects_path_escape_and_nested_unlisted_data":2,"test_package_preview.WindowsInstallerTests.test_junction_payload_rejected_without_following_target":2,"test_package_preview.WindowsInstallerTests.test_unique_profiles_ports_start_stop_and_preserved_shortcuts":1,"test_package_preview.WindowsInstallerTests.test_port_selection_skips_active_and_reserved_ports":1,"test_notice_packaging.ReviewedNoticePackagingTests.test_windows_installer_accepts_the_exact_source_bound_notice_payload":1,"test_notice_packaging.ReviewedNoticePackagingTests.test_windows_installer_does_not_let_a_forged_hash_map_relabel_notice_changes":2,"test_notice_packaging.ReviewedNoticePackagingTests.test_windows_installer_rejects_encrypted_intake_and_receiving_journals_even_in_hash_map":2,"test_station_pilot_provision.PilotInstallerProvisioningTests.test_bootstrap_failure_cannot_publish_launchers_or_install_receipt":1,"test_station_pilot_provision.PilotInstallerProvisioningTests.test_wrong_profile_completion_cannot_publish_launchers_or_receipt":1,"test_station_pilot_provision.PilotInstallerProvisioningTests.test_genuine_ready_report_matches_actual_installer_validator":1}''')
 
 class LaneFailure(RuntimeError):
     pass
@@ -79,7 +79,7 @@ def powershell_call_evidence(evidence, report, complete=False):
             'POWERSHELL_CALL_EVIDENCE_READBACK')
     require(not raw or raw.endswith(b'\n'), 'COMPLETE_POWERSHELL_RECEIPT_LINES')
     lines = raw.decode('utf-8', errors='strict').splitlines()
-    require(len(lines) <= 16 and all(0 < len(line.encode('utf-8')) <= 2048 for line in lines),
+    require(len(lines) <= 19 and all(0 < len(line.encode('utf-8')) <= 2048 for line in lines),
             'POWERSHELL_RECEIPT_COUNT_BOUND')
     rows, counts = [], {}
     keys = {'case_id', 'call_ordinal', 'timeout_seconds', 'elapsed_seconds', 'status',
@@ -119,16 +119,16 @@ def powershell_call_evidence(evidence, report, complete=False):
         rows.append(row)
     value = {'format': 'stock-and-sleeve:windows-powershell-call-evidence:v1',
              'filename': path.name, 'bytes': len(raw), 'sha256': digest_value,
-             'expected_calls': 16, 'actual_calls': len(rows), 'case_call_counts': counts,
+             'expected_calls': 19, 'actual_calls': len(rows), 'case_call_counts': counts,
              'timeout_calls': sum(row['status'] == 'timeout' for row in rows),
              'error_calls': sum(row['status'] == 'error' for row in rows),
              'complete': False}
     report['powershell_call_evidence'] = value
     if complete:
-        require(counts == POWERSHELL_CALL_COUNTS and len(rows) == 16
+        require(counts == POWERSHELL_CALL_COUNTS and len(rows) == 19
                 and all(row['status'] == 'completed'
                         and row['stages'] == list(POWERSHELL_STAGES[:4 if row['returncode'] == 0 else 3])
-                        for row in rows), 'ALL16_POWERSHELL_CALL_RECEIPTS_REQUIRED')
+                        for row in rows), 'ALL19_POWERSHELL_CALL_RECEIPTS_REQUIRED')
         value['complete'] = True
 
 def normalized(name):
@@ -309,22 +309,33 @@ def execute(work, evidence, package, report):
             environment, work, evidence, report, 180)
     interpreter = venv / 'Scripts' / 'python.exe'
     regular(interpreter)
+    require({entry.name for entry in wheelhouse.iterdir()} == {wheel['filename'] for wheel in WHEELS},
+            'EXACT21_WHEELHOUSE_NAMESPACE_REQUIRED')
     lock = work / 'owned-exact21-requirements.txt'
     with lock.open('x', encoding='utf-8', newline='\n') as stream:
         for wheel in WHEELS:
-            stream.write((wheelhouse / wheel['filename']).as_uri() + ' --hash=sha256:' + wheel['sha256'] + '\n')
+            stream.write(wheel['name'] + '==' + wheel['version'] + ' --hash=sha256:' + wheel['sha256'] + '\n')
     wrapper('install21', [str(interpreter), '-I', '-B', '-m', 'pip', '--isolated', 'install',
-            '--no-index', '--no-deps', '--require-hashes', '--only-binary=:all:', '--no-cache-dir',
+            '--no-index', '--find-links', str(wheelhouse), '--no-deps', '--require-hashes',
+            '--only-binary=:all:', '--no-cache-dir',
             '--disable-pip-version-check', '-r', str(lock)], environment, work, evidence, report, 300)
     installed = {}
     for dist in importlib.metadata.distributions(path=[str(venv / 'Lib' / 'site-packages')]):
         name = normalized(dist.metadata['Name'])
         require(name not in installed, 'DUPLICATE_INSTALLED_DISTRIBUTION')
+        records = dist.files
+        require(records is not None, 'INSTALLED_WHEEL_RECORDS_REQUIRED')
+        require(not any(record.name.casefold() == 'direct_url.json' for record in records),
+                'INSTALL_ORIGIN_METADATA_NOT_EXPECTED')
         installed[name] = dist.version
     expected = {normalized(w['name']): w['version'] for w in WHEELS}
     expected['pip'] = BOOTSTRAP_PIP['version']
     require(installed == expected, 'EXACT21_PLUS_SEPARATE_BOOTSTRAP_INSTALLED')
     save(evidence / 'installed-versions.json', installed)
+    report['installation_origin_metadata'] = {
+        'mode': 'named_exact_hashed_offline_wheelhouse',
+        'record_listings_inspected': len(installed),
+        'direct_url_records': 0, 'origin_file_contents_read': False}
     with (evidence / 'windows-powershell-calls.jsonl').open('xb') as stream:
         stream.flush()
         os.fsync(stream.fileno())
@@ -332,9 +343,10 @@ def execute(work, evidence, package, report):
             ('unit-build-environment', 'test_build_environment.py', 7, 120),
             ('unit-distribution-notices', 'test_distribution_notices.py', 14, 120),
             ('unit-notice-packaging', 'test_notice_packaging.py', 8, 420),
-            ('unit-package-preview', 'test_package_preview.py', 25, 840)):
+            ('unit-package-preview', 'test_package_preview.py', 25, 840),
+            ('unit-pilot-provision', 'test_station_pilot_provision.py', 13, 240)):
         test_environment = dict(environment)
-        if pattern in ('test_notice_packaging.py', 'test_package_preview.py'):
+        if pattern in ('test_notice_packaging.py', 'test_package_preview.py', 'test_station_pilot_provision.py'):
             test_environment['STOCK_SLEEVE_WINDOWS_PS_EVIDENCE'] = '1'
         try:
             wrapper(phase, [str(interpreter), '-I', '-B', '-m', 'unittest', 'discover', '-v',
@@ -345,7 +357,7 @@ def execute(work, evidence, package, report):
                 powershell_call_evidence(evidence, report)
             except BaseException as evidence_error:
                 report['powershell_call_evidence'] = {
-                    'expected_calls': 16, 'complete': False,
+                    'expected_calls': 19, 'complete': False,
                     'validation_code': str(evidence_error) if isinstance(evidence_error, LaneFailure)
                                        else 'POWERSHELL_EVIDENCE_INVALID'}
             raise
@@ -370,8 +382,8 @@ def execute(work, evidence, package, report):
             'actual_count': expected_count, 'plain_OK': True,
             'log_bytes': len(raw), 'log_sha256': current['log_sha256']})
         report['delivery_tests']['verified'] += expected_count
-    require(report['delivery_tests']['verified'] == 54
-            and len(report['delivery_tests']['modules']) == 4, 'ALL54_DELIVERY_TESTS_REQUIRED')
+    require(report['delivery_tests']['verified'] == 67
+            and len(report['delivery_tests']['modules']) == 5, 'ALL67_DELIVERY_TESTS_REQUIRED')
     powershell_call_evidence(evidence, report, complete=True)
     report['delivery_tests']['all_passed'] = True
     output = work / 'onedir'
@@ -379,8 +391,26 @@ def execute(work, evidence, package, report):
             '--output-directory', str(output)], environment, work, evidence, report, 1200)
     program = output / 'StockAndSleeve'
     regular(program, directory=True)
-    from tools.package_preview import program_files
-    files = program_files(program)
+    from tools.package_preview import PackageError, program_files
+    try:
+        files = program_files(program)
+    except PackageError as error:
+        safe_codes = {
+            'Choose a regular standalone program directory.': 'ROOT_NOT_REGULAR',
+            'Unsafe payload path.': 'UNSAFE_RELATIVE_PATH',
+            'Credential or merchant paths cannot be packaged.': 'FORBIDDEN_PATH_COMPONENT',
+            'Data or credential files cannot be packaged.': 'FORBIDDEN_SUFFIX',
+            'Unexpected certificate or credential file.': 'UNAPPROVED_CERTIFICATE',
+            'Unexpected top-level program payload.': 'UNAPPROVED_TOPLEVEL',
+            'Unapproved JSON data in program payload.': 'UNAPPROVED_JSON',
+            'Links and junctions cannot be packaged.': 'REDIRECTED_ENTRY',
+            'Case-aliased payload paths.': 'CASE_ALIAS',
+            'Only regular program files can be packaged.': 'NONREGULAR_ENTRY',
+        }
+        report['program_payload_preflight'] = {
+            'stage': 'PROGRAM_FILES', 'status': 'failed',
+            'safe_code': safe_codes.get(str(error), 'OTHER_PACKAGE_ERROR')}
+        raise
     require(len(files) <= 8192 and sum(regular(p).st_size for p in files.values()) <= 1024 * 1024 * 1024,
             'OWNED_PROGRAM_NAMESPACE_BOUND')
     archive = work / 'StockAndSleeve-managed-Windows31410-build.zip'
@@ -422,11 +452,11 @@ def main():
     report = {'format': 'stock-and-sleeve:managed-windows-build-result:v1',
               'successful': False, 'dependency_install_started': False, 'artifact': None,
               'wrappers': [], 'source_sha_reported_by_workflow': os.environ.get('GITHUB_SHA'),
-              'delivery_tests': {'expected': 54, 'verified': 0, 'modules': [], 'all_passed': False},
+              'delivery_tests': {'expected': 67, 'verified': 0, 'modules': [], 'all_passed': False},
               'standard_user_desktop_icon_installer_signing_production_acceptance': False,
               'complete_process_census': False,
               'resource_cleanup_claim': 'NOT_OBSERVED; owned work preserved',
-              'remaining_limits': 'Build/package only. Popen PID/wait facts are not birth joins or descendant census.'}
+              'remaining_limits': 'Source provisioning QA/build/package only. No frozen first launch, GUI or production acceptance. Popen PID/wait facts are not birth joins or descendant census.'}
     try:
         execute(work, evidence, package, report)
     except BaseException as error:
