@@ -1,0 +1,46 @@
+name: Windows runtime distribution licence data
+on:
+  push:
+    branches: ['stock-sleeve-windows-runtime-license-data-20261207-r1']
+permissions:
+  contents: read
+jobs:
+  windows-runtime-license-data:
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/stock-sleeve-windows-runtime-license-data-20261207-r1' }}
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        id: runtime
+        with:
+          python-version: '3.14.10'
+          architecture: x64
+          freethreaded: false
+          allow-prereleases: false
+          check-latest: false
+      - name: Collect only fixed runtime licence and bounded file data
+        shell: pwsh
+        env:
+          WINDOWS_LICENSE_EXPECTED_RUN_ID: ${{ github.run_id }}
+          WINDOWS_LICENSE_EXPECTED_HEAD: ${{ github.sha }}
+          WINDOWS_LICENSE_SELECTED_PYTHON: ${{ steps.runtime.outputs.python-path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = Join-Path $env:GITHUB_WORKSPACE 'tools/windows_runtime_license_data.ps1'
+          $info = [IO.FileInfo]::new($file)
+          $info.Refresh()
+          if (-not $info.Exists -or $info.Length -ne 11161 -or ($info.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) -ne 0) { throw 'EXACT_COLLECTOR_SOURCE_REQUIRED' }
+          $raw = [IO.File]::ReadAllBytes($file)
+          $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+          if ($raw.Length -ne 11161 -or $sha -cne '26b07900039991650516dc6dfa171cb09200e825c4b22f67ae5d9a27d29e864a') { throw 'EXACT_COLLECTOR_SOURCE_PIN_REQUIRED' }
+          $null = [Text.UTF8Encoding]::new($false,$true).GetString($raw)
+          & $file
+          if ($LASTEXITCODE -ne 0) { throw 'WINDOWS_RUNTIME_LICENSE_DATA_FAILED' }
