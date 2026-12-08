@@ -68,12 +68,12 @@ function Assert-PilotNotices($Files) {
     $names = @($Files.Keys | Where-Object { $_.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase) })
     if ($names.Count -eq 0) { return }
     $manifestName = $prefix + 'source-manifest.json'
-    if ($names.Count -ne 142 -or $names -cnotcontains $manifestName) { throw 'Unapproved third-party notice file set.' }
-    if ((Get-PilotHash $Files[$manifestName]) -cne 'ceb774608f656daaf592d27cb6a3f5d024ebbf6e12eb31f9978bdac84a239ae6') {
+    if ($names.Count -ne 152 -or $names -cnotcontains $manifestName) { throw 'Unapproved third-party notice file set.' }
+    if ((Get-PilotHash $Files[$manifestName]) -cne 'eaf9ce4dcc65cb0706fb5e55bba868b4c467e7d2e98920a4462b5a169989c2cd') {
         throw 'Unapproved third-party notice manifest.'
     }
     $manifest = Get-Content -LiteralPath $Files[$manifestName] -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($manifest.format_version -ne 1 -or @($manifest.files).Count -ne 141) { throw 'Invalid reviewed third-party notices.' }
+    if ($manifest.format_version -ne 1 -or @($manifest.files).Count -ne 151) { throw 'Invalid reviewed third-party notices.' }
     $expected = @{}; $expected[$manifestName] = $null
     foreach ($entry in $manifest.files) {
         $name = $prefix + $entry.path

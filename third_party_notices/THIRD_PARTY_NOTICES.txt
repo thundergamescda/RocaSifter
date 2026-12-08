@@ -1,8 +1,9 @@
 Stock & Sleeve - third-party software notices
 ============================================
 
-This directory preserves upstream licences and attribution for components in
-the reviewed Windows desktop distribution and its pinned Python 3.12.16 runtime.
+This directory preserves upstream licences and attribution for selected Windows
+Python 3.14.10 build/runtime notice inputs. Final frozen artifact component
+reconciliation remains pending; retained notices do not assert actual inclusion.
 The application uses third-party software; the upstream authors do not endorse
 Stock & Sleeve. Their licence, warranty and attribution terms remain applicable
 to their components. Application commercial terms do not remove those rights.
@@ -10,9 +11,9 @@ to their components. Application commercial terms do not remove those rights.
 The source-manifest.json file identifies each supplied notice, its public source,
 component version, and SHA-256. It contains no customer data or credentials.
 
-Desktop components
-------------------
-Python 3.12.16 (Astral python-build-standalone release 20261026), Requests 2.34.2,
+Retained build/runtime notice inputs
+------------------------------------
+Python 3.14.10 (actual managed Windows distribution notice), Requests 2.34.2,
 urllib3 2.8.0, idna 3.20, charset-normalizer 3.5.2, certifi 2026.10.23,
 ReportLab 5.1.0, Pillow 13.0.0, cryptography 50.0.2 and its declared Rust
 dependencies, CFFI 2.1.1 backend, NumPy 2.5.4 and its native OpenBLAS components,

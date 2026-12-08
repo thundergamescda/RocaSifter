@@ -1,0 +1,56 @@
+name: Stock & Sleeve held managed Windows build package
+run-name: Windows31410 build source ${{ github.sha }}
+'on':
+  push:
+    branches:
+      - 'stock-sleeve-windows-build-*'
+permissions:
+  contents: read
+concurrency:
+  group: windows31410-build-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  managed_windows_build:
+    # HELD SOURCE: controller review/scope NULL; reviewed runtime/notices/bootstrap prerequisites required.
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - name: Check out exact reviewed source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Use exact preinstalled regular CPython3.14.10 x64
+        id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $taskPython = Join-Path $env:RUNNER_TOOL_CACHE 'Python\3.14.10\x64\python.exe'
+          if (-not (Test-Path -LiteralPath $taskPython -PathType Leaf)) { throw 'EXACT_PREINSTALLED_PYTHON_REQUIRED' }
+          & $taskPython -I -S -B tools/windows31410_build_lane.py
+          exit $LASTEXITCODE
+      - name: Preserve bounded build evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: StockAndSleeve-build-evidence-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/stock-sleeve-windows-build-${{ github.run_id }}-1/delivery/evidence/
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: false
+      - name: Preserve verified onedir package only after full controller success
+        if: success() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: StockAndSleeve-Windows-build-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/stock-sleeve-windows-build-${{ github.run_id }}-1/delivery/package/
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: false
+

@@ -370,7 +370,7 @@ def package_preview(program_directory, output_path, *, source_root=ROOT,
             archive.writestr('package.json', json.dumps({'kind': 'shared-pilot', 'version': version,
                               'build_id': build_id, 'schema': 1}, indent=2) + '\n')
             archive.writestr('Install Shared Pilot.ps1', installer)
-            archive.writestr('Install Shared Pilot.cmd', '@echo off\r\ncd /d "%~dp0"\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "Install Shared Pilot.ps1"\r\nset "pilot_exit=%errorlevel%"\r\npause\r\nexit /b %pilot_exit%\r\n')
+            archive.writestr('Install Shared Pilot.cmd', '@echo off\r\ncd /d "%~dp0"\r\npowershell.exe -NoProfile -File "Install Shared Pilot.ps1"\r\nset "pilot_exit=%errorlevel%"\r\npause\r\nexit /b %pilot_exit%\r\n')
             archive.writestr('READ ME FIRST.txt', readme(version, build_id, selected))
         after = program_files(source)
         if set(after) != set(files) or any(digest_file(after[n]) != h for n, h in hashes.items()):

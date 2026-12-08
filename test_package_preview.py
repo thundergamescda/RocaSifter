@@ -310,7 +310,7 @@ class WindowsInstallerTests(unittest.TestCase):
         helper = package.ROOT / 'tools/pilot_installer.ps1'
         harness = self.root / ('harness-' + str(len(list(self.root.glob('harness-*')))) + '.ps1')
         harness.write_text("$ErrorActionPreference='Stop'\n. '" + str(helper).replace("'", "''") + "'\n" + body, encoding='utf-8-sig')
-        result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(harness)],
+        result = subprocess.run(['powershell.exe', '-NoProfile', '-File', str(harness)],
                                 capture_output=True, text=True, timeout=30)
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

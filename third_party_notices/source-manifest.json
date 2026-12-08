@@ -44,6 +44,17 @@
       "version": null
     },
     {
+      "archive_sha256": "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597",
+      "bytes": 1002,
+      "component": "altgraph",
+      "path": "LICENSES/altgraph-0.17.5/altgraph-0.17.5.dist-info/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "6c194d6db0c64d45535d10c95142b9b0cda7b7dcc7f1ddee302b3d536f3dbe46",
+      "source_path": "altgraph-0.17.5.dist-info/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/a9/ba/000a1996d4308bc65120167c21241a3b205464a2e0b58deda26ae8ac21d1/altgraph-0.17.5-py2.py3-none-any.whl",
+      "version": "0.17.5"
+    },
+    {
       "bytes": 989,
       "component": "certifi",
       "path": "LICENSES/certifi-2026.10.23/certifi-2026.10.23.dist-info/licenses/LICENSE",
@@ -1057,6 +1068,17 @@
       "wheel_record_sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
     },
     {
+      "archive_sha256": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f",
+      "bytes": 1083,
+      "component": "pefile",
+      "path": "LICENSES/pefile-2024.8.26/pefile-2024.8.26.dist-info/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "b44409c067c6da52bfb54bb6624fb11a7b52157c3a13ae1400232f8196e86ad3",
+      "source_path": "pefile-2024.8.26.dist-info/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl",
+      "version": "2024.8.26"
+    },
+    {
       "bytes": 78481,
       "component": "pillow",
       "path": "LICENSES/pillow-13.0.0/pillow-13.0.0.dist-info/licenses/LICENSE",
@@ -1157,6 +1179,17 @@
       "wheel_record_sha256": "c7adc4d5d1337a548b967421f1fbe258b93033a0417708fd6f4e38f8ecbceb80"
     },
     {
+      "archive_sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "bytes": 1543,
+      "component": "pycparser",
+      "path": "LICENSES/pycparser-3.12/pycparser-3.12.dist-info/licenses/LICENSE",
+      "preparation_note": "cffi CPython dependency/runtime candidate; actual frozen inclusion remains unproved",
+      "sha256": "0a9e78156ae8b96caf1b4f11ac2df424b83de29736f9e757630548a6272fdf90",
+      "source_path": "pycparser-3.12.dist-info/licenses/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+      "version": "3.12"
+    },
+    {
       "bytes": 32604,
       "component": "pyinstaller",
       "path": "LICENSES/pyinstaller-6.22.3/pyinstaller-6.22.3.dist-info/licenses/COPYING.txt",
@@ -1167,14 +1200,36 @@
       "wheel_record_sha256": "0598064c7d2718e38d7914a7d08343b2fa008e3bea9ebba2aa7a6ffa5900dd64"
     },
     {
-      "archive_sha256": "1f2ab53880fc67ea323398c6388e05af28addc99a8e389209f08a51fdff4b149",
-      "bytes": 25066,
-      "component": "CPython standalone",
-      "path": "LICENSES/python-3.12.16/LICENSE.txt",
-      "sha256": "886a0ead2d89030ee62dbff52b04e47ab91998341295bb9c56fb952b4e081c7a",
-      "source_path": "python/LICENSE.txt",
-      "source_url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
-      "version": "3.12.16"
+      "archive_sha256": "fb3e67dd64122561724c48ad0366ac9e8c16e638b63bf7d85de03bf3fdbf06c3",
+      "bytes": 27666,
+      "component": "pyinstaller-hooks-contrib",
+      "path": "LICENSES/pyinstaller-hooks-contrib-2026.9/pyinstaller_hooks_contrib-2026.9.dist-info/licenses/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "91d0baaff00773038e72c0a1fc9d5d2d38706b7a2b9c04f34296608f931b9cd0",
+      "source_path": "pyinstaller_hooks_contrib-2026.9.dist-info/licenses/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/93/fe/ded0e20de0580257d97dbabb4db7ab4d96ad8ade7d41149e66308057cf52/pyinstaller_hooks_contrib-2026.9-py3-none-any.whl",
+      "version": "2026.9"
+    },
+    {
+      "archive_sha256": null,
+      "bytes": 35407,
+      "component": "CPython managed Windows distribution notice",
+      "path": "LICENSES/python-3.14.10/LICENSE.txt",
+      "sha256": "935cf13e19f8c31b497d20b05d73623431a226b230c3599bc30fa3348979bc68",
+      "source_path": "diagnostics/windows-runtime-distribution-license.txt",
+      "source_url": "https://github.com/thundergamescda/RocaSifter/actions/runs/47952086330/job/147092506002",
+      "version": "3.14.10"
+    },
+    {
+      "archive_sha256": "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8",
+      "bytes": 1644,
+      "component": "pywin32-ctypes",
+      "path": "LICENSES/pywin32-ctypes-0.2.3/pywin32_ctypes-0.2.3.dist-info/LICENSE.txt",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "dfa83b3e2709adfcdb838d9ad55823ca674abb780e60563d9dd9544ccbf785e9",
+      "source_path": "pywin32_ctypes-0.2.3.dist-info/LICENSE.txt",
+      "source_url": "https://files.pythonhosted.org/packages/de/3d/8161f7711c017e01ac9f008dfddd9410dff3674334c233bde66e7ba65bbf/pywin32_ctypes-0.2.3-py3-none-any.whl",
+      "version": "0.2.3"
     },
     {
       "bytes": 1101,
@@ -1347,6 +1402,17 @@
       "wheel_record_sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
     },
     {
+      "archive_sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "bytes": 7634,
+      "component": "setuptools",
+      "path": "LICENSES/setuptools-84.2.1/setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "ade78d04982d69972d444a8e14a94f87a2334dd3855cc80348ea8e240aa0df2d",
+      "source_path": "setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+      "version": "84.2.1"
+    },
+    {
       "bytes": 1023,
       "component": "setuptools",
       "path": "LICENSES/setuptools-84.2.1/setuptools/_vendor/backports.tarfile-1.2.0.dist-info/LICENSE",
@@ -1355,6 +1421,17 @@
       "source_url": "https://pypi.org/project/setuptools/84.2.1/",
       "version": "84.2.1",
       "wheel_record_sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
+    },
+    {
+      "archive_sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "bytes": 10278,
+      "component": "setuptools",
+      "path": "LICENSES/setuptools-84.2.1/setuptools/_vendor/importlib_metadata-8.7.1.dist-info/licenses/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "458502e12d97bbf64438606a20044aa85eb05fb0a8a807bb35dbec253fd1fc04",
+      "source_path": "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/licenses/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+      "version": "84.2.1"
     },
     {
       "bytes": 1023,
@@ -1427,6 +1504,17 @@
       "wheel_record_sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
     },
     {
+      "archive_sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "bytes": 1089,
+      "component": "setuptools",
+      "path": "LICENSES/setuptools-84.2.1/setuptools/_vendor/platformdirs-4.4.0.dist-info/licenses/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "29e0fd62e929850e86eb28c3fdccf0cefdf4fa94879011cffb3d0d4bed6d4db6",
+      "source_path": "setuptools/_vendor/platformdirs-4.4.0.dist-info/licenses/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+      "version": "84.2.1"
+    },
+    {
       "bytes": 1072,
       "component": "setuptools",
       "path": "LICENSES/setuptools-84.2.1/setuptools/_vendor/tomli-2.4.0.dist-info/licenses/LICENSE",
@@ -1445,6 +1533,28 @@
       "source_url": "https://pypi.org/project/setuptools/84.2.1/",
       "version": "84.2.1",
       "wheel_record_sha256": "30c23618679108f3e8ea1d2a658c7ca417bdfc891c98ef1a89fa4ff0c9828654"
+    },
+    {
+      "archive_sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "bytes": 1076,
+      "component": "setuptools",
+      "path": "LICENSES/setuptools-84.2.1/setuptools/_vendor/zipp-3.23.0.dist-info/licenses/LICENSE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "5a57cb4db85e2a2dd88c290628908add57e3451449e0a9a71fdfb38776fd759d",
+      "source_path": "setuptools/_vendor/zipp-3.23.0.dist-info/licenses/LICENSE",
+      "source_url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+      "version": "84.2.1"
+    },
+    {
+      "archive_sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+      "bytes": 493,
+      "component": "setuptools",
+      "path": "LICENSES/setuptools-84.2.1/setuptools/config/NOTICE",
+      "preparation_note": "existing builder or builder-vendored text; product inclusion is contingent on actual collected runtime code or an explicit complete-builder-notice policy",
+      "sha256": "2dddf08818297a3b89d43d95ff659d8da85741108c9136dfa3a4d856c0623bd8",
+      "source_path": "setuptools/config/NOTICE",
+      "source_url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+      "version": "84.2.1"
     },
     {
       "bytes": 18737,
@@ -1477,17 +1587,17 @@
       "wheel_record_sha256": "130e3a64d5fdd5d096a752694634a7d9df284469de86e5732100268041e3d686"
     },
     {
-      "bytes": 4106,
+      "bytes": 4216,
       "component": "Stock & Sleeve third-party notice index",
       "path": "THIRD_PARTY_NOTICES.txt",
-      "sha256": "e89d7e471c3a573fbfc1ca20e6d95e274e126d300f7e5046f3b93cf19c0361d2",
+      "sha256": "c2801c6d381fa796feb856b891d110491684469b8357960462f358dd01a992f1",
       "source_path": "THIRD_PARTY_NOTICES.template.txt",
       "source_url": null,
       "version": "1"
     }
   ],
   "format_version": 1,
-  "python": "3.12.16",
+  "python": "3.14.10",
   "reviewed_packages": {
     "PyInstaller": "6.22.3",
     "PyYAML": "6.0.3",
@@ -1507,5 +1617,5 @@
     "urllib3": "2.8.0"
   },
   "rust_registry_components": 32,
-  "scope": "Desktop licence notices only; final receiving artifact reconciliation pending."
+  "scope": "Selected Windows CPython 3.14.10 managed runtime notice and reviewed build/runtime source notice inputs. The16 existing reviewed-package version checks are retained;21-wheel build selection remains a separate pinned build-lock role. Supplementary native/source notices are retained without asserting inclusion. Final frozen artifact component/notice reconciliation pending; not a compliance certificate."
 }
