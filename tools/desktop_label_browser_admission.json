@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "execution_hold": "HELD_P3_LAYOUT_FRESH_UI_SCOPE_VIEWPORT_ACCEPTANCE_AND_SEPARATE_ACTIVATION_REQUIRED",
-  "source_inputs_sha256": "53f1d6dbec9bb2233dc7e631071a94984080bff9a8db2b7f4a1babeddc8037eb",
+  "execution_hold": "HELD_DUI06_NATURAL_POLL_PENDING_DATA_REVIEW_FRESH_SCOPE_AND_ACTIVATION",
+  "source_inputs_sha256": "202701748c67592c27196df91cbb3842d2a6d6bfb4549a45a73e186d40bcd813",
   "source_count": 109,
   "expected_ids": [
     "DUI01",

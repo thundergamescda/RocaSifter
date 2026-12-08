@@ -296,6 +296,7 @@ def completed_download_workspace_change(ctx, *, change, prefix):
 
 def same_receipt_download_change(ctx):
     completed_download_workspace_change(ctx, change='same_receipt', prefix='DUI06')
+    ctx.complete_natural_receipt_poll()
 
 
 def device_admin_download_change(ctx):

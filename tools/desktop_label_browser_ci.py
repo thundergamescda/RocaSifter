@@ -171,6 +171,8 @@ class BrowserCase:
         self._requests = {}
         self.setup_contract, self.setup_contracts = None, []
         self.context_close_started_at = None
+        self._dui06_poll_responses = {}
+        self.natural_poll_completion = None
         self.label_requests = []
         self.captures, self.downloads = [], []
         self.presentation_probes = []
@@ -417,6 +419,12 @@ class BrowserCase:
             self.overflow = True
             return
         row['status'] = response.status
+        if (self.case_id == 'DUI06' and row['method'] == 'GET'
+                and row['route'] in ('/api/receipts', '/api/receipts/{receipt}/pricing')):
+            if response.request in self._dui06_poll_responses or len(self._dui06_poll_responses) >= MAX_ROWS:
+                self.overflow = True
+            else:
+                self._dui06_poll_responses[response.request] = response
         headers = response.headers
         row['mime'] = headers.get('content-type', '').split(';', 1)[0].lower()
         row['no_store'] = headers.get('cache-control') == 'no-store'
@@ -744,6 +752,129 @@ class BrowserCase:
             self.presentation_probes.append(probe)
         if failure is not None:
             raise failure
+    def complete_natural_receipt_poll(self):
+        """Observe one ordinary read pair before DUI06 close, without triggering it.
+
+        Observer callback clocks/order are not browser initiator/issuance proof.
+        Later requests remain in the original ledger and final strict oracle.
+        """
+        self.check(self.case_id == 'DUI06' and self.context_close_started_at is None
+                   and len(self.pages) == 1 and self.setup_contract is None
+                   and not self.setup_contracts, 'DUI06_POLL_COMPLETION_BEFORE_CLOSE')
+        started = time.monotonic()
+        deadline = started + 8
+        floor = len(self.network)
+        baseline = self.fixture.durable()
+        proof = {'version': 1, 'status': 'WAITING', 'selection': None,
+            'armed_at': started, 'verified_at': None, 'sequence_floor': floor,
+            'receipts_sequence': None, 'pricing_sequence': None, 'owned_page_id': 0,
+            'receipt_identity_sha256': fingerprint(self.fixture.ident),
+            'wait_calls': 0, 'observations': 0, 'native_request_response_pairs': False,
+            'done_view_visible': False, 'print_enabled': False,
+            'all_observed_http_finished': False, 'observed_http_count': 0,
+            'last_observed_sequence': None, 'durable_unchanged': False}
+        self.natural_poll_completion = proof
+
+        def candidates(route, exact_url):
+            return [(request, row) for request, row in self._requests.items()
+                if row['allowed'] is True and row['method'] == 'GET'
+                and row['resource_type'] == 'fetch' and row['owned_blob'] is False
+                and row['query_present'] is False and row['owned_page_id'] == 0
+                and row['route'] == route and request.url == exact_url
+                and request.frame.page is self.page
+                and self.network[row['sequence']] is row]
+
+        def lists():
+            return candidates('/api/receipts', self.fixture.origin + '/api/receipts')
+
+        def prices():
+            return candidates('/api/receipts/{receipt}/pricing',
+                self.fixture.origin + '/api/receipts/' + self.fixture.ident + '/pricing')
+
+        def completed(pair):
+            if pair is None:
+                return False
+            request, row = pair
+            if row['terminal'] is not None:
+                self.check(row['terminal'] == 'finished' and row['status'] == 200,
+                           'DUI06_SELECTED_POLL_READ_MUST_FINISH_200')
+            response = self._dui06_poll_responses.get(request)
+            return (row['terminal'] == 'finished' and row['status'] == 200
+                and response is not None and response.request is request
+                and response.status == 200 and self._requests.get(request) is row)
+
+        receipt_pair = pricing_pair = None
+        try:
+            active_prices = [pair for pair in prices() if pair[1]['terminal'] is None]
+            active_lists = [pair for pair in lists() if pair[1]['terminal'] is None]
+            self.check(len(active_prices) <= 1 and len(active_lists) <= 1,
+                       'DUI06_AT_MOST_ONE_CURRENT_READ_OF_EACH_KIND')
+            if active_prices:
+                pricing_pair = active_prices[0]
+                earlier = [pair for pair in lists()
+                           if pair[1]['sequence'] < pricing_pair[1]['sequence']]
+                self.check(bool(earlier), 'DUI06_INFLIGHT_PRICING_HAS_OBSERVED_RECEIPTS_READ')
+                receipt_pair = max(earlier, key=lambda pair: pair[1]['sequence'])
+                proof['selection'] = 'INFLIGHT_PRICING'
+            elif active_lists:
+                receipt_pair = active_lists[0]
+                proof['selection'] = 'INFLIGHT_RECEIPTS'
+            else:
+                proof['selection'] = 'FRESH_OBSERVED_NATURAL_ROUND'
+            native_checked = False
+            for observation in range(161):
+                proof['observations'] = observation + 1
+                self.check(time.monotonic() <= deadline and not self.overflow,
+                           'DUI06_POLL_COMPLETION_DEADLINE_AND_LEDGER')
+                self.check(not any(row['terminal'] == 'failed' for row in self.network
+                                   if not row['owned_blob']),
+                           'DUI06_NO_FAILED_HTTP_WHILE_SETTLING')
+                if receipt_pair is None:
+                    new_lists = [pair for pair in lists() if pair[1]['sequence'] >= floor]
+                    if new_lists:
+                        receipt_pair = min(new_lists, key=lambda pair: pair[1]['sequence'])
+                if receipt_pair is not None:
+                    proof['receipts_sequence'] = receipt_pair[1]['sequence']
+                    if pricing_pair is None:
+                        later = [pair for pair in prices()
+                                 if pair[1]['sequence'] > receipt_pair[1]['sequence']]
+                        if later:
+                            pricing_pair = min(later, key=lambda pair: pair[1]['sequence'])
+                    if pricing_pair is not None:
+                        proof['pricing_sequence'] = pricing_pair[1]['sequence']
+                        between = [pair for pair in lists()
+                            if receipt_pair[1]['sequence'] < pair[1]['sequence']
+                            < pricing_pair[1]['sequence']]
+                        self.check(not between, 'DUI06_ONE_ORDERED_RECEIPTS_PRICING_PAIR')
+                pair_done = completed(receipt_pair) and completed(pricing_pair)
+                if pair_done and not native_checked:
+                    proof['done_view_visible'] = self.page.locator('#doneView').is_visible()
+                    proof['print_enabled'] = self.page.locator('#printLabels').is_enabled()
+                    native_checked = True
+                    self.check(proof['done_view_visible'] and proof['print_enabled'],
+                               'DUI06_NATIVE_RECOVERED_WORKSPACE_COMPLETE')
+                http = [row for row in self.network if not row['owned_blob']]
+                if pair_done and native_checked and all(row['terminal'] == 'finished' for row in http):
+                    self.check(time.monotonic() <= deadline
+                               and self.fixture.durable() == baseline,
+                               'DUI06_POLL_READINESS_PRESERVES_DURABLE_PAIR')
+                    proof.update(status='PASS', verified_at=time.monotonic(),
+                        native_request_response_pairs=True, all_observed_http_finished=True,
+                        observed_http_count=len(http),
+                        last_observed_sequence=len(self.network) - 1, durable_unchanged=True)
+                    self.check(True, 'DUI06_ORIGINAL_NATURAL_READ_ROUND_FINISHED_BEFORE_CLOSE')
+                    return
+                if observation == 160:
+                    break
+                proof['wait_calls'] += 1
+                self.page.wait_for_timeout(50)
+            self.check(False, 'DUI06_NATURAL_POLL_COMPLETION_REQUIRED')
+        except BaseException:
+            proof['status'] = 'FAIL'
+            proof['verified_at'] = time.monotonic()
+            raise
+
+
     def download(self, page, kind):
         from contextlib import closing
         import pypdfium2 as pdfium
@@ -811,6 +942,7 @@ class BrowserCase:
         return copy.deepcopy({'network': self.network, 'console': self.console,
             'errors': self.errors, 'overflow': self.overflow, 'captures': self.captures,
             'presentation_probes': self.presentation_probes,
+            'natural_poll_completion': self.natural_poll_completion,
             'downloads': self.downloads, 'download_events': self.download_events,
             'expected_download_active': self._expected_download is not None,
             'context_closed': self.context_closed,
@@ -1594,6 +1726,7 @@ def _run_browser_suite(browser, runtime_identity):
             errors.append({'id': row['id'], 'rows': final['errors']})
             captures.extend(final['captures'])
             row['presentation_probes'] = final['presentation_probes']
+            row['natural_poll_completion'] = copy.deepcopy(final['natural_poll_completion'])
             downloads.extend({'id': row['id'], **d} for d in final['downloads'])
             download_events.extend({'id': row['id'], **event} for event in final['download_events'])
             try:

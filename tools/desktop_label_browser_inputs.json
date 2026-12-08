@@ -265,8 +265,8 @@
     },
     {
       "path": "tools/desktop_label_browser_cases.py",
-      "bytes": 61731,
-      "sha256": "9878b2a3ac35ac1108ae3ff7e959d0fbb68a37ceb2fccfe380c2b10f14c07315"
+      "bytes": 61771,
+      "sha256": "f7b40f88b01cb3490c3f809f05333a8606f254a7ed27d71b8bb6aeb087a10828"
     },
     {
       "path": "station_receiving_reference_retirement.py",
@@ -535,8 +535,8 @@
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 110702,
-      "sha256": "0299d69c4bea5b603e6223d8a2c5816131fa231b4de8b898dfbdfbd6a61f5370"
+      "bytes": 118490,
+      "sha256": "0757e91987a4db61f0038bf363192d52a5476a90b657da77b83f197eb017f52c"
     },
     {
       "path": "test_station_mfa.py",
