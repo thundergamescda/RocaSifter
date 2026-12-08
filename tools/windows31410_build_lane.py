@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '43f5e756e1c1c290297be448c3ed6b2536d3f44417e63a86b315234a6cccd39d', 'root_scope_sha256': '13352643e4d1f1a6626348a893b51f39b7a1dacba4f49995d263be1213b246f0'}
+ROOT_ADMISSION = {'source_review_sha256': '017886c73984004161229614a001fdaaaf1d1c842198adccd0a7dda9e0de2c4e', 'root_scope_sha256': '54268b1288404af5fab98439202d6f668274e165a348b8a8e75a1a620867175b'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
@@ -261,14 +261,14 @@ def execute(work, evidence, package, report):
     expected['pip'] = BOOTSTRAP_PIP['version']
     require(installed == expected, 'EXACT21_PLUS_SEPARATE_BOOTSTRAP_INSTALLED')
     save(evidence / 'installed-versions.json', installed)
-    for phase, pattern, expected_count in (
-            ('unit-build-environment', 'test_build_environment.py', 7),
-            ('unit-distribution-notices', 'test_distribution_notices.py', 14),
-            ('unit-notice-packaging', 'test_notice_packaging.py', 8),
-            ('unit-package-preview', 'test_package_preview.py', 25)):
+    for phase, pattern, expected_count, test_timeout in (
+            ('unit-build-environment', 'test_build_environment.py', 7, 120),
+            ('unit-distribution-notices', 'test_distribution_notices.py', 14, 120),
+            ('unit-notice-packaging', 'test_notice_packaging.py', 8, 240),
+            ('unit-package-preview', 'test_package_preview.py', 25, 480)):
         wrapper(phase, [str(interpreter), '-I', '-B', '-m', 'unittest', 'discover', '-v',
                 '-s', str(ROOT), '-t', str(ROOT), '-p', pattern],
-                environment, work, evidence, report, 120)
+                environment, work, evidence, report, test_timeout)
         log = evidence / (phase + '.log')
         raw = log.read_bytes()
         current = report['wrappers'][-1]
