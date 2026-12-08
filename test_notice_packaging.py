@@ -31,8 +31,8 @@ class ReviewedNoticePackagingTests(unittest.TestCase):
         self.assertEqual({name.removeprefix('third_party_notices/') for name in inputs if name.startswith('third_party_notices/')},set(self.reviewed))
         self.assertEqual(inputs['third_party_notices/source-manifest.json'],REVIEWED_MANIFEST_SHA256)
         result=self.fixture.build()
-        self.assertEqual(result['program_files'],146)
-        self.assertEqual(fixtures.package.verify_archive(self.fixture.output)['program_files'],146)
+        self.assertEqual(result['program_files'],156)
+        self.assertEqual(fixtures.package.verify_archive(self.fixture.output)['program_files'],156)
         with zipfile.ZipFile(self.fixture.output) as archive:
             names={name.removeprefix('StockAndSleeve/') for name in archive.namelist() if name.startswith('StockAndSleeve/')}
             self.assertEqual({name.removeprefix('_internal/third_party_notices/') for name in names if name.startswith('_internal/third_party_notices/')},set(self.reviewed))

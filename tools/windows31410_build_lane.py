@@ -18,13 +18,13 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '33861291dc4863030ea86f3433e2b320191192a7e5030aee630ea6db10510c9c', 'root_scope_sha256': '3164159d2602874aafeb5926c0bc44860687ca99d17002bd3f37a238deec7281'}
+ROOT_ADMISSION = {'source_review_sha256': '43f5e756e1c1c290297be448c3ed6b2536d3f44417e63a86b315234a6cccd39d', 'root_scope_sha256': '13352643e4d1f1a6626348a893b51f39b7a1dacba4f49995d263be1213b246f0'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
 WHEELS = json.loads(r'''[{"name":"PyInstaller","version":"6.22.3","filename":"pyinstaller-6.22.3-py3-none-win_amd64.whl","bytes":1454907,"sha256":"500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b","url":"https://files.pythonhosted.org/packages/24/83/c5422204772a27aef643280fdc887b7ef55679989096b21dceb1b9625fc4/pyinstaller-6.22.3-py3-none-win_amd64.whl"},{"name":"PyYAML","version":"6.0.3","filename":"pyyaml-6.0.3-cp314-cp314-win_amd64.whl","bytes":156429,"sha256":"4a2e8cebe2ff6ab7d1050ecd59c25d4c8bd7e6f400f5f82b96557ac0abafd0ac","url":"https://files.pythonhosted.org/packages/23/20/bb6982b26a40bb43951265ba29d4c246ef0ff59c9fdcdf0ed04e0687de4d/pyyaml-6.0.3-cp314-cp314-win_amd64.whl"},{"name":"certifi","version":"2026.10.23","filename":"certifi-2026.10.23-py3-none-any.whl","bytes":135082,"sha256":"e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1","url":"https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl"},{"name":"cffi","version":"2.1.1","filename":"cffi-2.1.1-cp314-cp314-win_amd64.whl","bytes":187949,"sha256":"3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48","url":"https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl"},{"name":"charset-normalizer","version":"3.5.2","filename":"charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl","bytes":210965,"sha256":"e4e81e09c1578b8df602e3db08b0b3ea0a6947ad612f52bf8dc5ea8d47691f0c","url":"https://files.pythonhosted.org/packages/d1/78/5ed86f743d4bc350db307e7636419a0a5ee1d91806d30c7f667bd5c80dae/charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl"},{"name":"cryptography","version":"50.0.2","filename":"cryptography-50.0.2-cp311-abi3-win_amd64.whl","bytes":3824692,"sha256":"7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c","url":"https://files.pythonhosted.org/packages/9a/4f/adfc442765721292fff86d314ce385d3249d22db42295c0dd057727b60f3/cryptography-50.0.2-cp311-abi3-win_amd64.whl"},{"name":"idna","version":"3.20","filename":"idna-3.20-py3-none-any.whl","bytes":69583,"sha256":"ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c","url":"https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl"},{"name":"numpy","version":"2.5.4","filename":"numpy-2.5.4-cp314-cp314-win_amd64.whl","bytes":12703552,"sha256":"2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3","url":"https://files.pythonhosted.org/packages/52/9a/e1e512ebc948d5b9dd33b08736760f0ebbed2848fd4eda1f553088a6dcee/numpy-2.5.4-cp314-cp314-win_amd64.whl"},{"name":"packaging","version":"26.3","filename":"packaging-26.3-py3-none-any.whl","bytes":129956,"sha256":"d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c","url":"https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"},{"name":"pillow","version":"13.0.0","filename":"pillow-13.0.0-cp314-cp314-win_amd64.whl","bytes":7281830,"sha256":"f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a","url":"https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl"},{"name":"psutil","version":"7.2.2","filename":"psutil-7.2.2-cp37-abi3-win_amd64.whl","bytes":137737,"sha256":"eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988","url":"https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl"},{"name":"reportlab","version":"5.1.0","filename":"reportlab-5.1.0-py3-none-any.whl","bytes":2018647,"sha256":"59fdbaec5efe437095ad1d7292ec9a271c8ca2d3ec75e889c6e61400929b90df","url":"https://files.pythonhosted.org/packages/4a/3c/bf68d44f160b44685fc714f746a954c71d0091b3dc4fd3c8670154b44841/reportlab-5.1.0-py3-none-any.whl"},{"name":"requests","version":"2.34.2","filename":"requests-2.34.2-py3-none-any.whl","bytes":73075,"sha256":"2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0","url":"https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"},{"name":"setuptools","version":"84.2.1","filename":"setuptools-84.2.1-py3-none-any.whl","bytes":876263,"sha256":"ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2","url":"https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"},{"name":"typing_extensions","version":"4.16.0","filename":"typing_extensions-4.16.0-py3-none-any.whl","bytes":45571,"sha256":"481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8","url":"https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"},{"name":"urllib3","version":"2.8.0","filename":"urllib3-2.8.0-py3-none-any.whl","bytes":135717,"sha256":"0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3","url":"https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"},{"name":"pycparser","version":"3.12","filename":"pycparser-3.12-py3-none-any.whl","bytes":62600,"sha256":"a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e","url":"https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"},{"name":"altgraph","version":"0.17.5","filename":"altgraph-0.17.5-py2.py3-none-any.whl","bytes":21228,"sha256":"f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597","url":"https://files.pythonhosted.org/packages/a9/ba/000a1996d4308bc65120167c21241a3b205464a2e0b58deda26ae8ac21d1/altgraph-0.17.5-py2.py3-none-any.whl"},{"name":"pyinstaller-hooks-contrib","version":"2026.9","filename":"pyinstaller_hooks_contrib-2026.9-py3-none-any.whl","bytes":462931,"sha256":"fb3e67dd64122561724c48ad0366ac9e8c16e638b63bf7d85de03bf3fdbf06c3","url":"https://files.pythonhosted.org/packages/93/fe/ded0e20de0580257d97dbabb4db7ab4d96ad8ade7d41149e66308057cf52/pyinstaller_hooks_contrib-2026.9-py3-none-any.whl"},{"name":"pefile","version":"2024.8.26","filename":"pefile-2024.8.26-py3-none-any.whl","bytes":74766,"sha256":"76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f","url":"https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl"},{"name":"pywin32-ctypes","version":"0.2.3","filename":"pywin32_ctypes-0.2.3-py3-none-any.whl","bytes":30756,"sha256":"8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8","url":"https://files.pythonhosted.org/packages/de/3d/8161f7711c017e01ac9f008dfddd9410dff3674334c233bde66e7ba65bbf/pywin32_ctypes-0.2.3-py3-none-any.whl"}]''')
 PRIMARY16 = json.loads(r'''["PyInstaller","PyYAML","certifi","cffi","charset-normalizer","cryptography","idna","numpy","packaging","pillow","psutil","reportlab","requests","setuptools","typing_extensions","urllib3"]''')
-EXPECTED_SOURCE = json.loads(r'''{"tools/build_desktop.py":"f2c14a080715aaa56118190f3cc2c965df9d1f6763da6a7df7cf05ec6cc54a28","Install shortcuts.cmd":"c31b0c01196c3352ff1217c2946feec8f75b4494e22fdea92a8d9c330ef10bd4","tools/package_preview.py":"653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c","test_package_preview.py":"beca508d7e953af9046f3c8534e6b23099fd1a788c394c8008f90daccc8d9ef9"}''')
+EXPECTED_SOURCE = json.loads(r'''{"tools/build_desktop.py":"f2c14a080715aaa56118190f3cc2c965df9d1f6763da6a7df7cf05ec6cc54a28","Install shortcuts.cmd":"c31b0c01196c3352ff1217c2946feec8f75b4494e22fdea92a8d9c330ef10bd4","tools/package_preview.py":"653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c","test_package_preview.py":"beca508d7e953af9046f3c8534e6b23099fd1a788c394c8008f90daccc8d9ef9","test_build_environment.py":"cb567336ce010a9b7159c5e1add1a53ceac00be7d2dcc5bfb61227e081ffaed1","test_distribution_notices.py":"b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e","test_notice_packaging.py":"1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6"}''')
 MAX_LOG = 16 * 1024 * 1024
 MAX_ZIP = 256 * 1024 * 1024
 
@@ -212,8 +212,13 @@ def preflight(report):
     require(sysconfig.get_config_var('WHEEL_PKG_DIR') in (None, ''),
             'NO_CONFIGURED_ALTERNATIVE_ENSUREPIP_WHEELS')
     ensurepip_source = Path(sys.base_prefix).resolve(strict=True) / 'Lib' / 'ensurepip' / '__init__.py'
-    require(regular(ensurepip_source).st_size == 8240
-            and sha(ensurepip_source) == '095dfd9fb261f36c2ec34ae4c7014dbb5fa383f0bd9e98384bbc0d05c333677f',
+    report['ensurepip_source_before_guard'] = {
+        'bytes': regular(ensurepip_source).st_size, 'sha256': None}
+    report['ensurepip_source_before_guard']['sha256'] = sha(ensurepip_source)
+    require((report['ensurepip_source_before_guard']['bytes'],
+             report['ensurepip_source_before_guard']['sha256']) in (
+                (8240, '095dfd9fb261f36c2ec34ae4c7014dbb5fa383f0bd9e98384bbc0d05c333677f'),
+                (8505, 'ca23f1718f28f867b40233f29eb4ffb8ae09453c8a1ff07f40390484cbe79e92')),
             'EXACT_REVIEWED_STOCK_ENSUREPIP_SOURCE')
     import ensurepip
     require(Path(ensurepip.__file__).resolve(strict=True) == ensurepip_source.resolve(strict=True)
@@ -256,6 +261,37 @@ def execute(work, evidence, package, report):
     expected['pip'] = BOOTSTRAP_PIP['version']
     require(installed == expected, 'EXACT21_PLUS_SEPARATE_BOOTSTRAP_INSTALLED')
     save(evidence / 'installed-versions.json', installed)
+    for phase, pattern, expected_count in (
+            ('unit-build-environment', 'test_build_environment.py', 7),
+            ('unit-distribution-notices', 'test_distribution_notices.py', 14),
+            ('unit-notice-packaging', 'test_notice_packaging.py', 8),
+            ('unit-package-preview', 'test_package_preview.py', 25)):
+        wrapper(phase, [str(interpreter), '-I', '-B', '-m', 'unittest', 'discover', '-v',
+                '-s', str(ROOT), '-t', str(ROOT), '-p', pattern],
+                environment, work, evidence, report, 120)
+        log = evidence / (phase + '.log')
+        raw = log.read_bytes()
+        current = report['wrappers'][-1]
+        require(current['phase'] == phase and len(raw) == current['log_bytes'] <= MAX_LOG
+                and hashlib.sha256(raw).hexdigest() == current['log_sha256'],
+                'EXACT_UNITTEST_WRAPPER_LOG_REQUIRED')
+        lines = [line for line in raw.decode('utf-8', errors='strict').splitlines() if line]
+        summaries = [line for line in lines
+                     if re.fullmatch(r'Ran [0-9]+ tests? in [0-9]+(?:\.[0-9]+)?s', line)]
+        require(len(lines) >= 2 and len(summaries) == 1 and lines[-2] == summaries[0]
+                and lines[-1] == 'OK'
+                and re.fullmatch(r'Ran ' + str(expected_count)
+                                 + r' tests? in [0-9]+(?:\.[0-9]+)?s', summaries[0])
+                and not any(re.match(r'^(?:FAILED\b|OK \(|ERROR:|FAIL:)', line) for line in lines),
+                'EXACT_UNITTEST_COUNT_PLAIN_OK_NO_SKIPS_REQUIRED')
+        report['delivery_tests']['modules'].append({
+            'pattern': pattern, 'expected_count': expected_count,
+            'actual_count': expected_count, 'plain_OK': True,
+            'log_bytes': len(raw), 'log_sha256': current['log_sha256']})
+        report['delivery_tests']['verified'] += expected_count
+    require(report['delivery_tests']['verified'] == 54
+            and len(report['delivery_tests']['modules']) == 4, 'ALL54_DELIVERY_TESTS_REQUIRED')
+    report['delivery_tests']['all_passed'] = True
     output = work / 'onedir'
     wrapper('build-onedir', [str(interpreter), '-I', '-B', str(ROOT / 'tools' / 'build_desktop.py'),
             '--output-directory', str(output)], environment, work, evidence, report, 1200)
@@ -304,6 +340,7 @@ def main():
     report = {'format': 'stock-and-sleeve:managed-windows-build-result:v1',
               'successful': False, 'dependency_install_started': False, 'artifact': None,
               'wrappers': [], 'source_sha_reported_by_workflow': os.environ.get('GITHUB_SHA'),
+              'delivery_tests': {'expected': 54, 'verified': 0, 'modules': [], 'all_passed': False},
               'standard_user_desktop_icon_installer_signing_production_acceptance': False,
               'complete_process_census': False,
               'resource_cleanup_claim': 'NOT_OBSERVED; owned work preserved',

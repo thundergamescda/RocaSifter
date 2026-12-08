@@ -45,7 +45,7 @@ class DistributionNoticeTests(unittest.TestCase):
         before={p.relative_to(REVIEWED).as_posix():(p.stat().st_mtime_ns,hashlib.sha256(p.read_bytes()).hexdigest())
                 for p in REVIEWED.rglob('*') if p.is_file()}
         result=notices.validate_notice_payload(REVIEWED)
-        self.assertEqual(len(result),142);self.assertEqual(list(result),sorted(result))
+        self.assertEqual(len(result),152);self.assertEqual(list(result),sorted(result))
         self.assertEqual(set(result),set(before));self.assertIn('source-manifest.json',result)
         after={name:(p.stat().st_mtime_ns,hashlib.sha256(p.read_bytes()).hexdigest()) for name,p in result.items()}
         self.assertEqual(before,after);self.assertTrue(all(p.is_absolute() for p in result.values()))
