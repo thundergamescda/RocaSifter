@@ -3,8 +3,8 @@
   "execution_hold": null,
   "host_execution_admitted": true,
   "source_manifest_sha256": "f4b83d811623033a69bc0a619f40f46501d401ca6364b38cf7b09fde21fb146c",
-  "source_review_sha256": "35204a34f813df2361b4be7c407933c05310e303fbd24253334e75cfd010d6db",
+  "source_review_sha256": "a81e72ade89174669452c6d5575f423eeb8863f2515ef23c5d040ce8ea9837ad",
   "runtime_source_review_sha256": "ee3bab3c29399d8f90d2dc36b541332ed9aa774c1095643c9c8dc0fb3077225b",
-  "node_api_scope_sha256": "35204a34f813df2361b4be7c407933c05310e303fbd24253334e75cfd010d6db",
+  "node_api_scope_sha256": "a81e72ade89174669452c6d5575f423eeb8863f2515ef23c5d040ce8ea9837ad",
   "foundation_scope": "fresh-github-ubuntu24-preinstalled-chrome-functional-only"
 }
