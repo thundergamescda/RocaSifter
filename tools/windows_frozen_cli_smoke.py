@@ -107,9 +107,21 @@ def _read(path, limit):
     after = _normal(path)
     fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
               'st_mtime_ns', 'st_ctime_ns')
+    # CPython Windows path stat exposes creation time as ctime and adds
+    # suffix-derived execute bits; descriptor stat exposes ChangeTime and
+    # attribute-derived mode. Preserve every field within each API.
+    path_stable = all(getattr(before, key) == getattr(after, key) for key in fields)
+    descriptor_stable = all(getattr(opened, key) == getattr(finished, key)
+                            for key in fields)
+    cross_fields = fields
+    if os.name == 'nt':
+        cross_fields = ('st_dev', 'st_ino', 'st_nlink', 'st_size',
+                        'st_mtime_ns', 'st_birthtime_ns')
     require(len(raw) == before.st_size <= limit
+            and path_stable and descriptor_stable
+            and stat.S_ISREG(opened.st_mode) and stat.S_ISREG(finished.st_mode)
             and all(getattr(before, key) == getattr(item, key)
-                    for key in fields for item in (opened, finished, after)),
+                    for key in cross_fields for item in (opened, finished, after)),
             'FILE_READ_BOOKEND_CHANGED')
     return raw
 

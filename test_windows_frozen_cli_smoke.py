@@ -103,6 +103,7 @@ class FrozenCLIControlValidationTests(unittest.TestCase):
             root = Path(folder)
             item = root / 'owned-fixture.txt'
             item.write_bytes(b'ABCD')
+            (root / 'owned-inert-fixture.exe').write_bytes(b'INERT')
             before = smoke._tree(root, 16, 32, 4)
             self.assertEqual(smoke._tree(root, 16, 32, 4), before)
             item.write_bytes(b'WXYZ')
