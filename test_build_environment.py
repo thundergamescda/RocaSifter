@@ -43,16 +43,20 @@ class BuildEnvironmentTests(unittest.TestCase):
         self.assertEqual(environment['WINDIR'], str(self.windows))
         self.assertEqual(environment['COMSPEC'], str(self.windows / 'System32' / 'cmd.exe'))
         self.assertEqual(environment['TEMP'], str(self.root))
+        self.assertEqual(build.build_command()[:4],
+                         [str(self.executable), '-B', '-m', 'PyInstaller'])
 
     def test_python_and_frozen_process_overrides_are_not_inherited(self):
         inherited = {'Path': 'C:\\Fictional-Ambient', 'PYTHONPATH': 'fictional-private-modules',
                      'pythonhome': 'fictional-other-runtime', 'PYTHONWARNINGS': 'ignore',
+                     'pythonDontWriteByteCode': '0', 'PYTHONPYCACHEPREFIX': 'fictional-other-cache',
                      '_PYI_APPLICATION_HOME_DIR': 'fictional-other-app', '_MEIPASS2': 'fictional-other-app',
                      'PYINSTALLER_CONFIG_DIR': 'fictional-other-cache', 'TMP': str(self.root)}
         with patch.dict(os.environ, inherited, clear=True):
             environment = build.build_environment()
         self.assertEqual({key: value for key, value in environment.items() if key.upper().startswith('PYTHON')},
-                         {'PYTHONNOUSERSITE': '1', 'PYTHONUTF8': '1'})
+                         {'PYTHONNOUSERSITE': '1', 'PYTHONUTF8': '1',
+                          'PYTHONDONTWRITEBYTECODE': '1'})
         for key in inherited:
             if key != 'TMP':
                 self.assertNotIn(key, environment)

@@ -43,7 +43,8 @@ def build_environment():
     environment.update(PATH=os.pathsep.join(dict.fromkeys(map(str, directories))),
                        SystemRoot=str(system), WINDIR=str(system),
                        COMSPEC=str(system / 'System32' / 'cmd.exe'),
-                       PYTHONNOUSERSITE='1', PYTHONUTF8='1')
+                       PYTHONNOUSERSITE='1', PYTHONUTF8='1',
+                       PYTHONDONTWRITEBYTECODE='1')
     return environment
 
 
@@ -61,7 +62,7 @@ def run_compiler(command, environment):
 
 
 def build_command(output_directory=None,build_manifest=None):
-    command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean',
+    command = [sys.executable, '-B', '-m', 'PyInstaller', '--noconfirm', '--clean',
                '--onedir', '--windowed', '--name', 'StockAndSleeve',
                '--icon', str(ROOT / 'assets' / 'stock-and-sleeve.ico'),
                '--distpath', str(output_directory or ROOT / 'dist' / 'preview'), '--workpath', str(ROOT / 'build' / ('desktop-' + uuid.uuid4().hex[:8])),
