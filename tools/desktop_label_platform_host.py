@@ -609,15 +609,22 @@ def validate_evidence(evidence):
     # Closed geometry-only evidence; original cases and every original final gate remain required.
     probe_keys = {'hook', 'status', 'restore_setter_completed', 'resize_calls', 'geometry_calls',
                   'press_calls', 'scroll_into_view_calls', 'captures', 'geometry',
-                  'warning_length', 'warning_sha256', 'elapsed_seconds'}
+                 'wait_calls', 'settlement_samples',
+                 'warning_length', 'warning_sha256', 'elapsed_seconds'}
+    presentation_geometry_total, presentation_wait_total = 0, 0
     for case in summary['cases']:
         records = case.get('presentation_probes', [])
         check(type(records) is list and len(records) == (1 if case['id'] in ('DUI01', 'DUI02') else 0),
               'EXACT_TWO_PRESENTATION_PROBE_OWNERS')
         for probe in records:
             hook = 'DUI01_done' if case['id'] == 'DUI01' else 'DUI02_denied'
-            counts = (2, 6, 0, 0) if case['id'] == 'DUI01' else (3, 18, 2, 1)
-            check(type(probe) is dict and set(probe) == probe_keys and probe['hook'] == hook
+            check(type(probe) is dict and set(probe) == probe_keys
+                  and type(probe['wait_calls']) is int
+                  and 0 <= probe['wait_calls'] <= (0 if case['id'] == 'DUI01' else 8),
+                  'EXACT_FINITE_PRESENTATION_PROBE_FACTS')
+            waits = probe['wait_calls']
+            counts = (2, 6, 0, 0) if case['id'] == 'DUI01' else (3, 18 + 2 * waits, 2, 1)
+            check(probe['hook'] == hook
                   and probe['status'] == 'PASS' and probe['restore_setter_completed'] is True
                   and all(type(probe[k]) is int for k in ('resize_calls', 'geometry_calls', 'press_calls', 'scroll_into_view_calls'))
                   and tuple(probe[k] for k in ('resize_calls', 'geometry_calls', 'press_calls', 'scroll_into_view_calls')) == counts
@@ -634,10 +641,49 @@ def validate_evidence(evidence):
                       and all(type(value) in (int, float) and -1000000 < value < 1000000 for value in geometry['rect'].values())
                       and geometry['rect']['width'] > 0 and geometry['rect']['height'] > 0,
                       'BOUNDED_CLOSED_PRESENTATION_GEOMETRY')
+            expected_order = (
+                (('done_notice', 'main'), ('done_notice', 'toast'), ('done_notice', 'pdf'),
+                 ('done_notice', 'row_count'), ('done_clear', 'main'), ('done_clear', 'pdf'))
+                if case['id'] == 'DUI01' else
+                (('narrow', 'main'), ('narrow', 'toast'), ('narrow', 'layout'),
+                 ('narrow', 'resolution'), ('narrow', 'start'), ('narrow', 'count'),
+                 ('narrow', 'checkbox'), ('narrow', 'checkbox_label'), ('narrow', 'recovery'),
+                 ('narrow', 'primary'), ('narrow_scrolled', 'main'), ('narrow_scrolled', 'toast'),
+                 ('narrow_scrolled', 'primary'), ('short_notice', 'main'), ('short_notice', 'shell'),
+                 ('short_notice', 'toast'))
+                + (('short_workspace', 'main'), ('short_workspace', 'primary')) * (waits + 1))
+            check(tuple((row['phase'], row['element']) for row in probe['geometry']) == expected_order,
+                  'EXACT_PRESENTATION_GEOMETRY_COUNT')
+            samples = probe['settlement_samples']
+            check(type(samples) is list and len(samples) == (0 if case['id'] == 'DUI01' else waits + 1),
+                  'EXACT_FINITE_PRESENTATION_PROBE_FACTS')
+            previous_elapsed = -1
+            for index, sample in enumerate(samples):
+                check(type(sample) is dict and set(sample) == {'index', 'wait_calls', 'geometry_start', 'elapsed_seconds'}
+                      and all(type(sample[key]) is int for key in ('index', 'wait_calls', 'geometry_start'))
+                      and sample['index'] == sample['wait_calls'] == index
+                      and sample['geometry_start'] == 16 + 2 * index
+                      and type(sample['elapsed_seconds']) in (int, float)
+                      and 0 <= sample['elapsed_seconds'] <= probe['elapsed_seconds']
+                      and sample['elapsed_seconds'] >= previous_elapsed,
+                      'EXACT_FINITE_PRESENTATION_PROBE_FACTS')
+                previous_elapsed = sample['elapsed_seconds']
+            if case['id'] == 'DUI02':
+                main = probe['geometry'][-2]['rect']
+                primary = probe['geometry'][-1]['rect']
+                check(all(primary['x'] >= bounds['x'] - 1 and primary['y'] >= bounds['y'] - 1
+                          and primary['x'] + primary['width'] <= bounds['x'] + bounds['width'] + 1
+                          and primary['y'] + primary['height'] <= bounds['y'] + bounds['height'] + 1
+                          for bounds in (main, {'x': 0, 'y': 0, 'width': 390, 'height': 480})),
+                      'EXACT_FINITE_PRESENTATION_PROBE_FACTS')
+            presentation_geometry_total += counts[1]
+            presentation_wait_total += waits
             check((case['id'] == 'DUI01' and probe['warning_length'] == 0 and probe['warning_sha256'] is None)
                   or (case['id'] == 'DUI02' and type(probe['warning_length']) is int
                       and 0 < probe['warning_length'] <= 4096 and digest(probe['warning_sha256'])),
                   'TESTED_REAL_WARNING_METADATA_ONLY')
+    check(presentation_geometry_total == 24 + 2 * presentation_wait_total <= 40
+          and presentation_wait_total <= 8, 'EXACT_FINITE_PRESENTATION_PROBE_FACTS')
     extra = [row for row in summary['cases'] if row['id'] in AUTH_SETUP_IDS]
     check(len(extra) == 2 and all(row['auth_setup']['zero_render_workers'] is True
           and row['auth_setup']['facts']['financial_unchanged'] is True

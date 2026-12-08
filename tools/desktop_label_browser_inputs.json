@@ -535,8 +535,8 @@
     },
     {
       "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 109406,
-      "sha256": "5d62812651ace326ec9c2b7022afc77a85596397067b2d63daecd0de199f2227"
+      "bytes": 110702,
+      "sha256": "0299d69c4bea5b603e6223d8a2c5816131fa231b4de8b898dfbdfbd6a61f5370"
     },
     {
       "path": "test_station_mfa.py",
@@ -549,9 +549,34 @@
       "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
     }
   ],
-  "parent_binding_sha256": "4d89311a0b2467cc81890015be370a68859409d9d0ce1510adb780f41db48aad",
+  "parent_binding_sha256": "4061091cc3de77c38466780fc56a31bc3cf5939ac9df1cd6959db932dc983331",
   "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE",
   "source_provenance": {
+  "functional_commit": "13dd322e7bd2f8a6d0d8c7c2a5c5f90f53594914",
+  "functional_tree": "fe09d4a090590b418a3a4827c75652de97cc76d8",
+  "parent_binding_sha256_mean": "Referenced immutable actual13dd canonical tree capsule SHA; provenance only, not an executable parent guard.",
+  "canonical_tree_capsule": {
+    "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui-p3-one-additional-initial-exact-two-metadata-source-candidate-20261207-r1\\ACTUAL_COMPLETE_TREE_TOOL_CAPSULE.json",
+    "bytes": 489217,
+    "sha256": "4061091cc3de77c38466780fc56a31bc3cf5939ac9df1cd6959db932dc983331",
+    "git_blob_sha1": "c2a026450c60101f0bd0e317b9e941f8348e1122"
+  },
+  "current_canonical_rows": 108,
+  "private_source_rows": 1,
+  "private_source_package": {
+    "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui-p3-short-workspace-bounded-settlement-source-candidate-20261207-r2\\SOURCE_REVIEW_PACKAGE.json",
+    "bytes": 11482,
+    "sha256": "7dc3a06ff65224a47c5b0cdaed049407243d4320f0238a8f813d55253e783ff0",
+    "git_blob_sha1": "cabcfb80977f08ed6d01f3482450ac98b5e9268f"
+  },
+  "private_source_review": {
+    "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui-p3-short-settlement-r2-independent-source-closure-20261207-r1\\REVIEW.json",
+    "bytes": 12315,
+    "sha256": "a42d361fc0fbd8e77e33d0d83642e5f32cfe2d36a7ed2c80ff1820a81464e348",
+    "git_blob_sha1": "207da3b61cbd728fcaee51c3017cef45e44d1d16"
+  },
+  "external_sources": "Only exactR2 HOST is external to109 and pinned by staticHOST. Existingc839 runtimehelper remains external/unchanged, retained in platform/staticHOST. No new selected path.",
+  "prior_input_provenance_history_only": {
     "functional_commit": "2f3da7ee7e0928adee692b6e0d4e1b308f35687d",
     "functional_tree": "4aee179cf27b44b9128b70faf42d75ee3e4d36be",
     "parent_binding_sha256_mean": "Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.",
@@ -775,5 +800,9 @@
     "no_WORK_checkpoint_created_or_written": true,
     "external_parent_condition": "Root must verify actual complete695 selection and soleparent2f3da7ee7e0928adee692b6e0d4e1b308f35687d before a later one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
     "review": "HELD12 source WIP. Product3 sourceGO is retained. New CI/HOST/helper source and71-operation composition need independent review, then fresh exact four-API viewport scope and separate Root activation. No consumed authority reused."
-  }
+  },
+  "no_WORK_checkpoint_created_or_written": true,
+  "external_parent_condition": "Root must verify actual complete695 selection and soleparent13dd322e7bd2f8a6d0d8c7c2a5c5f90f53594914 before ONE later fresh initial UI ref. Existing UI workflow/preparer implements no fixed-parent literal.",
+  "review": "HELD bounded-P3 settlement source. ExactR2sourceGOa42 retained as source facts; independent composed metadata review, fresh finite wait/bbox/API scope and separateRoot activation required. Consumeda81e execution authority is not reused."
+}
 }

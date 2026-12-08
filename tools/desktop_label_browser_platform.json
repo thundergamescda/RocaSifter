@@ -8,7 +8,7 @@
   "native_image_flags_inherited": false,
   "browser_path": "/opt/google/chrome/chrome",
   "browser_version_pattern": "(?:157\\.[0-9]+\\.[0-9]+\\.[0-9]+|158\\.0\\.8127\\.(?:36|88))",
-  "source_inputs_sha256": "d72483a2bcfdb9f32cbb026529f2328129eec46bcc44b886322de9d0e3d4efa4",
+  "source_inputs_sha256": "53f1d6dbec9bb2233dc7e631071a94984080bff9a8db2b7f4a1babeddc8037eb",
   "installed_files_sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96",
   "runtime_source_files": [
     {
@@ -29,7 +29,7 @@
     {
       "name": "desktop_label_browser_admission.json",
       "bytes": 1600,
-      "sha256": "19073536da63e576c808fc41ac53d72f32852ecde3670178e613ca4dd6220401"
+      "sha256": "e7140b867d9f049b23ec3c8a499d2fea412de6477253efe2611e7a7b54df5fdc"
     }
   ],
   "observations_are_not_immutable_shipping_graph": true,

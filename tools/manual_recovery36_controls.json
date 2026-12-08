@@ -39,8 +39,8 @@
     },
     {
       "path": "tools/manual_recovery36_inputs.json",
-      "bytes": 18931,
-      "sha256": "f660cdb03235d927d8edd85295023c6fa2ff54cfd1d0cf2601d5b1545802b308"
+      "bytes": 18933,
+      "sha256": "e3df6c8797b8b4af7ecfe7ee79e3234c0846245210cd860afe6f1c6dfd5799cb"
     },
     {
       "path": "tools/manual_recovery36_cases.json",

@@ -2,7 +2,7 @@
   "format": "stock-and-sleeve:scanner-intake79-root-grant:v1",
   "execution_hold": "SOURCE_ONLY_TWO_AUTH_TRANSITIONS_PENDING_ROOT_REVIEW_AND_FRESH_SCOPE",
   "host_execution_admitted": false,
-  "controls_sha256": "a84ae9d48c4280b0b3cf46726f55c58231f9a01c59d1aeaa19269757b434c6d3",
+  "controls_sha256": "2614529f159ab6ee9e8ce3cea37ff84091c74076fa2eb503bc475dd448232013",
   "source_review_sha256": null,
   "runtime_source_review_sha256": null,
   "foundation_scope": "fresh-github-ubuntu24-scanner-intake79-functional-only"

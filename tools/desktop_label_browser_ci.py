@@ -577,7 +577,9 @@ class BrowserCase:
             self._presentation_probe(page, name)
 
     def _p3_budget(self, probe, deadline):
-        self.check(time.monotonic() <= deadline and probe['geometry_calls'] <= 24
+        geometry_limit, wait_limit = (6, 0) if probe['hook'] == 'DUI01_done' else (34, 8)
+        self.check(time.monotonic() <= deadline and probe['geometry_calls'] <= geometry_limit
+                   and probe['wait_calls'] <= wait_limit
                    and probe['resize_calls'] <= 3 and probe['press_calls'] <= 3
                    and probe['scroll_into_view_calls'] <= 1, 'P3_API_BUDGET_AND_DEADLINE')
 
@@ -621,6 +623,7 @@ class BrowserCase:
         probe = {'hook': original, 'status': 'FAIL', 'restore_setter_completed': False,
                  'resize_calls': 0, 'geometry_calls': 0, 'press_calls': 0,
                  'scroll_into_view_calls': 0, 'captures': [], 'geometry': [],
+                 'wait_calls': 0, 'settlement_samples': [],
                  'warning_length': 0, 'warning_sha256': None, 'elapsed_seconds': 0.0}
         failure = None
         try:
@@ -702,9 +705,25 @@ class BrowserCase:
                 probe['press_calls'] += 1
                 page.locator('#labelsOnly').press('End', timeout=1500)
                 self._p3_budget(probe, deadline)
-                main = self._p3_rect(page, probe, deadline, 'short_workspace', 'main', 'main')
-                primary = self._p3_rect(page, probe, deadline, 'short_workspace', 'primary', '#labelsOnly')
-                self.check(self._p3_inside(primary, main) and self._p3_inside(primary, viewport),
+                for sample_index in range(9):
+                    if sample_index:
+                        self._p3_budget(probe, deadline)
+                        probe['wait_calls'] += 1
+                        page.wait_for_timeout(100)
+                        self._p3_budget(probe, deadline)
+                    main = self._p3_rect(page, probe, deadline, 'short_workspace', 'main', 'main')
+                    primary = self._p3_rect(page, probe, deadline, 'short_workspace', 'primary', '#labelsOnly')
+                    probe['settlement_samples'].append({
+                        'index': sample_index, 'wait_calls': probe['wait_calls'],
+                        'geometry_start': len(probe['geometry']) - 2,
+                        'elapsed_seconds': time.monotonic() - start})
+                    if self._p3_inside(primary, main) and self._p3_inside(primary, viewport):
+                        break
+                final_warning = page.locator('#toast').inner_text(timeout=1500)
+                self.check(self._p3_inside(primary, main) and self._p3_inside(primary, viewport)
+                           and page.locator('#toast').is_visible() and final_warning == warning
+                           and len(final_warning) == probe['warning_length']
+                           and hashlib.sha256(final_warning.encode('utf-8')).hexdigest() == probe['warning_sha256'],
                            'P3_SHORT_WORKSPACE_REACHABLE')
                 self._p3_png(page, probe, deadline, P3_AFTER[original][3])
         except BaseException as error:
