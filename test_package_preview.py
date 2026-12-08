@@ -3,6 +3,9 @@ import base64
 import hashlib
 import json
 import os
+import re
+import stat
+import time
 from pathlib import Path
 import shutil
 import socket
@@ -300,6 +303,70 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), b'previous reviewed output')
 
 
+
+WINDOWS_PS_STAGES = ('DOTSOURCE_BEGIN', 'DOTSOURCE_DONE', 'BODY_BEGIN', 'BODY_DONE')
+
+
+def windows_powershell_call_evidence(case_id, ordinal, started, result=None, error=None):
+    """Only bounded, sanitized terminal facts for the original subprocess.run call."""
+    if os.environ.get('STOCK_SLEEVE_WINDOWS_PS_EVIDENCE') != '1':
+        return
+    temporary = Path(os.environ['TEMP'])
+    owned = temporary.parent
+    if (not temporary.is_absolute() or temporary.name != 'tmp'
+            or re.fullmatch(r'stock-sleeve-windows-build-[0-9]{1,20}-1', owned.name) is None):
+        raise RuntimeError('FIXED_OWNED_POWERSHELL_EVIDENCE_ROOT_REQUIRED')
+    target = owned / 'delivery' / 'evidence' / 'windows-powershell-calls.jsonl'
+    for directory in (owned, temporary, owned / 'delivery', target.parent):
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise RuntimeError('REGULAR_OWNED_POWERSHELL_EVIDENCE_DIRECTORY_REQUIRED')
+    info = target.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or info.st_nlink != 1 or info.st_size > 32768):
+        raise RuntimeError('REGULAR_BOUNDED_POWERSHELL_EVIDENCE_FILE_REQUIRED')
+    if result is not None:
+        status, error_type, returncode = 'completed', None, result.returncode
+        streams = (result.stdout, result.stderr)
+    elif isinstance(error, subprocess.TimeoutExpired):
+        status, error_type, returncode = 'timeout', 'TimeoutExpired', None
+        streams = (error.stdout, error.stderr)
+    else:
+        status, error_type, returncode = 'error', ('OSError' if isinstance(error, OSError) else 'OtherException'), None
+        streams = (None, None)
+    row = {'case_id': case_id, 'call_ordinal': ordinal, 'timeout_seconds': 60,
+           'elapsed_seconds': time.monotonic() - started, 'status': status,
+           'error_type': error_type, 'returncode': returncode}
+    captured = []
+    for name, value in zip(('stdout', 'stderr'), streams):
+        if value is None:
+            raw, representation = None, 'UNAVAILABLE'
+        elif type(value) is bytes:
+            raw, representation = value, 'CAPTURED_BYTES'
+        elif type(value) is str:
+            raw, representation = value.encode('utf-8'), 'CAPTURED_TEXT_UTF8'
+        else:
+            raise RuntimeError('TYPED_POWERSHELL_CAPTURE_REQUIRED')
+        if raw is not None and len(raw) > 16 * 1024 * 1024:
+            raise RuntimeError('BOUNDED_POWERSHELL_CAPTURE_REQUIRED')
+        row[name + '_bytes'] = None if raw is None else len(raw)
+        row[name + '_sha256'] = None if raw is None else hashlib.sha256(raw).hexdigest()
+        row[name + '_representation'] = representation
+        captured.append(raw)
+    markers = {('SSW_PS_STAGE:' + name).encode('ascii'): name for name in WINDOWS_PS_STAGES}
+    stages = [markers[line] for line in (captured[1] or b'').splitlines() if line in markers]
+    if stages != list(WINDOWS_PS_STAGES[:len(stages)]):
+        raise RuntimeError('ORDERED_FIXED_POWERSHELL_STAGES_REQUIRED')
+    row['stages'] = stages
+    raw = (json.dumps(row, sort_keys=True, allow_nan=False) + '\n').encode('utf-8')
+    if len(raw) > 2048 or info.st_size + len(raw) > 32768:
+        raise RuntimeError('BOUNDED_POWERSHELL_RECEIPT_REQUIRED')
+    with target.open('ab') as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 @unittest.skipUnless(os.name == 'nt' and shutil.which('powershell.exe'), 'Windows installer helpers')
 class WindowsInstallerTests(unittest.TestCase):
     setUp = PackageTests.setUp
@@ -309,9 +376,26 @@ class WindowsInstallerTests(unittest.TestCase):
     def powershell(self, body, *, success=True):
         helper = package.ROOT / 'tools/pilot_installer.ps1'
         harness = self.root / ('harness-' + str(len(list(self.root.glob('harness-*')))) + '.ps1')
-        harness.write_text("$ErrorActionPreference='Stop'\n. '" + str(helper).replace("'", "''") + "'\n" + body, encoding='utf-8-sig')
-        result = subprocess.run(['powershell.exe', '-NoProfile', '-File', str(harness)],
-                                capture_output=True, text=True, timeout=30)
+        harness.write_text(
+            "$ErrorActionPreference='Stop'\n"
+            "[Console]::Error.WriteLine('SSW_PS_STAGE:DOTSOURCE_BEGIN')\n. '"
+            + str(helper).replace("'", "''")
+            + "'\n[Console]::Error.WriteLine('SSW_PS_STAGE:DOTSOURCE_DONE')\n"
+            "[Console]::Error.WriteLine('SSW_PS_STAGE:BODY_BEGIN')\n" + body
+            + "\n[Console]::Error.WriteLine('SSW_PS_STAGE:BODY_DONE')\n", encoding='utf-8-sig')
+        ordinal = getattr(self, '_windows_powershell_call_ordinal', 0) + 1
+        self._windows_powershell_call_ordinal = ordinal
+        started = time.monotonic()
+        try:
+            result = subprocess.run(['powershell.exe', '-NoProfile', '-File', str(harness)],
+                                    capture_output=True, text=True, timeout=60)
+        except BaseException as error:
+            try:
+                windows_powershell_call_evidence(self.id(), ordinal, started, error=error)
+            except BaseException:
+                pass  # Preserve the original error; the controller rejects absent/incomplete evidence.
+            raise
+        windows_powershell_call_evidence(self.id(), ordinal, started, result=result)
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         else:
