@@ -1,0 +1,42 @@
+name: Windows ensurepip source DATA
+on:
+  push:
+    branches: ['stock-sleeve-windows-ensurepip-data-20261207-r1']
+permissions:
+  contents: read
+jobs:
+  windows-ensurepip-source-data:
+    if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/stock-sleeve-windows-ensurepip-data-20261207-r1' }}
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Collect only preinstalled ensurepip source and fixed hashes
+        shell: pwsh
+        env:
+          WINDOWS_ENSUREPIP_EXPECTED_RUN_ID: ${{ github.run_id }}
+          WINDOWS_ENSUREPIP_EXPECTED_HEAD: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = (& git rev-parse HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'EXACT_HEAD_REQUIRED' }
+          $line = (& git rev-list --parents -n 1 HEAD)
+          if ($LASTEXITCODE -ne 0 -or $line -cne ($env:GITHUB_SHA + ' 406d49e72f998bf497de83b8d5ffca4134d7d792')) { throw 'EXACT_SOLE_PARENT_REQUIRED' }
+          $env:WINDOWS_ENSUREPIP_PARENT_VERIFIED = '406d49e72f998bf497de83b8d5ffca4134d7d792'
+          $file = Join-Path $env:GITHUB_WORKSPACE 'tools/windows_ensurepip_source_data.ps1'
+          $info = [IO.FileInfo]::new($file)
+          $info.Refresh()
+          if (-not $info.Exists -or $info.Length -ne 8817 -or ($info.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) -ne 0) { throw 'EXACT_COLLECTOR_SOURCE_REQUIRED' }
+          $raw = [IO.File]::ReadAllBytes($file)
+          $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+          if ($raw.Length -ne 8817 -or $sha -cne 'b57d973088e9c4a33aab29645dfc799bb4dd136ef0c97dfb1cf48f16786ec3d4') { throw 'EXACT_COLLECTOR_SOURCE_PIN_REQUIRED' }
+          $null = [Text.UTF8Encoding]::new($false,$true).GetString($raw)
+          & $file
+          if ($LASTEXITCODE -ne 0) { throw 'WINDOWS_ENSUREPIP_SOURCE_DATA_FAILED' }
