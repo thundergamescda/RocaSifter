@@ -1,7 +1,8 @@
-"""HELD Windows source-QA/build/package lane. No frozen application launch."""
+"""HELD Windows source-QA/build/package and explicit provisioning-CLI lane. No normal app/browser launch."""
 import hashlib
 import importlib.metadata
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -18,13 +19,13 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': 'fbc6401d890da9470784a181203fa2f0602f332cee76bebdea157b3ea599f57d', 'root_scope_sha256': '421200201ff65c739a5c4bac50f3b55c409cc7bbd399a114f07c14acf289e6df'}
+ROOT_ADMISSION = {'source_review_sha256': '14d53eec0f5bb302a58060000a99904ba731f1c09500aa9eff31f51bb0e7d87c', 'root_scope_sha256': 'a7bbddc9d50e8cd4e34168760ca2410b48115e0636e14538eb56796b120a4e64'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
 WHEELS = json.loads(r'''[{"name":"PyInstaller","version":"6.22.3","filename":"pyinstaller-6.22.3-py3-none-win_amd64.whl","bytes":1454907,"sha256":"500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b","url":"https://files.pythonhosted.org/packages/24/83/c5422204772a27aef643280fdc887b7ef55679989096b21dceb1b9625fc4/pyinstaller-6.22.3-py3-none-win_amd64.whl"},{"name":"PyYAML","version":"6.0.3","filename":"pyyaml-6.0.3-cp314-cp314-win_amd64.whl","bytes":156429,"sha256":"4a2e8cebe2ff6ab7d1050ecd59c25d4c8bd7e6f400f5f82b96557ac0abafd0ac","url":"https://files.pythonhosted.org/packages/23/20/bb6982b26a40bb43951265ba29d4c246ef0ff59c9fdcdf0ed04e0687de4d/pyyaml-6.0.3-cp314-cp314-win_amd64.whl"},{"name":"certifi","version":"2026.10.23","filename":"certifi-2026.10.23-py3-none-any.whl","bytes":135082,"sha256":"e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1","url":"https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl"},{"name":"cffi","version":"2.1.1","filename":"cffi-2.1.1-cp314-cp314-win_amd64.whl","bytes":187949,"sha256":"3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48","url":"https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl"},{"name":"charset-normalizer","version":"3.5.2","filename":"charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl","bytes":210965,"sha256":"e4e81e09c1578b8df602e3db08b0b3ea0a6947ad612f52bf8dc5ea8d47691f0c","url":"https://files.pythonhosted.org/packages/d1/78/5ed86f743d4bc350db307e7636419a0a5ee1d91806d30c7f667bd5c80dae/charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl"},{"name":"cryptography","version":"50.0.2","filename":"cryptography-50.0.2-cp311-abi3-win_amd64.whl","bytes":3824692,"sha256":"7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c","url":"https://files.pythonhosted.org/packages/9a/4f/adfc442765721292fff86d314ce385d3249d22db42295c0dd057727b60f3/cryptography-50.0.2-cp311-abi3-win_amd64.whl"},{"name":"idna","version":"3.20","filename":"idna-3.20-py3-none-any.whl","bytes":69583,"sha256":"ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c","url":"https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl"},{"name":"numpy","version":"2.5.4","filename":"numpy-2.5.4-cp314-cp314-win_amd64.whl","bytes":12703552,"sha256":"2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3","url":"https://files.pythonhosted.org/packages/52/9a/e1e512ebc948d5b9dd33b08736760f0ebbed2848fd4eda1f553088a6dcee/numpy-2.5.4-cp314-cp314-win_amd64.whl"},{"name":"packaging","version":"26.3","filename":"packaging-26.3-py3-none-any.whl","bytes":129956,"sha256":"d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c","url":"https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"},{"name":"pillow","version":"13.0.0","filename":"pillow-13.0.0-cp314-cp314-win_amd64.whl","bytes":7281830,"sha256":"f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a","url":"https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl"},{"name":"psutil","version":"7.2.2","filename":"psutil-7.2.2-cp37-abi3-win_amd64.whl","bytes":137737,"sha256":"eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988","url":"https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl"},{"name":"reportlab","version":"5.1.0","filename":"reportlab-5.1.0-py3-none-any.whl","bytes":2018647,"sha256":"59fdbaec5efe437095ad1d7292ec9a271c8ca2d3ec75e889c6e61400929b90df","url":"https://files.pythonhosted.org/packages/4a/3c/bf68d44f160b44685fc714f746a954c71d0091b3dc4fd3c8670154b44841/reportlab-5.1.0-py3-none-any.whl"},{"name":"requests","version":"2.34.2","filename":"requests-2.34.2-py3-none-any.whl","bytes":73075,"sha256":"2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0","url":"https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"},{"name":"setuptools","version":"84.2.1","filename":"setuptools-84.2.1-py3-none-any.whl","bytes":876263,"sha256":"ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2","url":"https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"},{"name":"typing_extensions","version":"4.16.0","filename":"typing_extensions-4.16.0-py3-none-any.whl","bytes":45571,"sha256":"481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8","url":"https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"},{"name":"urllib3","version":"2.8.0","filename":"urllib3-2.8.0-py3-none-any.whl","bytes":135717,"sha256":"0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3","url":"https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"},{"name":"pycparser","version":"3.12","filename":"pycparser-3.12-py3-none-any.whl","bytes":62600,"sha256":"a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e","url":"https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl"},{"name":"altgraph","version":"0.17.5","filename":"altgraph-0.17.5-py2.py3-none-any.whl","bytes":21228,"sha256":"f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597","url":"https://files.pythonhosted.org/packages/a9/ba/000a1996d4308bc65120167c21241a3b205464a2e0b58deda26ae8ac21d1/altgraph-0.17.5-py2.py3-none-any.whl"},{"name":"pyinstaller-hooks-contrib","version":"2026.9","filename":"pyinstaller_hooks_contrib-2026.9-py3-none-any.whl","bytes":462931,"sha256":"fb3e67dd64122561724c48ad0366ac9e8c16e638b63bf7d85de03bf3fdbf06c3","url":"https://files.pythonhosted.org/packages/93/fe/ded0e20de0580257d97dbabb4db7ab4d96ad8ade7d41149e66308057cf52/pyinstaller_hooks_contrib-2026.9-py3-none-any.whl"},{"name":"pefile","version":"2024.8.26","filename":"pefile-2024.8.26-py3-none-any.whl","bytes":74766,"sha256":"76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f","url":"https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl"},{"name":"pywin32-ctypes","version":"0.2.3","filename":"pywin32_ctypes-0.2.3-py3-none-any.whl","bytes":30756,"sha256":"8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8","url":"https://files.pythonhosted.org/packages/de/3d/8161f7711c017e01ac9f008dfddd9410dff3674334c233bde66e7ba65bbf/pywin32_ctypes-0.2.3-py3-none-any.whl"}]''')
 PRIMARY16 = json.loads(r'''["PyInstaller","PyYAML","certifi","cffi","charset-normalizer","cryptography","idna","numpy","packaging","pillow","psutil","reportlab","requests","setuptools","typing_extensions","urllib3"]''')
-EXPECTED_SOURCE = json.loads(r'''{"tools/build_desktop.py":"fbf8e3a6daef282d6e008d9a0a138b7b856499dee0a98d2346200db121b08b45","Install shortcuts.cmd":"c31b0c01196c3352ff1217c2946feec8f75b4494e22fdea92a8d9c330ef10bd4","tools/package_preview.py":"653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c","test_package_preview.py":"a470d3fd60cfdb942a4847b8ffb2212a8c4eb0c04538b629a7443878ba20e4f6","test_build_environment.py":"d79349c735e7ef18e95f90c14447ae3346208658d6de28ff6dd7e9554c71282c","test_distribution_notices.py":"b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e","test_notice_packaging.py":"1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6","station_desktop.py":"53cea18f27ff93cb85ea5b9d791752f3badd528bb051e6935ac04852c8df9bce","station_pilot_provision.py":"4fb27c6dd0f75f3aa9ef161efc5b8bdbc47192914fc90dccac09e00fd0aa90cd","tools/pilot_installer.ps1":"82f7db85ef7fc57271ff94b9fde5a8c7c5a7b3082d15f7d7f1aace9257c82679","test_station_pilot_provision.py":"bd760173201309d0b7a3aaeb807983725d622749870c24790a0cb1207b728088"}''')
+EXPECTED_SOURCE = json.loads(r'''{"tools/build_desktop.py":"fbf8e3a6daef282d6e008d9a0a138b7b856499dee0a98d2346200db121b08b45","Install shortcuts.cmd":"c31b0c01196c3352ff1217c2946feec8f75b4494e22fdea92a8d9c330ef10bd4","tools/package_preview.py":"653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c","test_package_preview.py":"a470d3fd60cfdb942a4847b8ffb2212a8c4eb0c04538b629a7443878ba20e4f6","test_build_environment.py":"d79349c735e7ef18e95f90c14447ae3346208658d6de28ff6dd7e9554c71282c","test_distribution_notices.py":"b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e","test_notice_packaging.py":"1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6","station_desktop.py":"53cea18f27ff93cb85ea5b9d791752f3badd528bb051e6935ac04852c8df9bce","station_pilot_provision.py":"4fb27c6dd0f75f3aa9ef161efc5b8bdbc47192914fc90dccac09e00fd0aa90cd","tools/pilot_installer.ps1":"82f7db85ef7fc57271ff94b9fde5a8c7c5a7b3082d15f7d7f1aace9257c82679","test_station_pilot_provision.py":"bd760173201309d0b7a3aaeb807983725d622749870c24790a0cb1207b728088","tools/windows_frozen_cli_smoke.py":"5f13f14ed8e773aa3c0976426583858aee8997c856542a15f88ca363ed81a3bb","test_windows_frozen_cli_smoke.py":"d29789796e43935f3462fcfd10bc17486430e6f5619e63c85648273f84fafee7"}''')
 MAX_LOG = 16 * 1024 * 1024
 MAX_ZIP = 256 * 1024 * 1024
 POWERSHELL_STAGES = ('DOTSOURCE_BEGIN', 'DOTSOURCE_DONE', 'BODY_BEGIN', 'BODY_DONE')
@@ -186,6 +187,131 @@ def tool_environment(work):
             'APPDATA': str(profile / 'AppData' / 'Roaming'),
             'LOCALAPPDATA': str(profile / 'AppData' / 'Local'),
             'PYTHONNOUSERSITE': '1', 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+
+FROZEN_CLI_SAFE_CODES = frozenset(["DUPLICATE_JSON_KEY","STRICT_JSON_REQUIRED","CANONICAL_UUID_REQUIRED","NORMAL_OWNED_PATH_REQUIRED","EXPLICIT_LOCAL_ABSOLUTE_PATH_REQUIRED","FILE_READ_BOUND","FILE_READ_BOOKEND_CHANGED","DIRECTORY_COUNT_BOUND","FILE_COUNT_OR_SIZE_BOUND","TOTAL_BYTE_BOUND","TREE_OWNER_CHANGED","EXACT_GENUINE_COMPLETION_REPORT_REQUIRED","EXACT_NEW_PROFILE_POLICY_REQUIRED","PROFILE_POLICY_DIGEST_REQUIRED","UTC_PROFILE_CREATION_REQUIRED","DURABLE_NEW_READY_UNBOUND_PROTOCOL_REQUIRED","DURABLE_SIGNED_OUT_ENVELOPE_REQUIRED","DURABLE_INITIAL_INTENT_REQUIRED","REAL_WINDOWS_DP1_VAULT_REQUIRED","REAL_DPAPI_READ_REQUIRED","DPAPI_PLAINTEXT_BOUND","GENUINE_CLI_WAIT_TIMEOUT","MANAGED_WINDOWS_ONLY","EXACT_VERIFIED_BUILD_ID_REQUIRED","VERIFIED_FULL_PROGRAM_HASH_MAP_REQUIRED","GENUINE_PROGRAM_NAME_REQUIRED","NEW_OWNED_SMOKE_ROOT_REQUIRED","ACTUAL_PROGRAM_MATCHES_VERIFIED_PACKAGE_REQUIRED","PROGRAM_BUILD_ID_BINDING_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","NEW_PROFILE_LEAF_REQUIRED","GENUINE_NEW_PROFILE_CLI_MUST_SUCCEED","SMOKE_ROOT_OWNER_CHANGED","EXISTING_PROFILE_CLI_MUST_REFUSE","REFUSAL_MUST_PRESERVE_EXACT_PROFILE","COMPILED_PROGRAM_BOOKENDS_CHANGED"])
+
+def frozen_cli_process_projection(rows, complete=False):
+    require(type(rows) is list and len(rows) <= 2, 'BOUNDED_FROZEN_CLI_PROCESS_ROWS')
+    result = []
+    phases = ('fresh-profile', 'existing-profile-refusal')
+    for index, row in enumerate(rows):
+        require(type(row) is dict and row.get('phase') == phases[index],
+                'FIXED_FROZEN_CLI_PHASE_ORDER')
+        pid, status = row.get('pid'), row.get('returncode')
+        require((pid is None or type(pid) is int and 0 < pid <= 0xFFFFFFFF)
+                and (status is None or type(status) is int and -0x80000000 <= status <= 0xFFFFFFFF)
+                and all(type(row.get(key)) is bool for key in (
+                    'wait_completed', 'timeout', 'direct_child_kill_requested'))
+                and row.get('descendant_census') == 'NOT_OBSERVED',
+                'SAFE_FROZEN_CLI_PROCESS_SCALARS')
+        start, finish = row.get('started'), row.get('finished')
+        require(type(start) in (int, float) and type(finish) in (int, float)
+                and math.isfinite(start) and math.isfinite(finish)
+                and 0 <= start <= finish, 'FINITE_FROZEN_CLI_PROCESS_TIMES')
+        if complete:
+            require(pid is not None and row['wait_completed'] is True
+                    and row['timeout'] is False and row['direct_child_kill_requested'] is False
+                    and status == (0 if index == 0 else 1), 'BOTH_ORIGINAL_FROZEN_CLI_TERMINALS')
+        result.append({'phase': phases[index], 'pid': pid, 'returncode': status,
+            'wait_completed': row['wait_completed'], 'timeout': row['timeout'],
+            'direct_child_kill_requested': row['direct_child_kill_requested'],
+            'started': start, 'finished': finish, 'elapsed_seconds': finish - start,
+            'descendant_census': 'NOT_OBSERVED'})
+    require(not complete or len(result) == 2, 'EXACTLY_TWO_FROZEN_CLI_TERMINALS')
+    return result
+
+def frozen_cli_acceptance(program, files, archive_sha, environment, work, evidence, report):
+    """Project only bounded known fields; never export generic exception text."""
+    started, error_type = time.monotonic(), None
+    receipt = {'format': 'stock-and-sleeve:managed-frozen-cli-receipt:v1',
+        'successful': False, 'safe_code': 'FROZEN_CLI_CONTROL_FAILED',
+        'expected_direct_compiled_invocations': 2, 'processes': [],
+        'program_archive_sha256': archive_sha, 'normal_app_or_browser_launch_requested': False,
+        'cleanup': 'NOT_PERFORMED_OWNED_PROFILE_PRESERVED',
+        'complete_process_census': False}
+    try:
+        from tools.windows_frozen_cli_smoke import (
+            FrozenCLISmokeError, run_genuine_frozen_cli_smoke)
+        error_type = FrozenCLISmokeError
+        full_map = {name: sha(path) for name, path in files.items()}
+        metadata = program / '_internal' / 'desktop_build.json'
+        require(regular(metadata).st_size <= 512 * 1024, 'FROZEN_BUILD_METADATA_BOUND')
+        build = json.loads(metadata.read_text(encoding='utf-8'))
+        require(type(build) is dict and type(build.get('build_id')) is str
+                and re.fullmatch(r'[a-f0-9]{64}', build['build_id']),
+                'FROZEN_COMPILED_BUILD_ID_REQUIRED')
+        result = run_genuine_frozen_cli_smoke(program / 'StockAndSleeve.exe', full_map,
+            build['build_id'], work / 'genuine-frozen-cli-smoke', environment)
+        require(type(result) is dict and set(result) == {'format', 'build_id', 'processes',
+            'durable', 'program_file_count', 'profile_files', 'fresh_profile_cli_passed',
+            'existing_profile_refused_unchanged', 'program_bookends_unchanged',
+            'normal_app_or_browser_launched', 'dpapi_plaintext_exported', 'cleanup'},
+            'CLOSED_FROZEN_CLI_RESULT_SCHEMA')
+        projection = {'protocol_state': 'READY', 'protocol_epoch': 1, 'auth_phase': 'SIGNED_OUT',
+            'auth_generation': 0, 'session_present': False, 'store_bound': False}
+        require(result['format'] == 'stock-and-sleeve:genuine-frozen-cli-smoke:v1'
+                and result['build_id'] == build['build_id']
+                and json.dumps(result['durable'], sort_keys=True, allow_nan=False)
+                    == json.dumps(projection, sort_keys=True, allow_nan=False)
+                and type(result['program_file_count']) is int
+                and result['program_file_count'] == len(full_map)
+                and all(result[key] is True for key in ('fresh_profile_cli_passed',
+                    'existing_profile_refused_unchanged', 'program_bookends_unchanged'))
+                and result['normal_app_or_browser_launched'] is False
+                and result['dpapi_plaintext_exported'] is False
+                and result['cleanup'] == 'NOT_PERFORMED_PRESERVED',
+                'GENUINE_FROZEN_CLI_ALL_ASSERTIONS_REQUIRED')
+        profile_files = result['profile_files']
+        require(type(profile_files) is dict and 1 <= len(profile_files) <= 64,
+                'FROZEN_PROFILE_INVENTORY_BOUND')
+        total = 0
+        for name, item in profile_files.items():
+            require(type(name) is str and len(name) <= 240
+                    and re.fullmatch(r'[A-Za-z0-9_. /-]+', name)
+                    and not name.startswith('/') and '..' not in name.split('/')
+                    and type(item) is dict and set(item) == {'bytes', 'sha256'}
+                    and type(item['bytes']) is int and 0 <= item['bytes'] <= 16 * 1024 * 1024
+                    and type(item['sha256']) is str and re.fullmatch(r'[a-f0-9]{64}', item['sha256']),
+                    'SAFE_FROZEN_PROFILE_INVENTORY')
+            total += item['bytes']
+        require(total <= 32 * 1024 * 1024, 'FROZEN_PROFILE_TOTAL_BOUND')
+        receipt.update(successful=True, safe_code='PASS',
+            processes=frozen_cli_process_projection(result['processes'], complete=True),
+            build_id=build['build_id'], program_file_count=len(full_map),
+            program_map_sha256=hashlib.sha256(json.dumps(full_map, sort_keys=True,
+                separators=(',', ':')).encode('utf-8')).hexdigest(),
+            durable=projection, profile_file_count=len(profile_files), profile_total_bytes=total,
+            profile_inventory_sha256=hashlib.sha256(json.dumps(profile_files, sort_keys=True,
+                separators=(',', ':')).encode('utf-8')).hexdigest(),
+            fresh_profile_cli_passed=True, existing_profile_refused_unchanged=True,
+            program_bookends_unchanged=True, dpapi_plaintext_exported=False)
+    except BaseException as error:
+        # Generic OSError/ctypes/path exceptions may embed paths/data. Do not
+        # stringify them, serialize args/locals, or publish a traceback here.
+        if error_type is not None and type(error) is error_type:
+            code = error.code
+            if type(code) is str and code in FROZEN_CLI_SAFE_CODES:
+                receipt['safe_code'] = code
+            try:
+                facts = error.evidence
+                if type(facts) is dict and set(facts) == {'processes'}:
+                    receipt['processes'] = frozen_cli_process_projection(facts['processes'])
+            except BaseException:
+                receipt['processes'] = []
+        elif type(error) is LaneFailure:
+            receipt['safe_code'] = 'FROZEN_CLI_CONTROL_GUARD_FAILED'
+    receipt['started'] = started
+    receipt['finished'] = time.monotonic()
+    receipt['elapsed_seconds'] = receipt['finished'] - started
+    require(len(json.dumps(receipt, allow_nan=False).encode('utf-8')) <= 16 * 1024,
+            'FROZEN_CLI_RECEIPT_BOUND')
+    path = evidence / 'frozen-cli-smoke.json'
+    save(path, receipt)
+    report['frozen_cli_smoke'] = {'successful': receipt['successful'],
+        'safe_code': receipt['safe_code'], 'expected_direct_compiled_invocations': 2,
+        'receipt_bytes': regular(path).st_size, 'receipt_sha256': sha(path),
+        'normal_app_or_browser_launch_requested': False, 'complete_process_census': False}
+    require(receipt['successful'] is True, 'GENUINE_FROZEN_CLI_SMOKE_FAILED')
 
 def wrapper(name, command, environment, work, evidence, report, timeout):
     log, start = work / (name + '.private-log'), time.monotonic()
@@ -364,7 +490,8 @@ def execute(work, evidence, package, report):
             ('unit-distribution-notices', 'test_distribution_notices.py', 14, 120),
             ('unit-notice-packaging', 'test_notice_packaging.py', 8, 420),
             ('unit-package-preview', 'test_package_preview.py', 25, 840),
-            ('unit-pilot-provision', 'test_station_pilot_provision.py', 13, 240)):
+            ('unit-pilot-provision', 'test_station_pilot_provision.py', 13, 240),
+            ('unit-frozen-cli-validator', 'test_windows_frozen_cli_smoke.py', 4, 120)):
         test_environment = dict(environment)
         if pattern in ('test_notice_packaging.py', 'test_package_preview.py', 'test_station_pilot_provision.py'):
             test_environment['STOCK_SLEEVE_WINDOWS_PS_EVIDENCE'] = '1'
@@ -402,8 +529,8 @@ def execute(work, evidence, package, report):
             'actual_count': expected_count, 'plain_OK': True,
             'log_bytes': len(raw), 'log_sha256': current['log_sha256']})
         report['delivery_tests']['verified'] += expected_count
-    require(report['delivery_tests']['verified'] == 67
-            and len(report['delivery_tests']['modules']) == 5, 'ALL67_DELIVERY_TESTS_REQUIRED')
+    require(report['delivery_tests']['verified'] == 71
+            and len(report['delivery_tests']['modules']) == 6, 'ALL71_DELIVERY_TESTS_REQUIRED')
     powershell_call_evidence(evidence, report, complete=True)
     report['delivery_tests']['all_passed'] = True
     output = work / 'onedir'
@@ -441,6 +568,7 @@ def execute(work, evidence, package, report):
     archive_sha = sha(archive)
     require(archive.with_suffix('.sha256').read_text(encoding='ascii').strip()
             == archive_sha + '  ' + archive.name, 'PACKAGER_ARCHIVE_CHECKSUM_REQUIRED')
+    frozen_cli_acceptance(program, files, archive_sha, environment, work, evidence, report)
     after = snapshot()
     save(evidence / 'source-after.json', after)
     require(after == before, 'SOURCE_BOOKENDS_CHANGED')
@@ -472,11 +600,13 @@ def main():
     report = {'format': 'stock-and-sleeve:managed-windows-build-result:v1',
               'successful': False, 'dependency_install_started': False, 'artifact': None,
               'wrappers': [], 'source_sha_reported_by_workflow': os.environ.get('GITHUB_SHA'),
-              'delivery_tests': {'expected': 67, 'verified': 0, 'modules': [], 'all_passed': False},
+              'delivery_tests': {'expected': 71, 'verified': 0, 'modules': [], 'all_passed': False},
+              'frozen_cli_smoke': {'successful': False, 'status': 'NOT_REACHED',
+                  'expected_direct_compiled_invocations': 2, 'normal_app_or_browser_launch_requested': False},
               'standard_user_desktop_icon_installer_signing_production_acceptance': False,
               'complete_process_census': False,
               'resource_cleanup_claim': 'NOT_OBSERVED; owned work preserved',
-              'remaining_limits': 'Source provisioning QA/build/package only. No frozen first launch, GUI or production acceptance. Popen PID/wait facts are not birth joins or descendant census.'}
+              'remaining_limits': 'Source QA/build/package plus explicit new-profile frozen CLI only. No normal UI/browser/restart/shortcut/signing/production acceptance. Popen PID/wait facts are not birth joins or descendant census.'}
     try:
         execute(work, evidence, package, report)
     except BaseException as error:
