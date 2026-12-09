@@ -505,11 +505,7 @@
       "bytes": 18729,
       "sha256": "570c6f096ff1dc850b38973611bb833839a89789165a1a12ea637dac89329899"
     },
-    {
-      "path": "tools/desktop_label_browser_ci.py",
-      "bytes": 109406,
-      "sha256": "5d62812651ace326ec9c2b7022afc77a85596397067b2d63daecd0de199f2227"
-    },
+    {"path":"tools/desktop_label_browser_ci.py","bytes":109411,"sha256":"ed88a7505c3a2d8264b022324bf342259b5d4bda463805ea1f1411ab74508844"},
     {
       "path": "test_station_mfa.py",
       "bytes": 36415,
@@ -521,9 +517,9 @@
       "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
     }
   ],
-  "parent_binding_sha256": "89ce9c52be49baae2e4a7e7b7fc681b7d9c003b9fbd5e41d30ecb1cea5c4c040",
+  "parent_binding_sha256": "873b0fab79bbebb8bfbc24e9b1ebaf5e17a7565946d24042aab8090643e09388",
   "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE",
-  "source_provenance": {"functional_commit":"a71beddb200465e0947808579a7e89c1029e57d0","functional_tree":"ac1dcff8a13aacd0b8121b8f3ee94cff287ccef4","parent_binding_sha256_mean":"Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.","canonical_tree_capsule":{"path":"C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/windows-native187-actual-canonical-one-ref-gate-20261209-r1/ACTUAL_API_CAPTURES.json","pin":{"bytes":523210,"sha256":"89ce9c52be49baae2e4a7e7b7fc681b7d9c003b9fbd5e41d30ecb1cea5c4c040","git_blob_sha1":"cb04655a9925de05b04b8c0363819e53685437de"}},"current_canonical_rows":109,"private_source_rows":0,"private_source_package":null,"private_source_review":null,"reviewed_product_source_package":{"physical":"C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/current-auth-shared-credit-source-composition-20261209-r1/HANDOFF.json","bytes":6565,"sha256":"1cf9e55a8b5ab5673859a4ca22684b7aca642432fa8a21000e71ff2e73048063","git_blob_sha1":"a72d2d16690c4667c30a078a7b74cdf256849b41"},"reviewed_product_source_review":null,"unchanged_fixture_R2":{
+  "source_provenance": {"functional_commit":"ca90ade76e320d217cc660d69b5b4d34114ac0ba","functional_tree":"70f9e49ebdbdba0cdc8559412215c7cfe7a12d7e","parent_binding_sha256_mean":"Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.","canonical_tree_capsule":{"path":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current38-actual-canonical-one-ref-gate-20261209-r1\\ACTUAL_API_CAPTURES.json","pin":{"bytes":1044833,"sha256":"873b0fab79bbebb8bfbc24e9b1ebaf5e17a7565946d24042aab8090643e09388","git_blob_sha1":"4cd00f0d464cd07276ca1e049715a387a8b7f019"}},"current_canonical_rows":108,"private_source_rows":1,"private_source_package":null,"private_source_review":null,"reviewed_product_source_package":{"physical":"C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/current-auth-shared-credit-source-composition-20261209-r1/HANDOFF.json","bytes":6565,"sha256":"1cf9e55a8b5ab5673859a4ca22684b7aca642432fa8a21000e71ff2e73048063","git_blob_sha1":"a72d2d16690c4667c30a078a7b74cdf256849b41"},"reviewed_product_source_review":null,"unchanged_fixture_R2":{
       "path": "tools/desktop_label_browser_fixture.py",
       "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current-e4b-owned-dispatch-held9-source-candidate-20261207-r1\\source\\tools\\desktop_label_browser_fixture.py",
       "bytes": 117247,
@@ -783,5 +779,5 @@
     "no_WORK_checkpoint_created_or_written": true,
     "external_parent_condition": "Root must verify actual complete695 selection and soleparent2f3da7ee7e0928adee692b6e0d4e1b308f35687d before a later one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
     "review": "HELD12 source WIP. Product3 sourceGO is retained. New CI/HOST/helper source and71-operation composition need independent review, then fresh exact four-API viewport scope and separate Root activation. No consumed authority reused."
-  },"no_WORK_checkpoint_created_or_written":true,"external_parent_condition":"Root must verify actualcurrent complete726 and soleparenta71beddb beforeanyfuturefreshUI-only initialref. Existingworkflow/preparer doesnot enforce afixedparentliteral. PendingWindows4paths aredisjoint; laterofficialparentcapsulesmayrequire adata-onlyfulltree/basisrebase.","review":"HELD currenta71 UI16/P3metadataonly. All109paths retained,7currentrowrepins,16IDs andall38canonicalcaptures(original32+6P3). ZERO1cf proof is sourcepresenceDATAonly; priorbrowser2831/source GOs are reusedboundaries, not currentUIacceptance. FreshpreciseNode/auth-admission/API scope,currentmetadatareview andseparateactivation REQUIRED. ConsumedUIauthority isexternallypreserved, not reused."}
+  },"no_WORK_checkpoint_created_or_written":true,"external_parent_condition":"Root must verify actual complete726 selection and soleparentca90ade76e320d217cc660d69b5b4d34114ac0ba before one fresh initial UI-only ref. Existing workflow/preparer has no fixed-parent validator. Canonical proof and one-use coordination remain external Root conditions.","review":"HELD currentca90 single short-workspace observer correction. The existing bounded ScrollIntoView moves from visible toast to labelsOnly after warning capture and End; all strict geometry checks,16 cases and38 captures remain. New independent source/metadata review,fresh exact Node/P3 target scope and separate activation REQUIRED. Prior reviews and failed actual receipts are history,not execution authority."}
 }

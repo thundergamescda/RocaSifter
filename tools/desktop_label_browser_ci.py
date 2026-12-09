@@ -687,8 +687,6 @@ class BrowserCase:
                            'P3_ACTUAL_MAIN_SCROLL')
                 self._p3_png(page, probe, deadline, P3_AFTER[original][1])
                 self._p3_resize(page, probe, deadline, 390, 480)
-                probe['scroll_into_view_calls'] += 1
-                page.locator('#toast').scroll_into_view_if_needed(timeout=1500)
                 self._p3_budget(probe, deadline)
                 short = {key: self._p3_rect(page, probe, deadline, 'short_notice', key, selector)
                          for key, selector in (('main', 'main'), ('shell', '.app-shell'), ('toast', '#toast'))}
@@ -701,6 +699,8 @@ class BrowserCase:
                 self._p3_png(page, probe, deadline, P3_AFTER[original][2])
                 probe['press_calls'] += 1
                 page.locator('#labelsOnly').press('End', timeout=1500)
+                probe['scroll_into_view_calls'] += 1
+                page.locator('#labelsOnly').scroll_into_view_if_needed(timeout=1500)
                 self._p3_budget(probe, deadline)
                 main = self._p3_rect(page, probe, deadline, 'short_workspace', 'main', 'main')
                 primary = self._p3_rect(page, probe, deadline, 'short_workspace', 'primary', '#labelsOnly')
