@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '6d1ee6d47bf150c2bce74e5260d8e5a7349352163ce94daf93ec8f4e52f15c73', 'root_scope_sha256': '935f5b0be2219f77cd10fb2dcdf89ebf404068fe0e101476584245c3f152cdfe'}
+ROOT_ADMISSION = {'source_review_sha256': '972bc30d6456d7fd6f996c31a02f1b346e5fb6958c59e6b5abda099026f59d49', 'root_scope_sha256': 'b5d3b3a2288f212a0b03e22e36c83d2bf244d3e66d250a6924c7ed2184b21bfc'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
@@ -767,6 +767,8 @@ def execute(work, evidence, package, report):
                    '-s', str(ROOT), '-t', str(ROOT), '-p', pattern]
         if group['selected_test_id'] is not None:
             command.extend(('-k', group['selected_test_id']))
+        if phase in ('unit-native-runtime', 'unit-native-update'):
+            command.append('--buffer')
         try:
             wrapper(phase, command, test_environment, work, evidence, report, test_timeout)
         except BaseException:
