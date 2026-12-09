@@ -11,8 +11,9 @@ import unittest
 from unittest.mock import patch
 import uuid
 import requests
-from station_cloud import CloudClient,CloudError
-from test_station_cloud import (SharedFixtureTransport,response,fixture_tenant_id,installed_client,admit,auth_login,auth_verify,auth_cancel,auth_clear,auth_logout,http_auth_post)
+from station_cloud import CloudClient,CloudError,ORIGIN
+from station_store import Vault
+from test_station_cloud import (SharedFixtureTransport,response,fixture_tenant_id,installed_client,admit,auth_login,auth_verify,auth_cancel,auth_clear,auth_logout,http_auth_post,seed_historical_profile)
 
 PASSWORD='fixture-staff-password'
 RECOVERY_A='0123456789abcdef0123456789abcdef'
@@ -75,7 +76,17 @@ class MfaFixtureTransport(SharedFixtureTransport):
 class DesktopMfaTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
-        self.remote=MfaFixtureTransport();self.now=1000;self.client=installed_client(self.root,transport=self.remote,clock=lambda:self.now)
+        self.remote=MfaFixtureTransport();self.now=1000
+        if self._testMethodName=='test_cancel_signout_and_restart_clear_challenge_without_touching_credit_journal':
+            # A pre-policy cloud journal needs genuine historical preferences,
+            # not an ambiguous cloud-only directory or a policy bypass.
+            seed_historical_profile(self.root)
+            body={'request_key':'fictional-pending','display_name':'Fictional saved customer','permission_confirmed':True}
+            prior=Vault(self.root);prior.path=self.root/'cloud.pending'
+            prior.set(json.dumps({'version':1,'origin':ORIGIN,'operations':[{'kind':'customer','customer_id':None,
+                'store':'fictional-store','request_key':body['request_key'],'body':body,
+                'fingerprint':CloudClient._fingerprint(body),'created_at':self.now}]}))
+        self.client=installed_client(self.root,transport=self.remote,clock=lambda:self.now)
 
     def login(self):return auth_login(self.client,{'storeSlug':'fictional-store','email':'mfa-manager@example.invalid','password':PASSWORD})
     def verify(self,challenge,code='123456'):return auth_verify(self.client,{'challengeId':challenge['challengeId'],'code':code})
@@ -173,8 +184,9 @@ class DesktopMfaTests(unittest.TestCase):
 
     def test_cancel_signout_and_restart_clear_challenge_without_touching_credit_journal(self):
         body={'request_key':'fictional-pending','display_name':'Fictional saved customer','permission_confirmed':True}
-        self.client._save_pending([{'kind':'customer','customer_id':None,'store':'fictional-store','request_key':body['request_key'],
-            'body':body,'fingerprint':self.client._fingerprint(body),'created_at':self.now}]);content=self.client.pending_vault.path.read_bytes()
+        content=self.client.pending_vault.path.read_bytes()
+        self.assertTrue(content.startswith(b'DP1' if os.name=='nt' else b'FN1'))
+        self.assertEqual(self.client._pending()[0]['body'],body)
         challenge=self.login();auth_cancel(self.client,{'challengeId':challenge['challengeId']});self.assertIsNone(self.client._mfa)
         challenge=self.login();auth_logout(self.client,expected_challenge_id=challenge['challengeId']);self.assertIsNone(self.client._mfa)
         challenge=self.login();current=self.client.auth_context();raw=self.client.vault.path.read_bytes();calls=list(self.remote.calls)

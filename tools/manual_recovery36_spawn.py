@@ -1,4 +1,4 @@
-"""Held manual36-only multiprocessing boundary; no production launch behavior.
+"""Held portable175 multiprocessing boundary; no production launch behavior.
 
 CPython 3.12.16 spawn preparation, serialization, worker target and tracker are
 retained. Only the standard executable argv is routed through this pinned guard.
@@ -14,28 +14,100 @@ import stat
 import sys
 import threading
 import time
+import uuid
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNROOT = ROOT.parent
 PRIVATE = RUNROOT / 'runtime'
 CASE_PREFIX = 'test_station_manual_recovery.ManualRecoveryServiceTests.'
+AUTH_PREFIX = 'test_station_cloud.DurableAuthIntentTests.'
 SPAWNS = {
-    CASE_PREFIX + 'test_distinct_process_commit_retire_race_has_one_monotonic_outcome':
-        ('process_operation', ('execute', 'reconcile')),
-    CASE_PREFIX + 'test_distinct_process_exact_duplicate_commits_one_receipt_and_audit':
-        ('process_operation', ('execute', 'execute')),
-    CASE_PREFIX + 'test_independent_sqlite_writer_blocks_execute_until_its_transaction_releases':
-        ('process_operation', ('execute',)),
-    CASE_PREFIX + 'test_distinct_process_registration_and_first_binding_linearize_without_orphaning':
-        ('process_first_binding', ('register', 'bind')),
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_distinct_process_commit_retire_race_has_one_monotonic_outcome":
+        ("process_operation", ("execute", "reconcile",)),
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_distinct_process_exact_duplicate_commits_one_receipt_and_audit":
+        ("process_operation", ("execute", "execute",)),
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_independent_sqlite_writer_blocks_execute_until_its_transaction_releases":
+        ("process_operation", ("execute",)),
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_distinct_process_registration_and_first_binding_linearize_without_orphaning":
+        ("process_first_binding", ("register", "bind",)),
+    "test_station_cloud.DurableAuthIntentTests.test_DAI04_delayed_old_registration_in_distinct_process_loses_to_empty_logout":
+        ("delayed_admission_process", ("login",)),
+    "test_station_cloud.DurableAuthIntentTests.test_DAI05_two_clients_same_generation_have_one_admission_winner":
+        ("delayed_admission_process", ("logout", "logout",)),
+    "test_station_cloud.DurableAuthIntentTests.test_DAI13_genuine_process_crashes_resume_without_loss_reset_or_false_ready":
+        ("interrupted_installer_process", ("before_replace", "after_replace_before_readback", "after_ready_before_ack",)),
 }
-HTTP_PREFIX = 'test_station_manual_recovery.ManualRecoveryHTTPTests.'
-HTTP_CASES = frozenset(HTTP_PREFIX + value for value in (
-    'test_public_register_execute_lookup_reconcile_ack_and_late_execute',
-    'test_registered_public_save_keeps_successful_receipt_response_shape',
-    'test_unregistered_public_save_message_keeps_legacy_outcome_unknown',
-    'test_public_status_raw_replay_preserves_unsafe_int_and_float_save_once'))
+SEMAPHORE_CASE_BOUNDS = {
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_distinct_process_commit_retire_race_has_one_monotonic_outcome": 18,
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_distinct_process_exact_duplicate_commits_one_receipt_and_audit": 18,
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_independent_sqlite_writer_blocks_execute_until_its_transaction_releases": 13,
+    "test_station_manual_recovery.ManualRecoveryServiceTests.test_distinct_process_registration_and_first_binding_linearize_without_orphaning": 18,
+    "test_station_cloud.DurableAuthIntentTests.test_DAI04_delayed_old_registration_in_distinct_process_loses_to_empty_logout": 13,
+    "test_station_cloud.DurableAuthIntentTests.test_DAI05_two_clients_same_generation_have_one_admission_winner": 21,
+    "test_station_cloud.DurableAuthIntentTests.test_DAI13_genuine_process_crashes_resume_without_loss_reset_or_false_ready": 30,
+}
+HTTP_ROUTES = {
+    "test_station_manual_recovery.ManualRecoveryHTTPTests.test_public_register_execute_lookup_reconcile_ack_and_late_execute": frozenset((
+        "POST /api/manual-items",
+        "POST /api/manual-items/register",
+        "GET /api/manual-items/requests/{uuid}",
+        "POST /api/manual-items/reconcile",
+        "POST /api/manual-items/acknowledge",
+        "GET /api/manual-items/pending",
+        "GET /api/manual-items/requests/{uuid}?other=1",)),
+    "test_station_manual_recovery.ManualRecoveryHTTPTests.test_registered_public_save_keeps_successful_receipt_response_shape": frozenset((
+        "POST /api/manual-items/register",
+        "POST /api/manual-items",)),
+    "test_station_manual_recovery.ManualRecoveryHTTPTests.test_unregistered_public_save_message_keeps_legacy_outcome_unknown": frozenset((
+        "POST /api/manual-items",)),
+    "test_station_manual_recovery.ManualRecoveryHTTPTests.test_public_status_raw_replay_preserves_unsafe_int_and_float_save_once": frozenset((
+        "POST /api/manual-items/register",
+        "GET /api/manual-items/requests/{uuid}",
+        "POST /api/manual-items",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_missing_null_malformed_and_old_nonce_cannot_create_under_current_staff": frozenset((
+        "GET /api/cloud/auth-context",
+        "POST /api/cloud/auth-intents",
+        "POST /api/cloud/login",
+        "POST /api/cloud/logout",
+        "POST /api/cloud/customer",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_cross_origin_cannot_sign_in_or_read_shared_session": frozenset((
+        "GET /api/cloud/session",
+        "POST /api/cloud/login",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP01_bare_or_forged_dispatch_never_contacts_provider_or_changes_owner": frozenset((
+        "POST /api/cloud/login",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP02_auth_admission_preserves_real_origin_schema_and_owner_guards": frozenset((
+        "POST /api/cloud/auth-intents",
+        "GET /api/cloud/auth-context",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP03_delayed_old_admission_after_new_logout_rejects_without_rebase": frozenset((
+        "GET /api/cloud/auth-context",
+        "POST /api/cloud/auth-intents",
+        "POST /api/cloud/logout",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP04_all_six_manual_routes_require_exact_actual_request_owner": frozenset((
+        "GET /api/manual-items/pending",
+        "GET /api/manual-items/requests/{uuid}",
+        "POST /api/manual-items/register",
+        "POST /api/manual-items",
+        "POST /api/manual-items/reconcile",
+        "POST /api/manual-items/acknowledge",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP05_pending_and_stale_manual_context_cannot_reveal_or_save": frozenset((
+        "POST /api/cloud/auth-intents",
+        "GET /api/cloud/auth-context",
+        "POST /api/cloud/logout",
+        "GET /api/manual-items/pending",)),
+    "test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP06_auth_body_and_manual_header_limits_preserve_strict_framing": frozenset((
+        "POST /api/cloud/auth-intents",
+        "GET /api/manual-items/pending",)),
+    "test_station_mfa.DesktopMfaHTTPTests.test_loopback_mfa_requires_nonce_proof_and_same_origin_before_session": frozenset((
+        "GET /api/cloud/auth-context",
+        "POST /api/cloud/auth-intents",
+        "POST /api/cloud/login",
+        "POST /api/cloud/mfa-verify",
+        "POST /api/cloud/mfa-cancel",)),
+}
+HTTP_CASES = frozenset(HTTP_ROUTES)
+HTTP_RAW_CASE = 'test_cloud_http_boundary.CloudHTTPBoundaryTests.test_DAIHTTP06_auth_body_and_manual_header_limits_preserve_strict_framing'
+CRASH_EXITS = {'before_replace': 72, 'after_replace_before_readback': 73, 'after_ready_before_ack': 74}
 STABLE = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_uid', 'st_gid',
           'st_size', 'st_mtime_ns', 'st_ctime_ns')
 BOOTSTRAP_PHASE = 'entry'
@@ -54,7 +126,7 @@ def encoded(value):
 
 
 def private_write(name, value):
-    require(re.fullmatch(r'manual36-(?:launch|pre|post)-[1-8]\.json', name), 'MANUAL36_PRIVATE_NAME')
+    require(re.fullmatch(r'manual36-(?:launch|pre|post|target)-(?:[1-9]|1[0-4])\.json', name), 'MANUAL36_PRIVATE_NAME')
     path, raw = PRIVATE / name, encoded(value)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'wb') as stream:
@@ -66,7 +138,7 @@ def private_write(name, value):
 
 def private_read(path, sha=None):
     require(path.parent == PRIVATE and re.fullmatch(
-        r'manual36-(?:launch|pre|post)-[1-8]\.json', path.name), 'MANUAL36_PRIVATE_PATH')
+        r'manual36-(?:launch|pre|post|target)-(?:[1-9]|1[0-4])\.json', path.name), 'MANUAL36_PRIVATE_PATH')
     before = path.lstat()
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
         and before.st_uid == os.geteuid() and stat.S_IMODE(before.st_mode) == 0o600
@@ -172,8 +244,101 @@ def import_facts(r, before):
             'actual_only_not_static_reachability': True}
 
 
+
+def target_module(case):
+    require(case in SPAWNS, 'AUTH175_REGISTERED_CASE')
+    return 'test_station_manual_recovery' if case.startswith(CASE_PREFIX) else 'test_station_cloud'
+
+
+def bound_arguments(case, target, args, operation):
+    import multiprocessing.synchronize
+    import multiprocessing.queues
+    require(type(args) is tuple, 'AUTH175_ARGUMENT_TUPLE')
+    if target in ('process_operation', 'process_first_binding'):
+        require(len(args) == 6, 'AUTH175_MANUAL_ARG_COUNT')
+        home, data, actual_operation, ready, go, result = args
+        require(actual_operation == operation and type(data) is dict, 'AUTH175_MANUAL_ARGS')
+        from station_manual_recovery import prepare_request
+        normalized, raw, request_hash = prepare_request(data, '')
+        require(normalized['requestId'] == data['requestId'], 'MANUAL36_IMMUTABLE_REQUEST')
+        data_sha = hashlib.sha256(encoded(data)).hexdigest()
+    elif target == 'delayed_admission_process':
+        require(len(args) == 5, 'AUTH175_ADMISSION_ARG_COUNT')
+        home, data, ready, go, result = args
+        require(type(data) is dict and set(data) == {'intentId', 'kind', 'expectedContext'}
+            and data['kind'] == operation and str(uuid.UUID(data['intentId'])) == data['intentId'],
+            'AUTH175_EXACT_ADMISSION_BODY')
+        context = data['expectedContext']
+        require(type(context) is dict and set(context) == {'version', 'installationId', 'generation',
+            'intentId', 'phase', 'sessionId', 'settled'} and type(context['version']) is int
+            and context['version'] == 1 and type(context['generation']) is int
+            and 0 <= context['generation'] <= 9007199254740991 and type(context['settled']) is bool
+            and str(uuid.UUID(context['installationId'])) == context['installationId']
+            and str(uuid.UUID(context['intentId'])) == context['intentId']
+            and context['settled'] == (context['phase'] not in ('ADMITTED', 'DISPATCHED'))
+            and (context['phase'] == 'SIGNED_IN') == (context['sessionId'] is not None)
+            and context['phase'] in ('ADMITTED', 'DISPATCHED', 'MFA_REQUIRED',
+                'SIGNED_IN', 'SIGNED_OUT', 'FAILED', 'INTERRUPTED')
+            and (context['sessionId'] is None or type(context['sessionId']) is str
+                and re.fullmatch(r'[a-f0-9]{32}', context['sessionId'])), 'AUTH175_EXACT_PARENT_CONTEXT')
+        data_sha = hashlib.sha256(encoded(data)).hexdigest()
+    else:
+        require(target == 'interrupted_installer_process' and len(args) == 4,
+                'AUTH175_EXACT_CRASH_TARGET')
+        home, phase, ready, go = args
+        require(phase == operation and phase in CRASH_EXITS, 'AUTH175_NAMED_CRASH_PHASE')
+        result, data_sha = None, None
+    require(type(home) is str, 'AUTH175_HOME_STRING')
+    home_path = Path(home).resolve(strict=True)
+    require(home_path.is_relative_to(RUNROOT / 'tmp') and home_path.is_dir()
+        and not any(part.is_symlink() for part in (Path(home), *Path(home).parents))
+        and isinstance(ready, multiprocessing.synchronize.Event)
+        and isinstance(go, multiprocessing.synchronize.Event) and ready is not go
+        and (result is None if target == 'interrupted_installer_process'
+             else isinstance(result, multiprocessing.queues.Queue)), 'AUTH175_OWNED_TARGET_ARGUMENTS')
+    return {'home': str(home_path), 'data_sha256': data_sha}
+
+
+def crash_state(home):
+    """Private byte custody at the real parent wait; never decrypt/export vault data."""
+    root = Path(home)
+    require(root.resolve(strict=True) == root and root.is_relative_to(RUNROOT / 'tmp')
+        and not any(part.is_symlink() for part in (root, *root.parents)), 'AUTH175_CRASH_OWNED_HOME')
+    def read(name, maximum):
+        path = root / name
+        if not os.path.lexists(path):
+            return None, None
+        before = path.lstat()
+        require(stat.S_ISREG(before.st_mode) and before.st_uid == os.geteuid()
+            and before.st_nlink == 1 and stat.S_IMODE(before.st_mode) == 0o600
+            and 0 < before.st_size <= maximum, 'AUTH175_CRASH_STATE_FILE')
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, 'rb') as stream:
+            raw = stream.read(maximum + 1)
+            after = os.fstat(stream.fileno())
+        require(len(raw) == before.st_size and all(getattr(before, key) == getattr(after, key)
+            == getattr(path.lstat(), key) for key in STABLE), 'AUTH175_CRASH_STATE_BOOKEND')
+        return raw, {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    policy_raw, policy_pin = read('profile-policy.json', 65536)
+    require(policy_raw is not None, 'AUTH175_CRASH_PROFILE_PRESENT')
+    policy = json.loads(policy_raw.decode('utf-8'))
+    marker = policy.get('auth_intent_protocol')
+    public_marker = None
+    if marker is not None:
+        require(type(marker) is dict and set(marker) == {'epoch', 'installation_id', 'state', 'preimage_sha256'}
+            and type(marker['epoch']) is int and marker['epoch'] == 1 and marker['state'] in ('INSTALLING', 'READY')
+            and str(uuid.UUID(marker['installation_id'])) == marker['installation_id']
+            and re.fullmatch(r'(?:[a-f0-9]{64}|ABSENT)', marker['preimage_sha256']),
+            'AUTH175_CRASH_PROTOCOL_MARKER')
+        public_marker = {'epoch': marker['epoch'], 'state': marker['state'],
+            'installation_id_sha256': hashlib.sha256(marker['installation_id'].encode('ascii')).hexdigest(),
+            'preimage_sha256': marker['preimage_sha256']}
+    vault_raw, vault_pin = read('cloud.session', 262144)
+    return {'profile': policy_pin, 'auth_protocol': public_marker, 'vault': vault_pin}
+
+
 class Network:
-    """One exact library probe, plus the four real loopback HTTP fixtures."""
+    """One exact library probe and thirteen case-bound real loopback HTTP fixtures."""
     def __init__(self, role):
         import socket
         self.socket, self.role = socket, role
@@ -299,22 +464,47 @@ class Network:
             guard.endpoint = endpoint
             guard.events.append({'kind': 'owned-http', 'case': guard.case, 'endpoint': list(endpoint)})
             return result
+        def allowed(method, target):
+            from urllib.parse import urlsplit
+            require(type(target) is str and len(target) <= 4096, 'AUTH175_HTTP_TARGET_BOUND')
+            value = urlsplit(target)
+            require(not value.scheme and not value.netloc and not value.fragment, 'AUTH175_HTTP_RELATIVE_TARGET')
+            route = value.path
+            if re.fullmatch(r'/api/manual-items/requests/[a-f0-9-]{36}', route):
+                route = '/api/manual-items/requests/{uuid}'
+            token = method + ' ' + route + ('?' + value.query if value.query else '')
+            require(guard.case in HTTP_ROUTES and token in HTTP_ROUTES[guard.case],
+                    'AUTH175_CASE_METHOD_PATH')
+            return token
         def sent(session, request, **kwargs):
             from urllib.parse import urlsplit
             value = urlsplit(request.url)
             require(guard.role == 'root' and guard.case in HTTP_CASES and guard.endpoint
                 and value.scheme == 'http' and value.hostname == '127.0.0.1' and value.port == guard.endpoint[1]
                 and value.username is None and value.password is None and not value.fragment
-                and request.method in ('GET', 'POST')
-                and (value.path in ('/api/manual-items', '/api/manual-items/register',
-                    '/api/manual-items/reconcile', '/api/manual-items/acknowledge', '/api/manual-items/pending')
-                    or re.fullmatch(r'/api/manual-items/requests/[a-f0-9-]{36}', value.path))
-                and (not value.query or request.method == 'GET'
-                     and value.query == 'other=1' and value.path.startswith('/api/manual-items/requests/'))
                 and session.trust_env is False, 'MANUAL36_EXACT_HTTP_REQUEST')
+            allowed(request.method, value.path + ('?' + value.query if value.query else ''))
+            require(request.body is None or isinstance(request.body, (str, bytes))
+                and len(request.body) <= 16384, 'AUTH175_REQUEST_BODY_BOUND')
             return original_send(session, request, **kwargs)
+        import http.client
+        original_putrequest = http.client.HTTPConnection.putrequest
+        def putrequest(connection, method, url, *args, **kwargs):
+            require(guard.role == 'root' and guard.case in HTTP_CASES and guard.endpoint
+                and connection.host == '127.0.0.1' and connection.port == guard.endpoint[1]
+                and connection._tunnel_host is None, 'AUTH175_ACTUAL_HTTP_CONNECTION')
+            token = allowed(method, url)
+            if type(connection) is http.client.HTTPConnection:
+                require(guard.case == HTTP_RAW_CASE and token in
+                    ('POST /api/cloud/auth-intents', 'GET /api/manual-items/pending'),
+                    'AUTH175_EXACT_RAW_FRAMING_CASE')
+            else:
+                require(type(connection).__module__ == 'urllib3.connection'
+                    and type(connection).__name__ == 'HTTPConnection', 'AUTH175_PINNED_HTTP_CLIENT')
+            return original_putrequest(connection, method, url, *args, **kwargs)
         socketserver.TCPServer.server_bind = bound
         requests.sessions.Session.send = sent
+        http.client.HTTPConnection.putrequest = putrequest
 
 
 class Spawn:
@@ -333,6 +523,7 @@ class Spawn:
         self.posix, self.util, self.spawn, self.native = posix, util, spawn, _posixsubprocess
         self.original_environment = dict(os.environ)
         self.resources = {}
+        self.original_waitpid = os.waitpid
         self.root = native_boundary(r)
         self.kernel_env = kernel_environment(r, os.getpid(), self.original_environment)
         self.python = str(Path(sys.executable).resolve(strict=True))
@@ -367,13 +558,15 @@ class Spawn:
                 and re.fullmatch(r'/mp-[a-z0-9_]{1,64}', name), 'MANUAL36_OWNED_SEMAPHORE_NAME')
             path = Path('/dev/shm') / ('sem.' + name[1:])
             if command == 'REGISTER':
-                require(self.case in SPAWNS and name not in self.resources and len(self.resources) < 128,
+                require(self.case in SPAWNS and name not in self.resources and len(self.resources) < 131
+                    and sum(row['case'] == self.case for row in self.resources.values())
+                        < SEMAPHORE_CASE_BOUNDS[self.case],
                         'MANUAL36_SEMAPHORE_BIRTH_BOUND')
                 info = path.lstat()
                 require(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
                     and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600,
                     'MANUAL36_ACTUAL_OWNED_SEMAPHORE')
-                self.resources[name] = {'name': name, 'device': info.st_dev, 'inode': info.st_ino,
+                self.resources[name] = {'name': name, 'case': self.case, 'device': info.st_dev, 'inode': info.st_ino,
                                         'unregister_observed': False}
             else:
                 require(command == 'UNREGISTER' and name in self.resources
@@ -382,6 +575,31 @@ class Spawn:
                 self.resources[name]['unregister_observed'] = True
             return original_send(command, name, kind)
         tracker._resource_tracker._send = resource_send
+        def waited(pid, options):
+            # Observe the actual stdlib parent wait before Process.close discards
+            # its Popen. Never synthesize a status or change the real return.
+            require(type(pid) is int and options in (0, os.WNOHANG)
+                and any(row['identity']['pid'] == pid for row in self.records),
+                'AUTH175_WAIT_OWNED_REGISTERED_CHILD')
+            result = self.original_waitpid(pid, options)
+            if result[0] != 0:
+                row = next(row for row in self.records if row['identity']['pid'] == result[0])
+                require(result[0] == pid and row.get('terminal') is None, 'AUTH175_ONE_ACTUAL_TERMINAL')
+                status = result[1]
+                row['terminal'] = {'pid': pid, 'raw_wait_status': status,
+                    'exited': os.WIFEXITED(status),
+                    'exitcode': os.WEXITSTATUS(status) if os.WIFEXITED(status) else None,
+                    'signal': os.WTERMSIG(status) if os.WIFSIGNALED(status) else None,
+                    'parent_pid': os.getpid(), 'observed_at': time.monotonic(),
+                    'source': 'original_os_waitpid_return'}
+                if row['expected_exit'] in CRASH_EXITS.values():
+                    try:
+                        row['terminal_state'] = crash_state(row['home'])
+                    except BaseException as error:
+                        row['terminal_state_error'] = type(error).__name__
+            return result
+        os.waitpid = waited
+        self.observed_waitpid = waited
 
     def begin(self, case):
         require(self.active is None and self.case is None, 'MANUAL36_NO_NESTED_CASE')
@@ -389,41 +607,74 @@ class Spawn:
         self.network.endpoint, self.network.budget = None, 0
         self.network.reverse_lookups = 0
 
+    def terminal_receipts(self, row):
+        terminal = row.get('terminal')
+        require(type(terminal) is dict and terminal['pid'] == row['identity']['pid']
+            and terminal['parent_pid'] == self.root['pid'] and terminal['source'] == 'original_os_waitpid_return'
+            and terminal['exited'] is True and terminal['signal'] is None
+            and terminal['exitcode'] == row['expected_exit']
+            and not (Path('/proc') / str(row['identity']['pid'])).exists(), 'AUTH175_REAL_REAPED_TERMINAL')
+        pre, pre_pin = private_read(PRIVATE / ('manual36-pre-%d.json' % row['ordinal']))
+        require(pre['successful'] is True and pre['identity'] == row['identity']
+            and pre['launch_pin'] == row['launch_pin'], 'AUTH175_EXACT_ROLE_PRE_RECEIPT')
+        target_pin, target = None, None
+        if row['role'] == 'worker':
+            target, target_pin = private_read(PRIVATE / ('manual36-target-%d.json' % row['ordinal']))
+            require(target['successful'] is True and target['identity'] == row['identity']
+                and target['launch_sha256'] == row['launch_pin']['sha256']
+                and target['case'] == row['case'] and target['module'] == row['target_module']
+                and target['target'] == row['target'] and target['operation'] == row['operation']
+                and target['home'] == row['home'] and target['data_sha256'] == row['data_sha256']
+                and target['source_and_package_digest'] == pre['source_and_package_digest']
+                and not target['denials'],
+                'AUTH175_ACTUAL_UNPICKLED_TARGET_RECEIPT')
+        post_path = PRIVATE / ('manual36-post-%d.json' % row['ordinal'])
+        if row['expected_exit'] in CRASH_EXITS.values():
+            require(row['role'] == 'worker' and row['target'] == 'interrupted_installer_process'
+                and row['target_module'] == 'test_station_cloud'
+                and row['expected_exit'] == CRASH_EXITS[row['operation']]
+                and not os.path.lexists(post_path) and 'terminal_state_error' not in row
+                and target['crash_state'] == row['pre_crash_state'], 'AUTH175_EXACT_NAMED_CRASH')
+            before, after = row['pre_crash_state'], row['terminal_state']
+            marker = after['auth_protocol']
+            require(before['auth_protocol'] is None and before['vault'] is None
+                and marker['state'] == ('READY' if row['operation'] == 'after_ready_before_ack' else 'INSTALLING')
+                and marker['preimage_sha256'] == 'ABSENT'
+                and after['profile'] != before['profile']
+                and (after['vault'] is None if row['operation'] == 'before_replace' else after['vault'] is not None),
+                'AUTH175_CRASH_PARENT_STATE_CUSTODY')
+            return {'pre_pin': pre_pin, 'pre': pre, 'target_pin': target_pin, 'target': target,
+                'post_pin': None, 'post': None,
+                'post_bookend_status': 'UNAVAILABLE_GENUINE_NAMED_OS_EXIT',
+                'terminal_source': 'actual_parent_os_waitpid_and_owned_state_snapshot'}
+        post, post_pin = private_read(post_path)
+        require(post['identity'] == row['identity'] and post['successful'] is True
+            and post['exitcode'] == 0 and not post['denials'], 'MANUAL36_COMPLETE_ROLE_RECEIPTS')
+        return {'pre_pin': pre_pin, 'pre': pre, 'target_pin': target_pin, 'target': target,
+                'post_pin': post_pin, 'post': post, 'post_bookend_status': 'ACTUAL_COMPLETE'}
+
     def end(self, case):
         require(self.case == case, 'MANUAL36_CASE_COMPLETION_ID')
         expected = SPAWNS.get(case)
         require(self.per_case.get(case, 0) == (len(expected[1]) if expected else 0), 'MANUAL36_EXACT_CASE_BIRTHS')
         for row in self.records:
             if row['case'] == case and row['role'] == 'worker':
-                require(row['process'].exitcode == 0, 'MANUAL36_WORKER_ACTUAL_EXIT')
-                post, _ = private_read(PRIVATE / ('manual36-post-%d.json' % row['ordinal']))
-                require(post['successful'] is True and post['exitcode'] == 0 and post['identity'] == row['identity'],
-                        'MANUAL36_WORKER_POST_RECEIPT')
+                self.terminal_receipts(row)
         self.case, self.network.case = None, None
 
     def launch(self, popen, process):
-        import multiprocessing.synchronize
-        import multiprocessing.queues
-        module = sys.modules.get('test_station_manual_recovery')
+        module_name = target_module(self.case)
+        module = sys.modules.get(module_name)
         spec = SPAWNS.get(self.case)
         index = self.per_case.get(self.case, 0)
         require(spec and index < len(spec[1]) and self.active is None
             and process._target is getattr(module, spec[0], None)
-            and not process.daemon and not process._kwargs and len(process._args) == 6,
-            'MANUAL36_EXACT_DECLARED_TARGET')
-        home, data, operation, ready, go, result = process._args
-        home_path = Path(home).resolve(strict=True)
-        require(home_path.is_relative_to(RUNROOT / 'tmp') and home_path.is_dir()
-            and operation == spec[1][index] and type(data) is dict
-            and isinstance(ready, multiprocessing.synchronize.Event)
-            and isinstance(go, multiprocessing.synchronize.Event)
-            and isinstance(result, multiprocessing.queues.Queue), 'MANUAL36_TARGET_ARGUMENTS')
-        from station_manual_recovery import prepare_request
-        normalized, raw, digest = prepare_request(data, '')
-        require(normalized['requestId'] == data['requestId'], 'MANUAL36_IMMUTABLE_REQUEST')
-        self.active = {'case': self.case, 'target': spec[0], 'operation': operation,
-            'home': str(home_path), 'request_hash': digest,
-            'data_sha256': hashlib.sha256(encoded(data)).hexdigest(), 'process': process}
+            and not process.daemon and not process._kwargs, 'MANUAL36_EXACT_DECLARED_TARGET')
+        binding = bound_arguments(self.case, spec[0], process._args, spec[1][index])
+        expected_exit = CRASH_EXITS[spec[1][index]] if spec[0] == 'interrupted_installer_process' else 0
+        self.active = {'case': self.case, 'target_module': module_name, 'target': spec[0],
+            'operation': spec[1][index], **binding, 'expected_exit': expected_exit, 'process': process,
+            'pre_crash_state': crash_state(binding['home']) if expected_exit else None}
         self.per_case[self.case] = index + 1
         try:
             return self.original_launch(popen, process)
@@ -453,9 +704,10 @@ class Spawn:
             require(tracker_fd == tracker._resource_tracker._fd and pipe_fd in passfds and tracker_fd in passfds,
                     'MANUAL36_ORIGINAL_PIPE_TRACKER_FDS')
             role = 'worker'
-        active = self.active or {'case': self.case, 'target': None, 'operation': None,
-                                'home': None, 'data_sha256': None, 'process': None}
-        require(len(self.records) < 8 and len(passfds) <= 16 and all(type(fd) is int for fd in passfds),
+        active = self.active or {'case': self.case, 'target_module': None, 'target': None, 'operation': None,
+                                'home': None, 'data_sha256': None, 'process': None,
+                                'expected_exit': 0, 'pre_crash_state': None}
+        require(len(self.records) < 14 and len(passfds) <= 16 and all(type(fd) is int for fd in passfds),
                 'MANUAL36_FINITE_BIRTH_FD_BOUNDS')
         live = []
         for row in self.records:
@@ -469,8 +721,10 @@ class Spawn:
         ordinal = len(self.records) + 1
         gate_r, gate_w = os.pipe()
         try:
-            contract = {'format': 'stock-and-sleeve:manual36-launch:v1', 'role': role, 'ordinal': ordinal,
-                'case': active['case'], 'target': active['target'] if role == 'worker' else None,
+            contract = {'format': 'stock-and-sleeve:portable-auth175-launch:v1', 'role': role, 'ordinal': ordinal,
+                'case': active['case'], 'target_module': active['target_module'] if role == 'worker' else None,
+                'target': active['target'] if role == 'worker' else None,
+                'expected_exit': active['expected_exit'] if role == 'worker' else 0,
                 'operation': active['operation'] if role == 'worker' else None,
                 'home': active['home'] if role == 'worker' else None,
                 'data_sha256': active['data_sha256'] if role == 'worker' else None,
@@ -498,7 +752,14 @@ class Spawn:
             require(self.r.process_identity(pid) == identity, 'MANUAL36_CHILD_BIRTH_BOOKEND')
             row = {'role': role, 'ordinal': ordinal, 'case': active['case'], 'identity': identity,
                 'launch_pin': pin, 'actual_argv': command, 'original_passfds': sorted(set(passfds)),
-                'pidfd': pidfd, 'process': active['process'] if role == 'worker' else None}
+                'pidfd': pidfd, 'process': active['process'] if role == 'worker' else None,
+                'target_module': active['target_module'] if role == 'worker' else None,
+                'target': active['target'] if role == 'worker' else None,
+                'operation': active['operation'] if role == 'worker' else None,
+                'home': active['home'] if role == 'worker' else None,
+                'data_sha256': active['data_sha256'] if role == 'worker' else None,
+                'expected_exit': active['expected_exit'] if role == 'worker' else 0,
+                'pre_crash_state': active['pre_crash_state'] if role == 'worker' else None, 'terminal': None}
             self.records.append(row)
             authorization = encoded({'pid': pid, 'start_ticks': identity['start_ticks'], 'launch_sha256': pin['sha256']}) + b'\n'
             require(os.write(gate_w, authorization) == len(authorization), 'MANUAL36_GATE_COMPLETE')
@@ -510,32 +771,86 @@ class Spawn:
     def finish(self):
         import multiprocessing
         import multiprocessing.resource_tracker as tracker
-        require(not multiprocessing.active_children() and len(self.records) == 8
-            and sum(row['role'] == 'worker' for row in self.records) == 7
+        require(not multiprocessing.active_children() and len(self.records) == 14
+            and sum(row['role'] == 'worker' for row in self.records) == 13
             and sum(row['role'] == 'tracker' for row in self.records) == 1, 'MANUAL36_ALL_EXPECTED_WORKERS')
-        # Original stdlib shutdown closes the last tracker writer and waits for it.
-        tracker._resource_tracker._stop()
+        # CPython's _stop_locked captures waitpid in a default before our
+        # observer is installed. Preserve original _stop locking/close logic,
+        # passing the same real wait through our exact owned observer only.
+        tracker_row = next(row for row in self.records if row['role'] == 'tracker')
+        resource_tracker = tracker._resource_tracker
+        original_stop, original_locked = resource_tracker._stop, resource_tracker._stop_locked
+        require(os.getpid() == self.root['pid'] and threading.get_ident() == self.main_thread
+            and type(resource_tracker) is tracker.ResourceTracker
+            and resource_tracker._pid == tracker_row['identity']['pid']
+            and tracker_row.get('terminal') is None
+            and '_stop_locked' not in resource_tracker.__dict__
+            and original_stop.__self__ is resource_tracker
+            and original_stop.__func__ is tracker.ResourceTracker._stop
+            and original_locked.__self__ is resource_tracker
+            and original_locked.__func__ is tracker.ResourceTracker._stop_locked
+            and os.waitpid is self.observed_waitpid, 'AUTH175_OWNED_TRACKER_STOP_BINDING')
+        tracker_path = Path(tracker.__file__).resolve(strict=True)
+        tracker_source = next(row for row in self.stdlib if row['path'] == str(tracker_path))
+        require(self.r.pin_file(tracker_path, 1048576, readonly=False) == tracker_source,
+                'AUTH175_TRACKER_STDLIB_STOP_SOURCE')
+        defaults = original_locked.__func__.__defaults__
+        require(type(defaults) is tuple and len(defaults) == 3
+            and defaults[0] is os.close and defaults[1] is self.original_waitpid
+            and defaults[2] is os.waitstatus_to_exitcode
+            and original_locked.__func__.__code__.co_argcount == 4
+            and original_locked.__func__.__code__.co_varnames[:4]
+                == ('self', 'close', 'waitpid', 'waitstatus_to_exitcode'),
+            'AUTH175_TRACKER_CACHED_WAITPID_SEAM')
+        tracker_writer = fifo(resource_tracker._fd)
+        locked_calls = 0
+        def observed_stop_locked():
+            nonlocal locked_calls
+            require(locked_calls == 0 and threading.get_ident() == self.main_thread
+                and resource_tracker._pid == tracker_row['identity']['pid']
+                and os.waitpid is self.observed_waitpid,
+                'AUTH175_ONE_OWNED_TRACKER_STOP')
+            locked_calls += 1
+            return original_locked(waitpid=self.observed_waitpid)
+        resource_tracker._stop_locked = observed_stop_locked
+        restored = False
+        try:
+            stop_result = original_stop()
+        finally:
+            # Remove only our own instance shim; never replace a foreign one,
+            # and never mask an exception from the original stop/wait path.
+            if resource_tracker.__dict__.get('_stop_locked') is observed_stop_locked:
+                del resource_tracker.__dict__['_stop_locked']
+                restored = True
+        require(restored and locked_calls == 1 and stop_result is None
+            and resource_tracker._fd is None and resource_tracker._pid is None
+            and resource_tracker._stop_locked.__func__ is original_locked.__func__
+            and os.waitpid is self.observed_waitpid
+            and self.r.pin_file(tracker_path, 1048576, readonly=False) == tracker_source,
+            'AUTH175_ACTUAL_TRACKER_STOP_COMPLETE')
+        tracker_shutdown = {'source': tracker_source, 'writer_before_stop': tracker_writer,
+            'original_stop_called': True, 'original_locked_calls': locked_calls,
+            'cached_waitpid_was_original': defaults[1] is self.original_waitpid,
+            'owned_wait_observer_supplied': True, 'instance_shim_restored': restored}
         for resource in self.resources.values():
             require(not os.path.lexists(Path('/dev/shm') / ('sem.' + resource['name'][1:])),
                     'MANUAL36_NO_OWNED_SEMAPHORE_RESIDUE')
         facts = []
         for row in self.records:
-            pre, pre_pin = private_read(PRIVATE / ('manual36-pre-%d.json' % row['ordinal']))
-            post, post_pin = private_read(PRIVATE / ('manual36-post-%d.json' % row['ordinal']))
-            require(pre['identity'] == row['identity'] == post['identity'] and post['successful'] is True
-                and post['exitcode'] == 0 and not post['denials'], 'MANUAL36_COMPLETE_ROLE_RECEIPTS')
-            require(not (Path('/proc') / str(row['identity']['pid'])).exists(), 'MANUAL36_ROLE_NOT_PRESENT_AFTER_REAP')
+            receipts = self.terminal_receipts(row)
             os.close(row['pidfd'])
             facts.append({key: value for key, value in row.items() if key not in ('process', 'pidfd')}
-                         | {'pre_pin': pre_pin, 'post_pin': post_pin, 'pre': pre, 'post': post})
+                         | receipts)
         require(self.runtime.custody(self.r, self.controls, self.control_pin) == self.before,
                 'MANUAL36_FINAL_SOURCE_PACKAGE_CUSTODY')
         actual_imports = import_facts(self.r, self.before)
         require(kernel_environment(self.r, os.getpid(), self.original_environment) == self.kernel_env,
                 'MANUAL36_PARENT_KERNEL_ENV_BOOKEND')
         return {'successful': True, 'root_identity': self.root, 'additional_births': len(facts),
-            'worker_births': 7, 'tracker_births': 1, 'maximum_workers_live': 2,
+            'worker_births': 13, 'tracker_births': 1, 'maximum_workers_live': 2,
+            'named_expected_crashes': 3, 'direct_test_payloads': 13, 'semaphore_ceiling': 131,
             'records': facts, 'per_case': self.per_case, 'actual_imports': actual_imports,
+            'tracker_shutdown': tracker_shutdown,
             'resources': list(self.resources.values()),
             'owned_semaphore_residue': 0, 'nested_spawning_admitted': False}
 
@@ -547,12 +862,21 @@ def main():
         and Path.cwd() == ROOT and sys.base_prefix == '/opt/hostedtoolcache/Python/3.12.16/x64',
         'MANUAL36_EXACT_CHILD_BOOTSTRAP')
     contract, contract_pin = private_read(Path(sys.argv[1]), sys.argv[2])
-    require(set(contract) == {'format', 'role', 'ordinal', 'case', 'target', 'operation', 'home',
+    require(set(contract) == {'format', 'role', 'ordinal', 'case', 'target_module', 'target', 'expected_exit', 'operation', 'home',
         'data_sha256', 'parent', 'environment', 'source_sha', 'runtime_sha256', 'controls_sha256',
         'original_flags', 'original_passfds', 'pipe', 'gate', 'tracker_fd', 'stdlib'}
-        and contract['format'] == 'stock-and-sleeve:manual36-launch:v1'
+        and contract['format'] == 'stock-and-sleeve:portable-auth175-launch:v1'
         and contract['role'] in ('worker', 'tracker') and type(contract['ordinal']) is int
-        and 1 <= contract['ordinal'] <= 8 and contract['case'] in SPAWNS
+        and 1 <= contract['ordinal'] <= 14 and contract['case'] in SPAWNS
+        and type(contract['expected_exit']) is int
+        and (contract['role'] == 'tracker' and contract['target_module'] is None
+             and contract['target'] is None and contract['operation'] is None
+             and contract['home'] is None and contract['data_sha256'] is None and contract['expected_exit'] == 0
+             or contract['role'] == 'worker' and contract['target_module'] == target_module(contract['case'])
+             and contract['target'] == SPAWNS[contract['case']][0]
+             and contract['operation'] in SPAWNS[contract['case']][1]
+             and contract['expected_exit'] == (CRASH_EXITS[contract['operation']]
+                 if contract['target'] == 'interrupted_installer_process' else 0))
         and str(contract['gate']['fd']) == sys.argv[3]
         and fifo(contract['gate']['fd']) == contract['gate']
         and fifo(contract['pipe']['fd']) == contract['pipe'], 'MANUAL36_TYPED_LAUNCH')
@@ -629,15 +953,23 @@ def main():
             original_bootstrap = process.BaseProcess._bootstrap
             def checked_bootstrap(value, parent_sentinel=None):
                 target = value._target
-                require(getattr(target, '__module__', None) == 'test_station_manual_recovery'
+                module_name = contract['target_module']
+                require(getattr(target, '__module__', None) == module_name
                     and getattr(target, '__name__', None) == contract['target']
-                    and target is getattr(sys.modules['test_station_manual_recovery'], contract['target'])
-                    and len(value._args) == 6 and not value._kwargs and not value.daemon,
-                    'MANUAL36_UNPICKLED_EXACT_TARGET')
-                require(str(Path(value._args[0]).resolve(strict=True)) == contract['home']
-                    and value._args[2] == contract['operation']
-                    and hashlib.sha256(encoded(value._args[1])).hexdigest() == contract['data_sha256'],
-                    'MANUAL36_UNPICKLED_ARGUMENT_BINDING')
+                    and target is getattr(sys.modules[module_name], contract['target'])
+                    and not value._kwargs and not value.daemon, 'MANUAL36_UNPICKLED_EXACT_TARGET')
+                binding = bound_arguments(contract['case'], contract['target'], value._args, contract['operation'])
+                require(binding['home'] == contract['home'] and binding['data_sha256'] == contract['data_sha256'],
+                        'MANUAL36_UNPICKLED_ARGUMENT_BINDING')
+                require(runtime.custody(r, controls, control_pin) == before and not network.denials,
+                        'AUTH175_TARGET_SOURCE_CUSTODY')
+                target_receipt = {'successful': True, 'case': contract['case'], 'module': module_name,
+                    'target': contract['target'], 'operation': contract['operation'], **binding,
+                    'identity': identity, 'launch_sha256': contract_pin['sha256'],
+                    'actual_imports': import_facts(r, before), 'denials': list(network.denials),
+                    'source_and_package_digest': pre['source_and_package_digest'],
+                    'crash_state': crash_state(binding['home']) if contract['expected_exit'] else None}
+                private_write('manual36-target-%d.json' % contract['ordinal'], target_receipt)
                 globals()['BOOTSTRAP_PHASE'] = 'real-declared-worker-target'
                 return original_bootstrap(value, parent_sentinel)
             process.BaseProcess._bootstrap = checked_bootstrap

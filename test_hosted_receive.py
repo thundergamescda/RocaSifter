@@ -5,6 +5,7 @@ adapter evidence is independent; these cases exercise the real desktop service.
 """
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -186,8 +187,13 @@ class HostedReceivingTests(unittest.TestCase):
         self.remote.drop_after.add('plan');receipt=self.claim(self.receipt())
         with self.assertRaises(CloudError):self.prepare(receipt)
         before=self.service.store.receipt(receipt['id'])['hosted_receive'];self.assertEqual(len(self.remote.receivings),1)
-        self.assertTrue(self.service.cloud.receiving.vault.path.read_bytes().startswith(b'DP1'))
-        self.assertNotIn(b'Fictional',self.service.cloud.receiving.vault.path.read_bytes())
+        vault=self.service.cloud.receiving.vault;encrypted=vault.path.read_bytes()
+        self.assertEqual(encrypted[:3],b'DP1' if os.name=='nt' else b'FN1')
+        self.assertNotIn(b'Fictional',encrypted)
+        decoded=json.loads(vault.decode_bytes(encrypted))
+        self.assertEqual(len(decoded['operations']),1)
+        self.assertEqual(decoded['operations'][0]['body'],before['actions']['plan']['body'])
+        self.assertEqual(decoded['operations'][0]['request_key'],before['actions']['plan']['body']['request_key'])
         self.service=self.restart();value=self.service.hosted_receiving.status(receipt['id'],self.session['sessionId'])
         self.assertEqual(before['actions']['plan'],value['receipt']['hosted_receive']['actions']['plan'])
         self.remote.drop_after.add('commit')
@@ -281,6 +287,9 @@ class HostedReceivingTests(unittest.TestCase):
         cancelled=self.service.hosted_receiving.act(ident,{'reason':'Wrong stock selected before write'},self.session['sessionId'],'cancel')['receipt']
         cancelled['cards'][0]['final_price']=7.13;cancelled['cards'][0]['operator_price']=True
         cancelled=self.service.save_receipt(ident,cancelled)
+        self.assertFalse(cancelled['cards'][0]['reviewed'])
+        cancelled=self.service.review_cards(ident,{'revision':cancelled['revision'],'rowIds':[cancelled['cards'][0]['row_id']]})
+        self.assertTrue(cancelled['cards'][0]['reviewed']);self.assertEqual(cancelled['cards'][0]['final_price'],7.13)
         revised=self.service.hosted_receiving.revise(ident,{'revision':cancelled['revision'],'workflowKind':'inventory_only','locationId':'FIXTURE-LOC',
             'labelProfile':{'stock':'3x1','layout':'standard','dpi':300},'newInventoryConfirmed':True,'excludedNotReceivedAck':True,'externalOwnershipConfirmed':True},self.session['sessionId'])
         self.assertEqual(revised['operation']['receiving_id'],operation);self.assertEqual(revised['operation']['revision'],1)
@@ -292,8 +301,67 @@ class HostedReceivingTests(unittest.TestCase):
         received=self.commit(self.prepare())['receipt'];received['cards'][0]['storage_location']='Fictional bin'
         saved=self.service.save_receipt(received['id'],received);approved=self.service.approved_cards(saved)
         self.assertEqual([core.barcode_value(row) for row in approved],[row['sku'] for row in received['cards']])
-        self.service.labels(saved['id'],'side',203)
-        with self.assertRaises(StationError):self.service.labels(saved['id'],'standard',300)
+        # A missing current owner must not create output or change saved jobs.
+        before_denial=copy.deepcopy(self.service.store.receipt(saved['id']))
+        output=Path(core.OUTPUT_DIR)
+        before_output=(output.exists(),{path.relative_to(output).as_posix():
+            None if path.is_dir() else path.read_bytes() for path in output.rglob('*')})
+        with self.assertRaisesRegex(StationError,'Sign in to this store'):
+            self.service.labels(saved['id'],'side',203)
+        after_denial=self.service.store.receipt(saved['id'])
+        self.assertEqual(after_denial,before_denial)
+        self.assertEqual(after_denial.get('label_jobs',{}),before_denial.get('label_jobs',{}))
+        self.assertEqual((output.exists(),{path.relative_to(output).as_posix():
+            None if path.is_dir() else path.read_bytes() for path in output.rglob('*')}),before_output)
+        # This case proves provenance and publication, not PDF/barcode rendering.
+        import station_receiving_label_worker as worker
+        from hosted_labels import profile as frozen_profile
+        expected_cards=copy.deepcopy(approved)
+        for card in expected_cards:
+            card['row_id']=card['hosted_sku_resolution']['review_line_id']
+        expected_profile=frozen_profile(saved['hosted_receive']['label_profile'])
+        expected_counts={card['row_id']:card['qty'] for card in expected_cards}
+        self.assertEqual(len(expected_counts),2);self.assertEqual(sum(expected_counts.values()),3)
+        synthetic={
+            'pdf':b'%PDF-1.4\n% SYNTHETIC UNIT PAIR - NOT PDF RENDER ACCEPTANCE\n',
+            'zpl':b'^XA^FX SYNTHETIC UNIT PAIR - NOT BARCODE OR PRINTER ACCEPTANCE^FS^XZ\n'}
+        attempts=[]
+        def cleanup_owned_attempt(result):
+            with worker._LOCK:
+                still_owned=result['attemptId'] in worker._OWNED
+            if still_owned:worker.cleanup_attempt(result)
+        def synthetic_pair(cards,chosen,counts,stage_root,**kwargs):
+            self.assertEqual(cards,expected_cards)
+            self.assertEqual([core.barcode_value(card) for card in cards],
+                             [card['sku'] for card in received['cards']])
+            self.assertEqual(chosen,expected_profile);self.assertEqual(counts,expected_counts)
+            self.assertEqual(kwargs,{})
+            self.assertEqual(stage_root,Path(core.OUTPUT_DIR)/'.ss-receipt-label-worker')
+            self.assertTrue(stage_root.resolve().is_relative_to(self.root.resolve()))
+            # The real UUID, inode, ownership record and cleanup stay intact.
+            result=worker._new_attempt(stage_root)
+            self.addCleanup(cleanup_owned_attempt,result)
+            attempts.append(result)
+            for kind,data in synthetic.items():
+                path=result['directory']/('labels.'+kind)
+                with path.open('xb') as stream:stream.write(data)
+                result[kind]=path
+            return result
+        with patch.object(worker,'run_pair',side_effect=synthetic_pair) as render:
+            published=self.service.labels(saved['id'],'side',203,expected_session_id=self.session['sessionId'])
+            self.assertEqual(render.call_count,1)
+            job=published['label_jobs'][published['label_job_current']]
+            self.assertEqual(job['state'],'published')
+            self.assertEqual(job['terms']['profile'],expected_profile)
+            self.assertEqual(job['terms']['renderCounts'],expected_counts)
+            for kind,data in synthetic.items():
+                self.assertEqual((output/published['files'][kind]).read_bytes(),data)
+            self.assertEqual(len(attempts),1)
+            self.assertFalse(attempts[0]['directory'].exists())
+            with worker._LOCK:self.assertNotIn(attempts[0]['attemptId'],worker._OWNED)
+            with self.assertRaises(StationError):
+                self.service.labels(saved['id'],'standard',300,expected_session_id=self.session['sessionId'])
+            render.assert_called_once()
 
     def test_accepted_trade_uses_immutable_financial_lines_and_copied_import_does_not_issue_credit(self):
         receipt=self.receipt();receipt['mode']='trade';receipt['requires_purchase']=True;self.service.store.save_receipt(receipt);receipt=self.claim(receipt)
@@ -345,6 +413,9 @@ class HostedReceivingTests(unittest.TestCase):
         session=self.service.cloud._saved();late=self.remote.request('POST','https://stock-and-sleeve-api.onrender.com/api/receiving/plans',headers={'Authorization':'Bearer '+session['token']},json=original)
         self.assertEqual(late.status_code,409);self.assertEqual(late.json()['code'],'PLAN_REQUEST_RETIRED');self.assertEqual(self.remote.receivings,{})
         receipt=result['receipt'];receipt['cards'][0]['final_price']=7.13;receipt=self.service.save_receipt(receipt['id'],receipt);self.remote.plan_reject=False
+        self.assertFalse(receipt['cards'][0]['reviewed'])
+        receipt=self.service.review_cards(receipt['id'],{'revision':receipt['revision'],'rowIds':[receipt['cards'][0]['row_id']]})
+        self.assertTrue(receipt['cards'][0]['reviewed']);self.assertEqual(receipt['cards'][0]['final_price'],7.13)
         new=self.prepare(receipt);self.assertNotEqual(new['receipt']['hosted_receive']['actions']['plan']['body']['request_key'],original['request_key'])
         self.assertEqual(new['receipt']['hosted_receiving_history'][-1]['actions']['plan']['body'],original);self.assertEqual(self.remote.stock_calls,0)
 

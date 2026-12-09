@@ -362,6 +362,104 @@ class PostgreSQLPrivacyAcceptance(_PostgreSQLSettlementFixture):
         with self.assertRaises(ServiceError) as error:self.begin()
         self.assertEqual(error.exception.status,409)
 
+    def _adjustment_resolution(self,key,*,customer=None,reason='Fictional stale correction'):
+        customer=customer or self.customer
+        # Deliberate owned stale-version fixture, before the measured resolver.
+        # No financial effect or customer-history claim is made for this seed.
+        with self.database.transaction() as db:
+            old=db.execute('SELECT version FROM ss_customers WHERE tenant_id=%s AND id=%s',
+                           (self.tenant,customer)).fetchone()['version']
+            db.execute('UPDATE ss_customers SET version=version+1 WHERE tenant_id=%s AND id=%s',
+                       (self.tenant,customer))
+        original={'request_key':key,'amount_cents':17,'kind':'adjust_add','reference':'FICTIONAL-RESOLUTION',
+                  'reason':reason,'version':old}
+        proof=json.loads(Ledger(self.database).resolve_adjustment(self.trade_manager,customer,key,original,
+                         confirm_no_effect=True,creation_enabled=True))
+        self.assertEqual(proof['outcome'],'NOT_APPLIED')
+        return original,proof
+
+    def test_adjustment_terminal_export_decodes_then_redacts_and_retains_original_audit_binding(self):
+        original,proof=self._adjustment_resolution('privacy-terminal-own',
+            reason={'purpose':'fictional correction','api_token':'DO-NOT-EXPORT-TERMINAL-CREDENTIAL'})
+        before=self.business_snapshot()
+        with self.database.transaction() as db:
+            saved=db.execute('SELECT * FROM ss_requests WHERE tenant_id=%s AND key=%s',
+                             (self.tenant,original['request_key'])).fetchone()
+        chunks=list(self.begin().iter_bytes());_,records,footer=decode(chunks)
+        row=next(row for row in records['idempotency_records'] if row['key']==original['request_key'])
+        exported=row['result']
+        self.assertNotIn('original_body_b64',exported)
+        self.assertEqual(exported['original_payload']['reason'],{'purpose':'fictional correction'})
+        for field in ('original_body_sha256','original_fingerprint','financial_body_hash','resolution_id'):
+            self.assertEqual(exported[field],proof[field])
+        audit_row=next(row for row in records['audit'] if row['action']=='credit-adjustment-not-applied'
+                       and row['details'].get('request_key')==original['request_key'])
+        self.assertEqual(audit_row['entity_id'],str(self.customer))
+        self.assertEqual(audit_row['details'],{'customer_id':str(self.customer),'request_key':original['request_key'],
+            'resolution_id':proof['resolution_id'],'financial_body_hash':proof['financial_body_hash'],
+            'original_body_sha256':proof['original_body_sha256']})
+        self.assertNotIn(b'DO-NOT-EXPORT-TERMINAL-CREDENTIAL',b''.join(chunks))
+        self.assertGreaterEqual(footer['redacted_fields'],1)
+        self.assertEqual(self.business_snapshot(),before)
+        with self.database.transaction() as db:
+            self.assertEqual(db.execute('SELECT * FROM ss_requests WHERE tenant_id=%s AND key=%s',
+                             (self.tenant,original['request_key'])).fetchone(),saved)
+
+    def test_adjustment_terminal_corruption_aborts_export_without_deleting_barrier_or_money(self):
+        original,proof=self._adjustment_resolution('privacy-terminal-corrupt')
+        before=self.business_snapshot()
+        changes=({'original_body_b64':'e30='},{'original_body_sha256':'0'*64},
+                 {'financial_body_hash':'0'*64},{'original_fingerprint':'0'*64},
+                 {'observed_version':proof['effective_original_version']},
+                 {'tenant_id':str(uuid.uuid4())},{'unexpected':'unreviewed'})
+        for change in changes:
+            with self.subTest(field=next(iter(change))):
+                corrupted=proof|change
+                with self.database.transaction() as db:
+                    db.execute('UPDATE ss_requests SET result=%s WHERE tenant_id=%s AND key=%s',
+                               (Jsonb(corrupted),self.tenant,original['request_key']))
+                output=self.begin();lines=[json.loads(line) for line in output.iter_bytes()]
+                self.assertEqual(lines[-1]['kind'],'error')
+                self.assertFalse(any(line['kind']=='complete' for line in lines))
+                with self.database.transaction() as db:
+                    self.assertEqual(db.execute('SELECT result FROM ss_requests WHERE tenant_id=%s AND key=%s',
+                        (self.tenant,original['request_key'])).fetchone()['result'],corrupted)
+                    db.execute('UPDATE ss_requests SET result=%s WHERE tenant_id=%s AND key=%s',
+                               (Jsonb(proof),self.tenant,original['request_key']))
+                self.assertEqual(self.business_snapshot(),before)
+
+    def test_adjustment_terminal_other_customer_and_tenant_are_not_selected_or_deleted(self):
+        original,proof=self._adjustment_resolution('privacy-terminal-own-scope')
+        other,other_proof=self._adjustment_resolution('privacy-terminal-other-scope',customer=self.other_customer)
+        with self.database.transaction() as db:
+            foreign=db.execute('SELECT tenant_id FROM ss_customers WHERE id=%s',(self.foreign_customer,)).fetchone()['tenant_id']
+            # Deliberately unlinked foreign row: export must not scan it even
+            # when it names our customer in JSON. It remains retained untouched.
+            db.execute("INSERT INTO ss_requests(tenant_id,key,body_hash,result,operation) VALUES (%s,'privacy-terminal-foreign',%s,%s,'ledger')",
+                       (foreign,proof['financial_body_hash'],Jsonb(proof)))
+            before=db.execute("SELECT tenant_id,key,result FROM ss_requests WHERE key IN (%s,%s,'privacy-terminal-foreign') ORDER BY tenant_id,key",
+                              (original['request_key'],other['request_key'])).fetchall()
+        _,records,_=decode(list(self.begin().iter_bytes()))
+        keys={row['key'] for row in records['idempotency_records']}
+        self.assertIn(original['request_key'],keys)
+        self.assertNotIn(other['request_key'],keys);self.assertNotIn('privacy-terminal-foreign',keys)
+        self.assertFalse(any(row['details'].get('resolution_id')==other_proof['resolution_id'] for row in records['audit']))
+        with self.database.transaction() as db:
+            self.assertEqual(db.execute("SELECT tenant_id,key,result FROM ss_requests WHERE key IN (%s,%s,'privacy-terminal-foreign') ORDER BY tenant_id,key",
+                              (original['request_key'],other['request_key'])).fetchall(),before)
+
+    def test_adjustment_terminal_decoded_cross_customer_json_still_fails_defensive_cleaning(self):
+        original,proof=self._adjustment_resolution('privacy-terminal-nested-customer',
+            reason={'purpose':'fictional correction','customer_id':str(self.other_customer)})
+        before=self.business_snapshot()
+        output=self.begin();lines=[json.loads(line) for line in output.iter_bytes()]
+        self.assertEqual(lines[-1]['kind'],'error')
+        self.assertFalse(any(line['kind']=='complete' for line in lines))
+        self.assertEqual(self.business_snapshot(),before)
+        with self.database.transaction() as db:
+            self.assertEqual(db.execute('SELECT result FROM ss_requests WHERE tenant_id=%s AND key=%s',
+                (self.tenant,original['request_key'])).fetchone()['result'],proof)
+
     def business_snapshot(self):
         with self.database.transaction() as db:
             customer=db.execute('SELECT display_name,contact,balance_cents,version FROM ss_customers WHERE tenant_id=%s AND id=%s',(self.tenant,self.customer)).fetchone()

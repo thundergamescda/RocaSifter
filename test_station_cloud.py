@@ -1,5 +1,7 @@
 """Isolated desktop/shared-service relay tests. All identities and tokens are fictional."""
 import json
+import base64
+import hashlib
 import copy
 import multiprocessing
 import queue
@@ -105,6 +107,74 @@ class SharedFixtureTransport:
                    'balance_after_cents':customer['balance_cents'],'reference':json['reference'],'reason':json['reason']}
             self.entries[ident].insert(0,entry);result={'entry_id':entry['id'],'balance_cents':customer['balance_cents'],'version':customer['version']}
             self.requests[key]=(dict(json),result);return response(200,result)
+
+
+class AdjustmentResolutionFixtureTransport(SharedFixtureTransport):
+    """Fictional durable terminal service; real PostgreSQL races are separate.
+
+    Only new resolution tests use this explicit default-OFF fixture. All local
+    CloudClient, encrypted journal/session/CAS and HTTP paths remain production.
+    """
+    def __init__(self):
+        super().__init__();self.resolution_enabled=False;self.terminals={}
+        self.resolution_audits=[];self.resolution_calls=[]
+
+    @staticmethod
+    def original_bytes(body):
+        return json.dumps({key:body[key] for key in ('request_key','amount_cents','kind','reference','reason','version')},
+                          ensure_ascii=False,separators=(',',':'),allow_nan=False).encode('utf-8')
+
+    @staticmethod
+    def proof(actor,ident,body,outcome,**extra):
+        raw=AdjustmentResolutionFixtureTransport.original_bytes(body)
+        fingerprint=lambda value:hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        financial={'customer':ident,'amount':body['amount_cents'],'kind':body['kind'],
+                   'reason':str(body['reason']).strip(),'reference':str(body['reference']).strip()}
+        return {'format':'stock-sleeve.adjustment-resolution.v1','outcome':outcome,
+                'tenant_id':actor['tenant_id'],'customer_id':ident,'request_key':body['request_key'],
+                'original_body_bytes':len(raw),'original_body_b64':base64.b64encode(raw).decode('ascii'),
+                'original_body_sha256':hashlib.sha256(raw).hexdigest(),'original_fingerprint':fingerprint(body),
+                'financial_body_hash':fingerprint(financial),'effective_original_version':int(body['version']),**extra}
+
+    def request(self,method,url,*,headers,json=None,**options):
+        path=urlsplit(url).path;parts=path.split('/')
+        resolver=(method=='POST' and len(parts)==8 and parts[1:4]==['api','credit','customers']
+                  and parts[5]=='adjustments' and parts[7]=='resolution')
+        actor=self.sessions.get(headers.get('Authorization','').removeprefix('Bearer '))
+        if actor:
+            key=(actor['store'],(json or {}).get('request_key'))
+            if resolver:
+                if self.offline:raise requests.ConnectionError('Owned resolution outage')
+                with self.lock:
+                    self.calls.append((method,path));self.resolution_calls.append({'headers':dict(headers),'body':copy.deepcopy(json)})
+                    ident=parts[4];customer=self.customers.get(ident)
+                    if (headers.get('X-SS-Adjustment-Resolution-Protocol')!='1'
+                            or headers.get('X-SS-Confirm-No-Effect') not in ('0','1')
+                            or parts[6]!=(json or {}).get('request_key')):return response(400,{'error':'Exact protocol required.'})
+                    if actor['role'] not in ('owner','manager'):return response(403,{'error':'Current manager required.'})
+                    if not customer or customer['store']!=actor['store']:return response(404,{'error':'Customer not found.'})
+                    if key in self.requests:
+                        old,result=self.requests[key]
+                        if self.original_bytes(old)!=self.original_bytes(json):return response(409,{'error':'Original binding changed.'})
+                        if key in self.terminals:return response(200,copy.deepcopy(self.terminals[key]))
+                        return response(200,self.proof(actor,ident,json,'COMMITTED',result=copy.deepcopy(result)))
+                    if headers['X-SS-Confirm-No-Effect']=='0' or not self.resolution_enabled or customer['version']<=json['version']:
+                        return response(200,{'format':'stock-sleeve.adjustment-resolution.v1','outcome':'UNKNOWN',
+                                             'tenant_id':actor['tenant_id'],'customer_id':ident,'request_key':json['request_key']})
+                    proof=self.proof(actor,ident,json,'NOT_APPLIED',observed_version=customer['version'],
+                                     resolution_id=str(uuid.uuid4()),resolved_by=str(uuid.uuid5(uuid.NAMESPACE_URL,'https://staff-fixture.invalid/manager')),
+                                     confirmation='staff_explicit_no_effect')
+                    self.terminals[key]=proof;self.requests[key]=(copy.deepcopy(json),proof)
+                    self.resolution_audits.append((actor['store'],ident,json['request_key'],proof['resolution_id']))
+                    return response(200,copy.deepcopy(proof))
+            if method=='POST' and path.endswith('/adjust') and key in self.terminals:
+                self.calls.append((method,path))
+                protocol=headers.get('X-SS-Adjustment-Resolution-Protocol')=='1'
+                return response(409 if protocol else 503,{'error':'Original correction is terminal; check its proof.',
+                    'code':'ADJUSTMENT_TERMINALLY_NOT_APPLIED' if protocol else 'ADJUSTMENT_RESOLUTION_UPDATE_REQUIRED'})
+            if method=='GET' and path.startswith('/api/credit/requests/') and (actor['store'],parts[-1]) in self.terminals:
+                self.calls.append((method,path));return response(409,{'error':'Check original terminal proof.','code':'ADJUSTMENT_TERMINALLY_NOT_APPLIED'})
+        return super().request(method,url,headers=headers,json=json,**options)
 
 
 def installed_client(root,**options):
@@ -295,6 +365,96 @@ class CloudTests(unittest.TestCase):
         self.assertTrue(result['alreadyCompleted']);self.assertEqual(remote.customers[ident]['balance_cents'],5000)
         self.assertEqual(restarted.pending()['pending'],[]);self.assertFalse((self.root/'cloud.pending').exists())
 
+    def _shared_recovery_pair(self):
+        remote=SharedFixtureTransport()
+        first=installed_client(self.root,transport=remote,vault=self.vault)
+        other=self.root/'other-station';other.mkdir()
+        second=installed_client(other,transport=remote,vault=FixtureVault(other))
+        credentials={'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'}
+        auth_login(first,credentials);auth_login(second,credentials)
+        ident=first.create_customer({'request_key':'recovery-customer','display_name':'Fictional recovery account','permission_confirmed':True})['customer_id']
+        return remote,first,second,ident
+
+    def test_GI01_changed_account_retains_exact_unresolved_action_and_blocks_replacement(self):
+        remote,first,second,ident=self._shared_recovery_pair()
+        body={'request_key':'uncertain-original','amount_cents':700,'kind':'adjust_add','reference':'ORIGINAL','reason':'Original staff decision','version':0}
+        original=remote.request
+        def lose_before_commit(method,url,**options):
+            if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned failure before fictional commit')
+            return original(method,url,**options)
+        with patch.object(remote,'request',side_effect=lose_before_commit):
+            with self.assertRaises(CloudError):first.adjust(ident,body)
+        saved=copy.deepcopy(first._pending());encrypted=first.pending_vault.path.read_bytes()
+        second.adjust(ident,{'request_key':'other-station','amount_cents':5000,'kind':'opening','reference':'OTHER','reason':'Other station opening','version':0})
+        restarted=installed_client(self.root,transport=remote,vault=self.vault)
+        before=len(remote.calls)
+        for retry in (False,True,False):
+            result=restarted.recover('uncertain-original',retry=retry)
+            self.assertFalse(result['resolved']);self.assertFalse(result['alreadyCompleted']);self.assertTrue(result['needsReview'])
+            self.assertEqual((result['originalVersion'],result['currentVersion']),(0,1))
+            self.assertIn('store owner',result['message'])
+        self.assertTrue(all(method=='GET' for method,path in remote.calls[before:]),'A changed account must not replay the old mutation.')
+        self.assertEqual(restarted._pending(),saved);self.assertEqual(restarted.pending_vault.path.read_bytes(),encrypted)
+        self.assertEqual(saved[0]['body'],body);self.assertEqual(restarted.pending()['pending'][0]['reason'],'Original staff decision')
+        before=len(remote.calls)
+        with self.assertRaises(CloudError) as held:
+            restarted.adjust(ident,body|{'request_key':'replacement','version':1})
+        self.assertTrue(held.exception.pending);self.assertEqual(len(remote.calls),before)
+        self.assertEqual(remote.customers[ident]['balance_cents'],5000);self.assertEqual(len(remote.entries[ident]),1)
+
+    def test_GI01_original_completion_wins_after_later_account_change(self):
+        remote,first,second,ident=self._shared_recovery_pair()
+        body={'request_key':'completed-original','amount_cents':5000,'kind':'opening','reference':'ORIGINAL','reason':'Original opening','version':0}
+        original=remote.request
+        def commit_then_lose(method,url,**options):
+            result=original(method,url,**options)
+            if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned lost completed reply')
+            return result
+        with patch.object(remote,'request',side_effect=commit_then_lose):
+            with self.assertRaises(CloudError):first.adjust(ident,body)
+        expected=copy.deepcopy(remote.requests[('fictional-store','completed-original')][1])
+        second.adjust(ident,{'request_key':'later-entry','amount_cents':2000,'kind':'adjust_add','reference':'LATER','reason':'Later staff decision','version':1})
+        before=len(remote.calls);result=first.recover('completed-original',retry=True)
+        self.assertEqual(result,{'resolved':True,'alreadyCompleted':True,'result':expected})
+        self.assertEqual(remote.calls[before:],[('GET','/api/credit/requests/completed-original')])
+        self.assertEqual(first.pending()['pending'],[])
+        self.assertEqual(remote.customers[ident]['balance_cents'],7000);self.assertEqual(len(remote.entries[ident]),2)
+
+    def test_GI01_untrusted_account_view_cannot_release_original_journal(self):
+        remote,first,second,ident=self._shared_recovery_pair()
+        body={'request_key':'unresolved-original','amount_cents':700,'kind':'adjust_add','reference':'ORIGINAL','reason':'Original staff decision','version':0}
+        original=remote.request
+        def lose_before_commit(method,url,**options):
+            if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned failure before fictional commit')
+            return original(method,url,**options)
+        with patch.object(remote,'request',side_effect=lose_before_commit):
+            with self.assertRaises(CloudError):first.adjust(ident,body)
+        encrypted=first.pending_vault.path.read_bytes()
+        def wrong_customer(method,url,**options):
+            if method=='GET' and url.endswith('/customers/'+ident):
+                return response(200,{'customer':{'id':str(uuid.uuid4()),'version':0},'entries':[]})
+            return original(method,url,**options)
+        with patch.object(remote,'request',side_effect=wrong_customer):
+            with self.assertRaises(CloudError) as error:first.recover('unresolved-original',retry=True)
+        self.assertEqual(error.exception.status,502);self.assertTrue(error.exception.pending)
+        self.assertEqual(first.pending_vault.path.read_bytes(),encrypted)
+        self.assertEqual(remote.customers[ident]['balance_cents'],0);self.assertEqual(remote.entries[ident],[])
+
+    def test_GI04_definite_conflict_requires_new_explicit_current_action(self):
+        remote,first,second,ident=self._shared_recovery_pair()
+        stale={'request_key':'rejected-original','amount_cents':700,'kind':'adjust_add','reference':'OLD','reason':'Old staff decision','version':0}
+        second.adjust(ident,{'request_key':'other-station','amount_cents':5000,'kind':'opening','reference':'OTHER','reason':'Other station opening','version':0})
+        with self.assertRaises(CloudError) as error:first.adjust(ident,stale)
+        self.assertEqual(error.exception.status,409);self.assertFalse(error.exception.pending)
+        self.assertEqual(first.pending()['pending'],[]);self.assertNotIn(('fictional-store','rejected-original'),remote.requests)
+        current=first.account(ident)['customer']
+        self.assertEqual(current['version'],1);self.assertEqual(current['balance_cents'],5000)
+        fresh={'request_key':'new-staff-decision','amount_cents':300,'kind':'adjust_add','reference':'NEW','reason':'Staff reviewed current terms','version':current['version']}
+        result=first.adjust(ident,fresh)
+        self.assertEqual(result['balance_cents'],5300);self.assertEqual(len(remote.entries[ident]),2)
+        self.assertEqual(stale['version'],0);self.assertEqual(stale['request_key'],'rejected-original')
+        self.assertNotIn(('fictional-store','rejected-original'),remote.requests)
+
     def test_pending_retry_after_no_commit_and_new_staff_session_uses_same_key(self):
         remote=SharedFixtureTransport();client=installed_client(self.root,transport=remote,vault=self.vault)
         credentials={'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'}
@@ -369,6 +529,206 @@ class CloudTests(unittest.TestCase):
         client.clock=lambda:100000
         result=client.pending(expected_session_id=session['sessionId'])
         self.assertEqual(result['pending'],[]);self.assertNotIn('Private',json.dumps(result));self.assertTrue(self.vault.path.exists());self.assertIsNone(self.client._saved())
+
+
+class AdjustmentResolutionClientTests(unittest.TestCase):
+    """Four finite groups; fictional service, genuine local journal/session CAS."""
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name);self.sequence=0
+
+    def pair(self,*,pending=True,body=None):
+        self.sequence+=1;root=self.root/str(self.sequence);root.mkdir()
+        remote=AdjustmentResolutionFixtureTransport()
+        first=installed_client(root,transport=remote)
+        other=root/'other';other.mkdir();second=installed_client(other,transport=remote)
+        credentials={'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'}
+        auth_login(first,credentials);auth_login(second,credentials)
+        ident=first.create_customer({'request_key':'customer','display_name':'Fictional resolution account','permission_confirmed':True})['customer_id']
+        body=body or {'request_key':'original-adjustment','amount_cents':700,'kind':'adjust_add','reference':'ORIGINAL','reason':'Original staff decision','version':0}
+        if pending:
+            original=remote.request
+            def lose(method,url,**options):
+                if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned original dispatch uncertainty')
+                return original(method,url,**options)
+            with patch.object(remote,'request',side_effect=lose):
+                with self.assertRaises(CloudError):first.adjust(ident,body)
+        second.adjust(ident,{'request_key':'other-change','amount_cents':5000,'kind':'opening','reference':'OTHER','reason':'Independent station opening','version':0})
+        return remote,first,second,ident,body
+
+    def seal(self,remote,second,ident,body):
+        remote.resolution_enabled=True
+        return remote.request('POST',ORIGIN+'/api/credit/customers/'+ident+'/adjustments/'+body['request_key']+'/resolution',
+            headers={'Authorization':'Bearer '+second._saved()['token'],'X-SS-Adjustment-Resolution-Protocol':'1','X-SS-Confirm-No-Effect':'1'},
+            json=copy.deepcopy(body),allow_redirects=False).json()
+
+    def test_GIRCU01_unknown_and_corrupt_original_binding_never_release_encrypted_row(self):
+        remote,client,other,ident,body=self.pair()
+        encrypted=client.pending_vault.path.read_bytes();rows=copy.deepcopy(client._pending())
+        for confirm in (False,True):
+            result=client.resolve_pending(body['request_key'],confirm_no_effect=confirm)
+            self.assertFalse(result['resolved']);self.assertEqual(remote.terminals,{})
+            self.assertEqual(client.pending_vault.path.read_bytes(),encrypted)
+        proof=self.seal(remote,other,ident,body);original=remote.request
+        variants=[('tenant_id',str(uuid.uuid4())),('customer_id',str(uuid.uuid4())),('request_key','another-key'),
+                  ('original_body_bytes',True),('original_body_sha256','0'*64),('original_fingerprint','0'*64),
+                  ('financial_body_hash','0'*64),('effective_original_version',False),('observed_version',0),
+                  ('resolution_id','not-a-uuid'),('resolved_by','not-a-uuid'),('confirmation','implied'),
+                  ('original_body_b64',proof['original_body_b64']+'\n'),('unexpected','field')]
+        for field,value in variants:
+            with self.subTest(field=field):
+                def corrupt(method,url,**options):
+                    actual=original(method,url,**options)
+                    if url.endswith('/resolution'):
+                        changed=actual.json();changed[field]=value;return response(200,changed)
+                    return actual
+                with patch.object(remote,'request',side_effect=corrupt):
+                    with self.assertRaises(CloudError) as rejected:client.resolve_pending(body['request_key'])
+                self.assertTrue(rejected.exception.pending);self.assertEqual(client._pending(),rows)
+                self.assertEqual(client.pending_vault.path.read_bytes(),encrypted)
+        changed=copy.deepcopy(body);changed['reason']='Different original reason'
+        substitute=remote.proof(remote.sessions[other._saved()['token']],ident,changed,'NOT_APPLIED',
+            observed_version=1,resolution_id=proof['resolution_id'],resolved_by=proof['resolved_by'],confirmation='staff_explicit_no_effect')
+        for wire in (json.dumps(substitute).encode(),b'{"outcome":"UNKNOWN","outcome":"NOT_APPLIED"}',b' '*703149):
+            def malformed(method,url,**options):
+                actual=original(method,url,**options)
+                if url.endswith('/resolution'):actual._content=wire
+                return actual
+            with patch.object(remote,'request',side_effect=malformed):
+                with self.assertRaises(CloudError) as rejected:client.resolve_pending(body['request_key'])
+            self.assertTrue(rejected.exception.pending);self.assertEqual(client.pending_vault.path.read_bytes(),encrypted)
+        remote.resolution_enabled=False
+        result=client.resolve_pending(body['request_key'])
+        self.assertEqual(result['recoveryOutcome'],'NOT_APPLIED');self.assertEqual(result['resolutionId'],proof['resolution_id'])
+        self.assertEqual(client.pending()['pending'],[]);self.assertEqual(remote.customers[ident]['balance_cents'],5000)
+        self.assertEqual(len(remote.entries[ident]),1);self.assertEqual(len(remote.resolution_audits),1)
+
+    def test_GIRCU02_new_reservation_and_saved_retry_require_lookup_after_typed409(self):
+        for created in (True,False):
+            for branch in ('valid','unavailable','malformed','authority','cas'):
+                with self.subTest(created=created,branch=branch):
+                    remote,client,other,ident,body=self.pair(pending=not created)
+                    original=remote.request;captured={};original_commit=client.pending_storage._commit
+                    def terminal_before_post(method,url,**options):
+                        if method=='POST' and url.endswith('/adjust'):
+                            captured['row']=copy.deepcopy(client._pending()[0]);captured['encrypted']=client.pending_vault.path.read_bytes()
+                            self.seal(remote,other,ident,body)
+                            if branch=='authority':remote.sessions[client._saved()['token']]['role']='cashier'
+                        if url.endswith('/resolution') and options['headers']['Authorization']=='Bearer '+client._saved()['token']:
+                            if branch=='unavailable':raise requests.Timeout('Owned proof lookup uncertainty')
+                            actual=original(method,url,**options)
+                            captured['proof_lookup']=True
+                            if branch=='malformed':
+                                changed=actual.json();changed['financial_body_hash']='0'*64;return response(200,changed)
+                            return actual
+                        return original(method,url,**options)
+                    # A separately authorized resolver commits between genuine
+                    # local reserve and the delayed original dispatch.
+                    def seal_direct(remote_,other_,ident_,body_):
+                        remote_.resolution_enabled=True
+                        return original('POST',ORIGIN+'/api/credit/customers/'+ident_+'/adjustments/'+body_['request_key']+'/resolution',
+                            headers={'Authorization':'Bearer '+other_._saved()['token'],'X-SS-Adjustment-Resolution-Protocol':'1','X-SS-Confirm-No-Effect':'1'},
+                            json=copy.deepcopy(body_),allow_redirects=False).json()
+                    with patch.object(self,'seal',side_effect=seal_direct),patch.object(remote,'request',side_effect=terminal_before_post):
+                        if branch=='cas':
+                            def deny_only_finish(*args,**kwargs):
+                                if captured.get('proof_lookup'):
+                                    captured['denied_finish_commits']=captured.get('denied_finish_commits',0)+1
+                                    return False
+                                return original_commit(*args,**kwargs)
+                            with patch.object(client.pending_storage,'_commit',side_effect=deny_only_finish):
+                                with self.assertRaises(CloudError) as rejected:client.adjust(ident,body)
+                            self.assertTrue(captured.get('proof_lookup'))
+                            self.assertEqual(captured['denied_finish_commits'],8)
+                        elif branch=='valid':result=client.adjust(ident,body)
+                        else:
+                            with self.assertRaises(CloudError) as rejected:client.adjust(ident,body)
+                    if branch=='valid':
+                        self.assertEqual(result['recoveryOutcome'],'NOT_APPLIED');self.assertFalse(client.pending_vault.path.exists())
+                    else:
+                        self.assertTrue(rejected.exception.pending);self.assertEqual(client._pending(),[captured['row']])
+                        self.assertEqual(client.pending_vault.path.read_bytes(),captured['encrypted'])
+                    self.assertEqual(remote.customers[ident]['balance_cents'],5000);self.assertEqual(len(remote.entries[ident]),1)
+                    self.assertEqual(len(remote.resolution_audits),1)
+
+    def test_GIRCU03_lost_proof_restart_authority_and_cas_keep_original_until_verified(self):
+        remote,client,other,ident,body=self.pair();encrypted=client.pending_vault.path.read_bytes();original=remote.request
+        remote.resolution_enabled=True
+        def lose_proof(method,url,**options):
+            actual=original(method,url,**options)
+            if url.endswith('/resolution'):raise requests.Timeout('Owned lost committed terminal reply')
+            return actual
+        with patch.object(remote,'request',side_effect=lose_proof):
+            with self.assertRaises(CloudError) as lost:client.resolve_pending(body['request_key'],confirm_no_effect=True)
+        self.assertTrue(lost.exception.pending);self.assertEqual(client.pending_vault.path.read_bytes(),encrypted)
+        proof=copy.deepcopy(remote.terminals[('fictional-store',body['request_key'])])
+        restarted=CloudClient(client.pending_vault.path.parent,transport=remote)
+        with patch.object(restarted.pending_storage,'_commit',return_value=False):
+            with self.assertRaises(CloudError) as changed:restarted.resolve_pending(body['request_key'])
+        self.assertTrue(changed.exception.pending);self.assertEqual(restarted.pending_vault.path.read_bytes(),encrypted)
+        def changed_session(method,url,**options):
+            actual=original(method,url,**options)
+            if url.endswith('/resolution'):auth_logout(restarted)
+            return actual
+        with patch.object(remote,'request',side_effect=changed_session):
+            with self.assertRaises(CloudError) as drift:restarted.resolve_pending(body['request_key'])
+        self.assertTrue(drift.exception.pending);self.assertEqual(restarted.pending_vault.path.read_bytes(),encrypted)
+        auth_login(restarted,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        result=restarted.resolve_pending(body['request_key'])
+        self.assertEqual(result['resolutionId'],proof['resolution_id']);self.assertEqual(len(remote.resolution_audits),1)
+        self.assertEqual(remote.customers[ident]['balance_cents'],5000)
+        # Original writer wins: a real fixture commit precedes its lost reply.
+        remote,first,second,ident,body=self.pair(pending=False)
+        body=dict(body,version=1);original=remote.request
+        def committed_lost(method,url,**options):
+            actual=original(method,url,**options)
+            if url.endswith('/adjust'):raise requests.Timeout('Owned lost original result')
+            return actual
+        with patch.object(remote,'request',side_effect=committed_lost):
+            with self.assertRaises(CloudError):first.adjust(ident,body)
+        expected=copy.deepcopy(remote.requests[('fictional-store',body['request_key'])][1])
+        second.adjust(ident,{'request_key':'later','amount_cents':300,'kind':'adjust_add','reference':'LATER','reason':'Later staff decision','version':2})
+        recovered=first.resolve_pending(body['request_key'],confirm_no_effect=True)
+        self.assertEqual(recovered,{'resolved':True,'alreadyCompleted':True,'result':expected})
+        self.assertEqual(remote.terminals,{});self.assertEqual(len(remote.entries[ident]),3)
+
+    def test_GIRCU04_bounds_encoder_ordinary_rejection_and_nonadjustment_controls(self):
+        remote,client,other,ident,body=self.pair(pending=False)
+        with self.assertRaises(CloudError) as ordinary:client.adjust(ident,body)
+        self.assertEqual(ordinary.exception.status,409);self.assertFalse(ordinary.exception.pending)
+        self.assertFalse(client.pending_vault.path.exists());self.assertEqual(remote.resolution_calls,[])
+        for value in ({'z':'é','a':'value'},' '*20000+'test'):
+            body={'request_key':'encoded-original','amount_cents':700,'kind':'adjust_add','reference':' \tREF\n ', 'reason':value,'version':False}
+            remote,client,other,ident,body=self.pair(body=body)
+            encrypted=client.pending_vault.path.read_bytes();self.seal(remote,other,ident,body)
+            result=client.resolve_pending(body['request_key'])
+            self.assertEqual(result['recoveryOutcome'],'NOT_APPLIED')
+            sent=remote.resolution_calls[-1]
+            self.assertEqual(AdjustmentResolutionFixtureTransport.original_bytes(sent['body']),AdjustmentResolutionFixtureTransport.original_bytes(body))
+            self.assertEqual(sent['headers']['X-SS-Confirm-No-Effect'],'0');self.assertNotEqual(encrypted,b'')
+        body={'request_key':'max-body','amount_cents':700,'kind':'adjust_add','reference':'REF','reason':'test','version':0}
+        base=len(AdjustmentResolutionFixtureTransport.original_bytes(body));body['reason']=' '*(524288-base)+'test'
+        self.assertEqual(len(AdjustmentResolutionFixtureTransport.original_bytes(body)),524288)
+        remote,client,other,ident,body=self.pair(body=body);self.seal(remote,other,ident,body)
+        self.assertEqual(client.resolve_pending(body['request_key'])['recoveryOutcome'],'NOT_APPLIED')
+        body=dict(body,reason=' '+body['reason']);remote,client,other,ident,_=self.pair(pending=False)
+        with self.assertRaises(CloudError) as oversized:client.adjust(ident,body)
+        self.assertEqual(oversized.exception.status,413);self.assertFalse(client.pending_vault.path.exists())
+        for action in ('customer','trade_create'):
+            remote,client,other,ident,body=self.pair(pending=False);original=remote.request
+            def unavailable(method,url,**options):raise requests.Timeout('Owned nonadjustment uncertainty')
+            with patch.object(remote,'request',side_effect=unavailable):
+                with self.assertRaises(CloudError):
+                    if action=='customer':client.create_customer({'request_key':'new-customer','display_name':'Fictional new person','permission_confirmed':True})
+                    else:client._mutate('trade_create',{'request_key':'new-trade'},receipt_id='R-FICTIONAL-RESOLUTION-CONTROL')
+            encrypted=client.pending_vault.path.read_bytes();key=client._pending()[0]['request_key'];before=len(remote.calls)
+            with self.assertRaises(CloudError):client.resolve_pending(key,confirm_no_effect=True)
+            self.assertEqual(len(remote.calls),before);self.assertEqual(client.pending_vault.path.read_bytes(),encrypted)
+        remote,client,other,ident,body=self.pair()
+        malformed=b'Owned corrupt encrypted journal fixture'
+        client.pending_vault.path.write_bytes(malformed)
+        with self.assertRaises(CloudError) as corrupt:client.resolve_pending(body['request_key'],confirm_no_effect=True)
+        self.assertTrue(corrupt.exception.pending);self.assertEqual(client.pending_vault.path.read_bytes(),malformed)
 
 
 class DurableAuthIntentTests(unittest.TestCase):

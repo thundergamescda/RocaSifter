@@ -1,6 +1,7 @@
 """Fictional original-source/central-claim desktop tests; never contact Square."""
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -99,7 +100,11 @@ class CentralIntakeClaimTests(unittest.TestCase):
         self.connect();receipt=self.csv();legacy=self.service.cloud.pending_vault;legacy.set(json.dumps({'version':1,'origin':'https://stock-and-sleeve-api.onrender.com','operations':[]}));before=legacy.path.read_bytes()
         self.remote.drop_after.add('claim')
         with self.assertRaises(CloudError):self.prepare(receipt)
-        path=self.service.cloud.intake_vault.path;raw=path.read_bytes();self.assertTrue(raw.startswith(b'DP1'));self.assertNotIn(b'Original Card',raw)
+        path=self.service.cloud.intake_vault.path;raw=path.read_bytes()
+        self.assertTrue(raw.startswith(b'DP1' if os.name=='nt' else b'FN1'));self.assertNotIn(b'Original Card',raw)
+        decoded=json.loads(self.service.cloud.intake_vault.decode_bytes(raw))
+        self.assertEqual(decoded['operations'],self.service.cloud._intake_pending())
+        self.assertEqual(decoded['operations'][0]['kind'],'intake_claim')
         self.assertEqual(legacy.path.read_bytes(),before)
         self.assertEqual(self.service.cloud.pending()['pending'][0]['action'],'intake_claim')
         self.assertNotIn('source_manifest',json.dumps(self.service.cloud.pending()))
@@ -129,9 +134,29 @@ class CentralIntakeClaimTests(unittest.TestCase):
         for boundary in ('intent','journal'):
             receipt=self.csv();before=len(self.remote.calls)
             target=self.service.store if boundary=='intent' else self.service.cloud.intake_vault
-            method='save_receipt' if boundary=='intent' else 'set'
-            with self.subTest(boundary=boundary),patch.object(target,method,side_effect=OSError('Fictional disk failure')),self.assertRaises(OSError):self.prepare(receipt)
-            self.assertEqual(len(self.remote.calls),before)
+            method='save_receipt_if_current' if boundary=='intent' else 'prepare_bytes'
+            failure=OSError('Fictional disk failure');matched=[]
+            effect=failure
+            if boundary=='journal':
+                prepare=target.prepare_bytes
+                def fail_owned_stage(value):
+                    try:stage=json.loads(value)
+                    except (ValueError,TypeError):return prepare(value)
+                    operations=stage.get('operations',[]) if type(stage) is dict else []
+                    if (type(stage) is dict and set(stage)=={'version','origin','operations'}
+                            and stage.get('version')==1
+                            and stage.get('origin')=='https://stock-and-sleeve-api.onrender.com'
+                            and type(operations) is list and len(operations)==1
+                            and operations[0].get('kind')=='intake_claim'
+                            and operations[0].get('receipt_id')==receipt['id']):
+                        matched.append(True);raise failure
+                    return prepare(value)
+                effect=fail_owned_stage
+            with self.subTest(boundary=boundary),patch.object(target,method,side_effect=effect) as fault,self.assertRaises(OSError) as caught:
+                self.prepare(receipt)
+            self.assertIs(caught.exception,failure);fault.assert_called_once()
+            if boundary=='journal':self.assertEqual(matched,[True])
+            self.assertEqual(len(self.remote.calls),before);self.assertEqual(self.remote.claims,{})
 
     def test_legacy_provider_binding_blocks_claim_without_rekey_or_io(self):
         self.connect()
@@ -163,8 +188,13 @@ class CentralIntakeClaimTests(unittest.TestCase):
         self.connect();receipt=self.csv();self.remote.drop_after.add('claim')
         with self.assertRaises(CloudError):self.prepare(receipt)
         raw=self.service.cloud.intake_vault.path.read_bytes();before=len(self.remote.calls)
-        with patch.object(self.service.cloud.intake_vault,'read',side_effect=StationError('Save a replacement token in Admin')):
+        decode=self.service.cloud.intake_vault.decode_bytes
+        def unreadable_original(value):
+            if value==raw:raise StationError('Save a replacement token in Admin')
+            return decode(value)
+        with patch.object(self.service.cloud.intake_vault,'decode_bytes',side_effect=unreadable_original) as fault:
             with self.assertRaises(CloudError) as caught:self.service.intake_claims.status(receipt['id'],self.session['sessionId'])
+            fault.assert_called_once_with(raw)
         self.assertTrue(caught.exception.pending);self.assertIn('same Windows account',str(caught.exception));self.assertNotIn('replacement token',str(caught.exception))
         self.assertEqual(self.remote.calls[before:],[]);self.assertEqual(raw,self.service.cloud.intake_vault.path.read_bytes())
 
@@ -172,7 +202,8 @@ class CentralIntakeClaimTests(unittest.TestCase):
         self.connect();receipt=self.prepare(self.csv())['receipt'];receipt['cards'][0]['reviewed']=True;self.service.store.save_receipt(receipt)
         customer=self.service.cloud.create_customer({'request_key':'fixture-customer','display_name':'Fictional','permission_confirmed':True})['customer_id']
         prepared=self.service.shared_trades.prepare(receipt['id'],{'revision':receipt['revision'],'customerId':customer},self.session['sessionId']);self.remote.mfa_fresh=False
-        with self.assertRaises(CloudError) as caught:self.service.shared_trades.accept(receipt['id'],{'confirmationHash':prepared['confirmationHash'],'customerAgreed':True,'itemsReceived':True,'claimReviewed':True},self.session['sessionId'])
+        self.assertEqual(prepared['receipt']['shared_trade']['offer_contract_version'],2)
+        with self.assertRaises(CloudError) as caught:self.service.shared_trades.accept(receipt['id'],{'offerType':'credit','confirmationHash':prepared['offers']['credit']['confirmationHash'],'customerAgreed':True,'itemsReceived':True,'claimReviewed':True},self.session['sessionId'])
         self.assertEqual(caught.exception.code,'MFA_STEP_UP_REQUIRED');journal=copy.deepcopy(self.service.cloud._pending()[0])
         result=self.service.shared_trades.cancel(receipt['id'],self.session['sessionId'])
         self.assertEqual(result['trade']['state'],'voided');self.assertEqual(self.remote.issuances,0);self.assertEqual(self.service.cloud._pending(),[])
@@ -183,7 +214,9 @@ class CentralIntakeClaimTests(unittest.TestCase):
         customer=self.service.cloud.create_customer({'request_key':'legacy-fixture-customer','display_name':'Fictional','permission_confirmed':True})['customer_id']
         prepared=self.service.shared_trades.prepare(receipt['id'],{'revision':receipt['revision'],'customerId':customer},self.session['sessionId']);receipt=prepared['receipt'];intent=receipt['shared_trade']
         from station_shared_trade import fingerprint,snapshot
-        for field in ('claim_binding_version','physical_intake_id','physical_manifest_hash'):intent.pop(field)
+        # This fixture represents the actual pre-offer-choice credit-only shape.
+        for field in ('claim_binding_version','physical_intake_id','physical_manifest_hash','offer_contract_version'):intent.pop(field)
+        self.assertNotIn('selected_offer',intent);self.assertEqual(self.service.shared_trades._contract(receipt),1)
         receipt.pop('intake_claim');receipt.pop('source_manifest');intent.update(state='accepting',accept_key='legacy-original-accept',accept_version=0,expected_offer_cents=313,source_hash=fingerprint(snapshot(receipt)))
         self.service.store.save_receipt(receipt);trade=self.remote.trades[('fictional-store',intent['trade_id'])]
         trade.pop('physical_intake_id');trade.pop('physical_manifest_hash')

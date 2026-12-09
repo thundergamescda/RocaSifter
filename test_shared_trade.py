@@ -1,6 +1,7 @@
 """Desktop bridge failure/restart tests; fictional hosted transport, no providers."""
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -258,22 +259,30 @@ class SharedTradeTests(unittest.TestCase):
         self.assertEqual(self.remote.trades,{})
 
     def test_pending_intent_blocks_save_manual_add_prices_delete_local_accept_and_outputs(self):
-        receipt=self.prepare()['receipt'];ident=receipt['id']
+        receipt=self.prepare()['receipt'];ident=receipt['id'];before=self.service.store.receipt(ident)
         calls=(lambda:self.service.save_receipt(ident,{'revision':receipt['revision'],'title':'Changed'}),
             lambda:self.service.add_manual_item({'requestId':str(uuid.uuid4()),'receiptId':ident,'revision':receipt['revision'],'game':'magic','item':{'card_name':'Fictional extra','qty':1,'final_price':1}}),
             lambda:self.service.delete_receipt(ident,receipt['revision']),lambda:self.service.accept_buy(ident,'credit'),
             lambda:self.service.approve_price(ident,{'revision':receipt['revision']}),lambda:self.service.apply_safe_prices(ident,receipt['revision']),
-            lambda:self.service.approved_cards(receipt),lambda:self.service.receive(ident),lambda:self.service.labels(ident,'side',203),lambda:self.service.prepare_online(ident))
+            lambda:self.service.approved_cards(receipt),lambda:self.service.receive(ident),lambda:self.service.prepare_online(ident))
         for callback in calls:
             with self.subTest(callback=callback),self.assertRaisesRegex(StationError,'saved shared trade'):callback()
+        # Managed label authority rejects the centrally bound pending trade
+        # before approved_cards reaches the shared-trade edit guard.
+        with self.assertRaisesRegex(StationError,'Recover and confirm this original hosted receiving operation'):
+            self.service.labels(ident,'side',203,expected_session_id=self.session['sessionId'])
+        self.assertEqual(self.service.store.receipt(ident),before)
+        self.assertFalse(any(Path(core.OUTPUT_DIR).glob('*')))
         self.assertEqual(self.remote.issuances,0)
 
     def test_create_lost_response_recovers_same_draft_after_restart(self):
         receipt=self.receipt();self.remote.drop_after.add('create')
         with self.assertRaises(CloudError):self.prepare(receipt)
         pending=self.service.cloud._pending();self.assertEqual(pending[0]['kind'],'trade_create')
-        self.assertTrue((self.service.store.root/'cloud.pending').read_bytes().startswith(b'DP1'))
-        self.assertNotIn(b'Fictional Trade',(self.service.store.root/'cloud.pending').read_bytes())
+        raw=self.service.cloud.pending_vault.path.read_bytes()
+        self.assertTrue(raw.startswith(b'DP1' if os.name=='nt' else b'FN1'))
+        self.assertNotIn(b'Fictional Trade',raw)
+        self.assertEqual(json.loads(self.service.cloud.pending_vault.decode_bytes(raw))['operations'],pending)
         self.service=self.restart();result=self.service.shared_trades.status(receipt['id'],self.session['sessionId'])
         self.assertEqual(result['trade']['state'],'draft');self.assertEqual(len(self.remote.trades),1)
         self.assertEqual(self.service.cloud.pending()['pending'],[]);self.assertEqual(self.remote.issuances,0)

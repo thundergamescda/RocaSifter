@@ -21,14 +21,20 @@ const cloudCustomerDialog=document.createElement('dialog');cloudCustomerDialog.c
 cloudCustomerDialog.innerHTML=`<h2>Add a shared-credit customer</h2><form id="cloudCustomerForm"><label>Customer name<input id="cloudCustomerName" maxlength="200" required></label><label>Contact <small>Optional</small><input id="cloudCustomerContact" maxlength="320"></label><label>Square customer ID <small>Optional; use the exact ID from Square</small><input id="cloudCustomerSquare" maxlength="150"></label><label class="cloud-check"><input id="cloudCustomerPermission" type="checkbox" required>I have authority to record these details for this store’s credit account.</label><div class="modal-actions"><button class="button secondary" type="button" id="cloudCancelCustomer">Cancel</button><button class="button primary" type="submit">Create shared account</button></div><p id="cloudCustomerMessage" role="status"></p></form>`;
 document.body.append(cloudCustomerDialog);
 const cloudEntryDialog=document.createElement('dialog');cloudEntryDialog.className='modal';cloudEntryDialog.id='cloudEntryDialog';
-cloudEntryDialog.innerHTML=`<h2>Opening balance / correction</h2><p id="cloudEntryCustomer"></p><form id="cloudEntryForm"><label>Entry type<select id="cloudEntryKind"><option value="opening">Opening balance</option><option value="adjust_add">Add correction</option><option value="adjust_remove">Remove correction</option></select></label><label>Amount <small>Positive USD amount</small><input id="cloudEntryAmount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required></label><label>Reference<input id="cloudEntryReference" maxlength="200" required></label><label>Reason<textarea id="cloudEntryReason" minlength="3" maxlength="1000" required></textarea></label><p class="hint">Corrections are audited to your staff account. This does not record a Square sale or redeem credit.</p><p class="hint">Saving requires a two-step sign-in from the last 15 minutes. Set up an authenticator in Store connections &rarr; Sign-in security if needed. After setup, or if verification is older, sign out and sign in again here before entering a correction.</p><div class="modal-actions"><button class="button secondary" type="button" id="cloudCancelEntry">Cancel</button><button class="button primary" type="submit">Save shared entry</button></div><p id="cloudEntryMessage" role="status"></p></form>`;
+cloudEntryDialog.innerHTML=`<h2>Opening balance / correction</h2><p id="cloudEntryCustomer"></p><p id="cloudEntryTerms" class="hint"></p><form id="cloudEntryForm"><label>Entry type<select id="cloudEntryKind"><option value="opening">Opening balance</option><option value="adjust_add">Add correction</option><option value="adjust_remove">Remove correction</option></select></label><label>Amount <small>Positive USD amount</small><input id="cloudEntryAmount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required></label><label>Reference<input id="cloudEntryReference" maxlength="200" required></label><label>Reason<textarea id="cloudEntryReason" minlength="3" maxlength="1000" required></textarea></label><p class="hint">Corrections are audited to your staff account. This does not record a Square sale or redeem credit.</p><p class="hint">Saving requires a two-step sign-in from the last 15 minutes. Set up an authenticator in Store connections &rarr; Sign-in security if needed. After setup, or if verification is older, sign out and sign in again here before entering a correction.</p><div class="modal-actions"><button class="button secondary" type="button" id="cloudCancelEntry">Cancel</button><button class="button primary" type="submit">Save shared entry</button></div><p id="cloudEntryMessage" role="status"></p></form>`;
 document.body.append(cloudEntryDialog);
 const cloudPending=document.createElement('section');cloudPending.id='cloudPending';cloudPending.className='cloud-pilot';cloudPending.hidden=true;
 $('cloudMessage').after(cloudPending);
+const cloudResolutionDialog=document.createElement('dialog');cloudResolutionDialog.className='modal';cloudResolutionDialog.id='cloudResolutionDialog';
+cloudResolutionDialog.innerHTML=`<h2>Review original saved correction</h2><p id="cloudResolutionOriginal"></p><p>This is a separate owner or manager action. If the original already committed, its original result is recovered instead. Otherwise the store may record that this original correction must never apply. No credit is added or removed by that decision. New no-effect decisions require a current two-step sign-in.</p><form id="cloudResolutionForm"><label class="cloud-check"><input id="cloudResolutionConfirm" type="checkbox" required>I explicitly confirm: close this unapplied original correction without changing credit.</label><div class="modal-actions"><button id="cloudResolutionCancel" type="button" class="button secondary">Keep saved action</button><button type="submit" class="button primary">Confirm no effect</button></div><p id="cloudResolutionMessage" role="status"></p></form>`;
+document.body.append(cloudResolutionDialog);
 
 let cloudSession={signedIn:false},cloudAccount=null,cloudSelected=null,cloudHealthy=false,cloudRevision=0,cloudPendingCount=0;
 let cloudCustomerKey='',cloudEntryKey='',cloudEntryVersion=0,cloudEntryCustomerId=null,cloudSearchTimer,cloudRefreshing=null;
 let cloudSearchSequence=0,cloudAccountSequence=0;
+const cloudPendingReview=new Map();
+const cloudPendingRows=new Map();let cloudResolutionOwner=null;
+let cloudEntryRecheck=null;
 let cloudMfa=null;
 let cloudAuthContext=null,cloudAdmissionTail=Promise.resolve(),cloudAuthLatest=null;
 const cloudAuthOwned=new Set();
@@ -96,7 +102,7 @@ function cloudResetView(message='Choose a customer to view their shared balance.
  window.clearTradeRecoveryForAuthChange?.();
  window.clearSharedTradeForAuthChange?.();
  window.clearStoreSetupGuide?.('Store sign-in changed. Refresh setup to confirm the current connection.');
- cloudPendingCount=0;cloudPending.hidden=true;cloudPending.replaceChildren();
+ cloudPendingCount=0;cloudPendingReview.clear();cloudPendingRows.clear();cloudResolutionOwner=null;cloudResolutionDialog.close();$('cloudResolutionForm').reset();cloudEntryRecheck=null;cloudPending.hidden=true;cloudPending.replaceChildren();
  ++cloudSearchSequence;++cloudAccountSequence;clearTimeout(cloudSearchTimer);cloudRefreshing=null;
  cloudSelected=null;cloudAccount=null;cloudEntryCustomerId=null;cloudEntryKey='';cloudCustomerKey='';
  cloudEntryDialog.close();cloudCustomerDialog.close();$('cloudCustomers').replaceChildren();
@@ -150,19 +156,69 @@ function cloudRenderSession(refreshSetup=true){
 async function cloudLoadPending(){
  const revision=cloudRevision;if(!cloudSession.signedIn){cloudPending.hidden=true;return}
  const result=await cloudApi('pending');if(revision!==cloudRevision||!cloudSession.signedIn)return;
+ const keys=new Set(result.pending.map(row=>row.requestKey));for(const key of cloudPendingReview.keys())if(!keys.has(key))cloudPendingReview.delete(key);
  cloudPendingCount=result.pending.length;cloudPending.hidden=!cloudPendingCount&&!result.hasOtherPending;
- cloudPending.innerHTML='<div><strong>Saved action needs confirmation</strong><p>Check the server before adding another entry. A saved action can be finished once, including after the app has restarted.</p>'+result.pending.map(row=>window.sharedTradePendingMarkup?.(row)||`<article class="cloud-pending-action"><p>${escapeHTML(row.action==='customer'?'Create customer account':({opening:'Opening balance',adjust_add:'Add correction',adjust_remove:'Remove correction'}[row.entryKind]||'Credit entry'))}${row.amount_cents?' · '+usd(row.amount_cents/100):''}${row.reference?' · '+escapeHTML(row.reference):''}</p><div><button class="button secondary small" data-cloud-check="${escapeHTML(row.requestKey)}">Check server</button><button class="button secondary small" data-cloud-retry="${escapeHTML(row.requestKey)}">Finish saved action</button></div></article>`).join('')+(result.hasOtherPending?'<p>This computer also has a saved action for another store. Sign in to that store to review it.</p>':'')+'</div>';
- $('cloudNewCustomer').disabled=!cloudHealthy||cloudPendingCount>0;if($('cloudOpenEntry'))$('cloudOpenEntry').disabled=cloudPendingCount>0;
+ cloudPendingRows.clear();for(const row of result.pending)cloudPendingRows.set(row.requestKey,row);
+ cloudPending.innerHTML='<div><strong>Saved action needs confirmation</strong><p>Check the original action before adding another entry. Its saved details stay unchanged after a restart. Finishing checks the server first; it does not create a replacement correction.</p>'+result.pending.map(row=>window.sharedTradePendingMarkup?.(row)||`<article class="cloud-pending-action" data-cloud-pending-key="${escapeHTML(row.requestKey)}"><p>${escapeHTML(row.action==='customer'?'Create customer account':({opening:'Opening balance',adjust_add:'Add correction',adjust_remove:'Remove correction'}[row.entryKind]||'Credit entry'))}${row.amount_cents?' · '+usd(row.amount_cents/100):''}${row.reference?' · '+escapeHTML(row.reference):''}</p>${row.reason?`<p>${escapeHTML(row.reason)}</p>`:''}${cloudPendingReview.has(row.requestKey)?`<p role="status">${escapeHTML(cloudPendingReview.get(row.requestKey))}</p>`:''}<div><button class="button secondary small" data-cloud-check="${escapeHTML(row.requestKey)}">Check server</button><button class="button secondary small" data-cloud-retry="${escapeHTML(row.requestKey)}" ${cloudPendingReview.has(row.requestKey)?'disabled':''}>Finish saved action</button>${row.action==='adjust'&&row.customerId?`<button class="button secondary small" data-cloud-review="${escapeHTML(row.customerId)}">Review customer history</button>`:''}</div></article>`).join('')+(result.hasOtherPending?'<p>This computer also has a saved action for another store. Sign in to that store to review it.</p>':'')+'</div>';
+ $('cloudNewCustomer').disabled=!cloudHealthy||cloudPendingCount>0;if($('cloudOpenEntry'))$('cloudOpenEntry').disabled=cloudPendingCount>0||!!cloudEntryRecheck;
+ if(['owner','manager'].includes(cloudSession.role))for(const article of cloudPending.querySelectorAll('[data-cloud-pending-key]')){
+  const row=cloudPendingRows.get(article.dataset.cloudPendingKey);if(row?.action!=='adjust')continue;
+  for(const [attribute,label] of [['cloudTerminalCheck','Check terminal proof'],['cloudResolve','Close unapplied correction']]){const button=document.createElement('button');button.type='button';button.className='button secondary small';button.dataset[attribute]=row.requestKey;button.textContent=label;article.append(button)}
+ }
 }
+async function cloudNoEffect(result,revision){
+ if(result.recoveryOutcome!=='NOT_APPLIED'||revision!==cloudRevision)return;
+ const recheck=Symbol();cloudEntryRecheck=recheck;
+ cloudEntryDialog.close();$('cloudEntryForm').reset();cloudEntryKey='';cloudEntryVersion=0;cloudEntryCustomerId=null;
+ $('cloudEntryTerms').textContent='';$('cloudEntryMessage').textContent='';
+ cloudResolutionOwner=null;cloudResolutionDialog.close();$('cloudResolutionForm').reset();
+ if($('cloudOpenEntry'))$('cloudOpenEntry').disabled=true;
+ const receipt='Original correction was not applied; no credit changed. Resolution reference: '+result.resolutionId+'. ';
+ try{
+  await cloudLoadPending();if(revision!==cloudRevision)return;
+  const refreshed=await cloudLoadAccount(result.customerId);if(revision!==cloudRevision)return;
+  await cloudLoadCustomers();if(revision!==cloudRevision)return;
+  $('cloudMessage').textContent=receipt+(refreshed?'The current account was refreshed. Review its history, then open a blank correction and enter a new staff decision.':'Refresh the current account before entering another correction.');
+ }catch(error){if(revision===cloudRevision){cloudUnavailable(error);$('cloudMessage').textContent=receipt+'The current balance could not be confirmed. Reconnect and refresh before entering another correction.'}}
+ finally{if(cloudEntryRecheck===recheck){cloudEntryRecheck=null;if($('cloudOpenEntry'))$('cloudOpenEntry').disabled=!cloudHealthy||cloudPendingCount>0}}
+}
+$('cloudResolutionCancel').onclick=()=>{cloudResolutionOwner=null;cloudResolutionDialog.close();$('cloudResolutionForm').reset()};
+$('cloudResolutionForm').onsubmit=async event=>{
+ event.preventDefault();const owner=cloudResolutionOwner,form=event.target,operation=cloudFormStart(form);
+ try{
+  if(!owner||owner.revision!==cloudRevision||owner.sessionId!==cloudSession.sessionId||!['owner','manager'].includes(cloudSession.role)||!$('cloudResolutionConfirm').checked)throw Error('Review the current original saved adjustment and explicitly confirm no effect.');
+  $('cloudResolutionMessage').textContent='Checking the original saved correction…';
+  const result=await cloudApi('pending/resolve',{key:owner.key,confirm_no_effect:true});if(owner.revision!==cloudRevision||owner!==cloudResolutionOwner)return;
+  if(result.recoveryOutcome==='NOT_APPLIED'){await cloudNoEffect(result,owner.revision);return}
+  if(result.resolved){cloudResolutionDialog.close();cloudResolutionOwner=null;await cloudRefresh();if(owner.revision===cloudRevision)$('cloudMessage').textContent='The original correction had already completed. Its original result was recovered; no replacement was posted.';return}
+  cloudPendingReview.set(owner.key,result.message);$('cloudResolutionMessage').textContent=result.message;await cloudLoadPending();
+ }catch(error){if(owner?.revision===cloudRevision)$('cloudResolutionMessage').textContent=error.message}
+ finally{$('cloudResolutionConfirm').checked=false;cloudFormEnd(form,operation)}
+};
 cloudPending.onclick=async event=>{
- const check=event.target.closest('[data-cloud-check]'),retry=event.target.closest('[data-cloud-retry]');if(!check&&!retry)return;
- const key=(check||retry).dataset[check?'cloudCheck':'cloudRetry'],revision=cloudRevision;
+ const terminalCheck=event.target.closest('[data-cloud-terminal-check]'),resolve=event.target.closest('[data-cloud-resolve]');
+ if(terminalCheck||resolve){
+  const key=(terminalCheck||resolve).dataset[terminalCheck?'cloudTerminalCheck':'cloudResolve'],row=cloudPendingRows.get(key),revision=cloudRevision;
+  if(row?.action!=='adjust'||!['owner','manager'].includes(cloudSession.role)||!cloudHealthy)return;
+  if(resolve){cloudResolutionOwner={key,sessionId:cloudSession.sessionId,revision};$('cloudResolutionForm').reset();$('cloudResolutionMessage').textContent='';$('cloudResolutionOriginal').textContent=[row.entryKind,usd(row.amount_cents/100),row.reference,row.reason].map(value=>String(value??'')).join(' · ');cloudResolutionDialog.showModal();return}
+  cloudPending.inert=true;
+  try{const result=await cloudApi('pending/resolve',{key,confirm_no_effect:false});if(revision!==cloudRevision)return;if(result.recoveryOutcome==='NOT_APPLIED'){await cloudNoEffect(result,revision);return}if(result.needsReview)cloudPendingReview.set(key,result.message);else cloudPendingReview.delete(key);await cloudRefresh();if(revision===cloudRevision)$('cloudMessage').textContent=result.resolved?'Original saved correction confirmed. Shared history was refreshed.':result.message}
+  catch(error){if(revision===cloudRevision)$('cloudMessage').textContent=error.message}finally{cloudPending.inert=false}return;
+ }
+ const check=event.target.closest('[data-cloud-check]'),retry=event.target.closest('[data-cloud-retry]'),review=event.target.closest('[data-cloud-review]');if(!check&&!retry&&!review)return;
+ const key=(check||retry)?.dataset[check?'cloudCheck':'cloudRetry'],revision=cloudRevision;
  if(retry&&!await confirmAction('Finish this saved action?','The app will check whether this action already completed, then finish the exact saved details once.','Check and finish'))return;
  if(revision!==cloudRevision)return;
  cloudPending.inert=true;
- try{const result=await cloudApi('recover',{requestKey:key,retry:!!retry});if(revision!==cloudRevision)return;await cloudRefresh();if(revision===cloudRevision)$('cloudMessage').textContent=result.resolved?'Saved action confirmed. Shared history has been refreshed.':result.message}
- catch(error){if(revision===cloudRevision)$('cloudMessage').textContent=error.message}finally{cloudPending.inert=false}
+ try{
+  if(review){if(!cloudHealthy)await cloudRefresh();if(revision!==cloudRevision)return;const loaded=await cloudLoadAccount(review.dataset.cloudReview);if(revision===cloudRevision)$('cloudMessage').textContent=loaded?'Review the original reference and history with your store owner. This does not clear the unresolved action or permit a replacement correction.':'The customer history could not be confirmed. Refresh the connection and check again.';return}
+  const result=await cloudApi('recover',{requestKey:key,retry:!!retry});if(revision!==cloudRevision)return;
+  if(result.recoveryOutcome==='NOT_APPLIED'){await cloudNoEffect(result,revision);return}
+  if(result.needsReview)cloudPendingReview.set(key,result.message);else cloudPendingReview.delete(key);
+  await cloudRefresh();if(revision===cloudRevision)$('cloudMessage').textContent=result.resolved?'Saved action confirmed. Shared history has been refreshed.':result.message;
+ }catch(error){if(revision===cloudRevision)$('cloudMessage').textContent=error.message}finally{cloudPending.inert=false}
 };
+
 function cloudUnavailable(error){
  cloudHealthy=false;cloudResetView('The shared balance cannot be confirmed. Reconnect and refresh before making a credit decision.');
  $('cloudNewCustomer').disabled=true;$('cloudMessage').textContent=error.message;
@@ -179,7 +235,7 @@ async function cloudLoadCustomers(){
 function cloudRenderAccount(){
  if(!cloudAccount)return;const c=cloudAccount.customer;const manager=['owner','manager'].includes(cloudSession.role);
  $('cloudAccount').innerHTML=`<div class="credit-balance-header"><div><span class="section-kicker">AVAILABLE SHARED CREDIT</span><h2>${escapeHTML(c.display_name)}</h2><p>${escapeHTML(c.contact)}</p></div><strong>${usd(c.available_cents/100)}</strong></div><div class="cloud-balance-facts"><span>Total balance <b>${usd(c.balance_cents/100)}</b></span><span>Held for checkout <b>${usd(c.reserved_cents/100)}</b></span></div><div class="credit-account-actions">${manager?'<button class="button secondary" id="cloudOpenEntry">Opening balance / correction</button>':'<p class="hint">An owner or manager can correct balances.</p>'}<span class="cloud-checkout-gate">Credit recorded here is not a funded Square gift-card balance. Square checkout is disabled.</span></div><div class="table-scroll"><table><thead><tr><th>Date / entry</th><th>Change</th><th>Balance</th><th>Reference / reason</th></tr></thead><tbody>${cloudAccount.entries.map(e=>`<tr><td>${escapeHTML(new Date(e.at).toLocaleString())}<small class="intake-value">${escapeHTML({opening:'Opening balance',adjust_add:'Correction added',adjust_remove:'Correction removed',trade_credit:'Trade credit',discount_redeem:'Square credit used',discount_return:'Credit restored',refund:'Credit restored'}[e.kind]||e.kind)}</small></td><td class="${e.amount_cents<0?'credit-debit':'credit-add'}">${e.amount_cents>0?'+':''}${usd(e.amount_cents/100)}</td><td>${usd(e.balance_after_cents/100)}</td><td>${escapeHTML(e.reference)}<small class="intake-value">${escapeHTML(e.reason)}</small></td></tr>`).join('')||'<tr><td colspan="4">No shared credit entries yet.</td></tr>'}</tbody></table></div><p class="credit-history-note">100 most recent entries · Confirmed with your store at ${escapeHTML(new Date().toLocaleTimeString())}.</p>`;
- if($('cloudOpenEntry')){$('cloudOpenEntry').disabled=cloudPendingCount>0;$('cloudOpenEntry').onclick=()=>{if(!cloudHealthy||cloudPendingCount||cloudAccount?.customer.id!==c.id)return;cloudEntryKey=crypto.randomUUID();cloudEntryCustomerId=c.id;cloudEntryVersion=c.version;$('cloudEntryForm').reset();$('cloudEntryKind').value=cloudAccount.entries.length?'adjust_add':'opening';$('cloudEntryCustomer').textContent=c.display_name;$('cloudEntryMessage').textContent='';cloudEntryDialog.showModal()}};
+ if($('cloudOpenEntry')){$('cloudOpenEntry').disabled=cloudPendingCount>0||!!cloudEntryRecheck;$('cloudOpenEntry').onclick=()=>{if(!cloudHealthy||cloudPendingCount||cloudEntryRecheck||cloudAccount?.customer.id!==c.id)return;cloudEntryKey=crypto.randomUUID();cloudEntryCustomerId=c.id;cloudEntryVersion=c.version;$('cloudEntryForm').reset();$('cloudEntryKind').value=cloudAccount.entries.length?'adjust_add':'opening';$('cloudEntryCustomer').textContent=c.display_name;$('cloudEntryTerms').textContent='Confirmed available credit: '+usd(c.available_cents/100)+'. Review the current history and enter the correction you intend now.';$('cloudEntryMessage').textContent='';cloudEntryDialog.showModal()}};
 }
 async function cloudLoadAccount(id){
  if(!cloudSession.signedIn||!cloudHealthy)return false;
@@ -267,9 +323,23 @@ $('cloudCustomerForm').onsubmit=async event=>{
  catch(error){if(revision!==cloudRevision)return;$('cloudCustomerMessage').textContent=error.message+' Retry with the same details, or close and check shared history.';if(error.status===401||error.offline||error.sessionChanged)cloudUnavailable(error);if(error.pendingRequired){cloudCustomerDialog.close();await cloudLoadPending().catch(pendingError=>{$('cloudMessage').textContent=pendingError.message})}}finally{cloudFormEnd(form,operation)}
 };
 function cloudCents(value){if(!/^\d+(\.\d{1,2})?$/.test(value))throw Error('Enter a positive amount with at most two decimal places.');const parts=value.split('.');const cents=Number(parts[0])*100+Number((parts[1]||'').padEnd(2,'0'));if(!Number.isSafeInteger(cents)||cents<=0||cents>100000000)throw Error('Enter an amount between $0.01 and $1,000,000.');return cents}
+async function cloudRejectedEntry(error,customerId,revision){
+ // A definite rejection is terminal for this form, not permission to change its
+ // captured version or silently resend its amount under another request key.
+ const recheck=Symbol();cloudEntryRecheck=recheck;if($('cloudOpenEntry'))$('cloudOpenEntry').disabled=true;
+ cloudEntryDialog.close();$('cloudEntryForm').reset();cloudEntryKey='';cloudEntryVersion=0;cloudEntryCustomerId=null;
+ $('cloudEntryTerms').textContent='';$('cloudEntryMessage').textContent='';
+ try{
+  await cloudLoadPending();if(revision!==cloudRevision)return;
+  const refreshed=await cloudLoadAccount(customerId);if(revision!==cloudRevision)return;
+  await cloudLoadCustomers();if(revision!==cloudRevision)return;
+  $('cloudMessage').textContent=error.message+(refreshed?' This correction was not saved. The current account has been refreshed. Review its history, then open a new correction and enter the details again.':' This correction was not saved. Refresh this customer before opening a new correction.');
+ }catch(refreshError){if(revision!==cloudRevision)return;cloudUnavailable(refreshError);$('cloudMessage').textContent=error.message+' This correction was not saved, and the current balance could not be confirmed. Reconnect and refresh before entering another correction.'}
+ finally{if(cloudEntryRecheck===recheck){cloudEntryRecheck=null;if($('cloudOpenEntry'))$('cloudOpenEntry').disabled=!cloudHealthy||cloudPendingCount>0}}
+}
 $('cloudEntryForm').onsubmit=async event=>{
  event.preventDefault();const form=event.target,operation=cloudFormStart(form),revision=cloudRevision,customerId=cloudEntryCustomerId,requestKey=cloudEntryKey,version=cloudEntryVersion;$('cloudEntryMessage').textContent='Saving shared entry…';
- try{if(!customerId||!cloudHealthy||!cloudSession.signedIn)throw Error('Refresh and reopen this customer before saving a correction.');await cloudApi('adjust',{customerId,request_key:requestKey,version,kind:$('cloudEntryKind').value,amount_cents:cloudCents($('cloudEntryAmount').value),reference:$('cloudEntryReference').value,reason:$('cloudEntryReason').value});if(revision!==cloudRevision)return;await cloudLoadAccount(customerId);if(revision!==cloudRevision)return;await cloudLoadCustomers();if(revision!==cloudRevision)return;cloudEntryDialog.close();toast('Shared entry saved and balance refreshed.')}
- catch(error){if(revision!==cloudRevision)return;$('cloudEntryMessage').textContent=error.message+' Retry with the same details, or close and check shared history.';if(error.status===401||error.offline||error.sessionChanged)cloudUnavailable(error);if(error.pendingRequired){cloudEntryDialog.close();await cloudLoadPending().catch(pendingError=>{$('cloudMessage').textContent=pendingError.message})}}finally{cloudFormEnd(form,operation)}
+ try{if(!customerId||!cloudHealthy||!cloudSession.signedIn)throw Error('Refresh and reopen this customer before saving a correction.');const result=await cloudApi('adjust',{customerId,request_key:requestKey,version,kind:$('cloudEntryKind').value,amount_cents:cloudCents($('cloudEntryAmount').value),reference:$('cloudEntryReference').value,reason:$('cloudEntryReason').value});if(revision!==cloudRevision)return;if(result.recoveryOutcome==='NOT_APPLIED'){await cloudNoEffect(result,revision);return}await cloudLoadAccount(customerId);if(revision!==cloudRevision)return;await cloudLoadCustomers();if(revision!==cloudRevision)return;cloudEntryDialog.close();toast('Shared entry saved and balance refreshed.')}
+ catch(error){if(revision!==cloudRevision)return;if(error.status===409&&!error.pendingRequired&&!error.sessionChanged){await cloudRejectedEntry(error,customerId,revision);return}$('cloudEntryMessage').textContent=error.message+' Retry with the same details, or close and check shared history.';if(error.status===401||error.offline||error.sessionChanged)cloudUnavailable(error);if(error.pendingRequired){cloudEntryDialog.close();await cloudLoadPending().catch(pendingError=>{$('cloudMessage').textContent=pendingError.message})}}finally{cloudFormEnd(form,operation)}
 };
-setInterval(()=>{if(!window.stationStopping&&state.mode==='cloud'&&cloudSession.signedIn&&!document.querySelector('dialog[open]'))cloudRefresh()},15000);
+setInterval(()=>{if(!window.stationStopping&&state.mode==='cloud'&&cloudSession.signedIn&&!cloudEntryRecheck&&!document.querySelector('dialog[open]'))cloudRefresh()},15000);

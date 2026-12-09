@@ -29,8 +29,8 @@ import threading
 from unittest.mock import patch
 import roca_to_square as core
 from station_service import StationService
-from station_cloud import CloudClient
-from test_station_cloud import SharedFixtureTransport,seed_historical_profile
+from station_cloud import CloudClient,ORIGIN
+from test_station_cloud import SharedFixtureTransport,AdjustmentResolutionFixtureTransport,seed_historical_profile,installed_client,auth_login
 from test_station_mfa import MfaFixtureTransport
 REPORT=ROOT.parent/'evidence'/'auth-native'
 A='11111111-1111-4111-8111-111111111111'
@@ -57,6 +57,11 @@ class OwnedProviderTransport(SharedFixtureTransport):
             self.logout_entered.set()
             if not self.logout_release.wait(10):raise AssertionError('OWNED_LOGOUT_RELEASE_TIMEOUT')
         return super().request(method,url,**options)
+
+
+class OwnedAdjustmentResolutionTransport(AdjustmentResolutionFixtureTransport):
+    def __init__(self):
+        super().__init__();self.owner=None;self.logout_entered=threading.Event();self.logout_release=threading.Event()
 
 
 class OwnedMfaProviderTransport(MfaFixtureTransport):
@@ -213,10 +218,13 @@ class OwnedCloudFixture:
         if uri.path=='/favicon.ico':return route.fulfill(status=204,body='')
         if not uri.path.startswith('/api/cloud/'):raise AssertionError('Unexpected owned fixture path')
         action=uri.path.rsplit('/',1)[-1]
+        if uri.path=='/api/cloud/pending/resolve':
+            if request.method!='POST' or uri.query or uri.fragment:raise AssertionError('EXACT_OWNED_RESOLUTION_ROUTE_REQUIRED')
+            return route.continue_()
         # Auth is never fulfilled or rewritten. All original method/header/body
         # bytes and production Host/Origin/nonce/owner validation remain real.
         actual={'session','pending','auth-context','auth-intents','login','logout',
-                'mfa-verify','mfa-cancel','mfa-clear-local','adjust'}
+                 'mfa-verify','mfa-cancel','mfa-clear-local','adjust','recover'}
         if action in actual:
             if action=='adjust':self.adjustments.append(request.post_data_json)
             return route.continue_()
@@ -386,7 +394,8 @@ class CloudRaceAcceptance(unittest.TestCase):
             resource=patch.object(core,name,value);resource.start();self.addCleanup(resource.stop)
         self.service=StationService(core,auth_protocol_quiescent=True)
         self.addCleanup(self.service.stop_event.set)
-        self.remote=OwnedMfaProviderTransport() if self.full_app else OwnedProviderTransport()
+        resolution_case=self._testMethodName.startswith('test_GIRUI')
+        self.remote=OwnedMfaProviderTransport() if self.full_app else OwnedAdjustmentResolutionTransport() if resolution_case else OwnedProviderTransport()
         self.addCleanup(self.remote.logout_release.set)
         self.reply_gate=LatestRefreshGate() if self.full_app else None
         if self.reply_gate is not None:self.addCleanup(self.reply_gate.release.set)
@@ -512,6 +521,304 @@ class CloudRaceAcceptance(unittest.TestCase):
         expect(self.page.locator('#cloudNewCustomer')).to_be_disabled()
         expect(self.page.locator('#cloudOpenEntry')).to_have_count(0)
 
+
+    def _other_credit_station(self):
+        other=Path(self.temp.name)/'other-credit-station';other.mkdir()
+        client=installed_client(other,transport=self.remote)
+        auth_login(client,{'storeSlug':'fictional-store','email':'manager@example.invalid','password':'fixture-staff-password'})
+        return client
+
+    def _fill_correction(self,amount,reference,reason):
+        self.page.locator('#cloudEntryKind').select_option('adjust_add')
+        self.page.locator('#cloudEntryAmount').fill(amount)
+        self.page.locator('#cloudEntryReference').fill(reference)
+        self.page.locator('#cloudEntryReason').fill(reason)
+
+    def _resolution_real_account(self):
+        """Exact case-owned route; pass original bytes to production unchanged."""
+        saved=self.service.cloud._saved();rows=[];url=self.base+'/api/cloud/account'
+        def actual(route):
+            request=route.request
+            if (request.url!=url or request.method!='POST'
+                    or request.post_data_json!={'customerId':A,'sessionId':saved['session_id']}
+                    or request.headers.get('x-ss-local-session')!=saved['session_id'] or len(rows)>=32):
+                raise AssertionError('GIRUI_REAL_CURRENT_ACCOUNT_REQUEST_REQUIRED')
+            rows.append(request);return route.continue_()
+        self.page.route(url,actual);return rows
+
+    def _resolution_wait(self,event,label):
+        deadline=time.monotonic()+5
+        while not event.is_set() and time.monotonic()<deadline:self.page.wait_for_timeout(10)
+        self.assertTrue(event.is_set(),label)
+
+    def _resolution_dialog(self):
+        self.page.get_by_role('button',name='Close unapplied correction',exact=True).click()
+        expect(self.page.locator('#cloudResolutionDialog')).to_be_visible()
+        self.assertFalse(self.page.locator('#cloudResolutionConfirm').is_checked())
+
+    def test_GIRUI01_explicit_no_effect_keeps_unknown_then_refreshes_real_account_before_blank_action(self):
+        reads=self._resolution_real_account();self.select(A)
+        expect(self.page.locator('#cloudAccount h2')).to_have_text('Customer Alpha')
+        self.page.locator('#cloudOpenEntry').click();self._fill_correction('7.00','ORIGINAL HELD','Original staff correction remains immutable')
+        original=self.remote.request
+        def lost_original(method,url,**options):
+            if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned original uncertainty before commit')
+            return original(method,url,**options)
+        with patch.object(self.remote,'request',side_effect=lost_original):
+            self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+            expect(self.page.locator('#cloudPending')).to_contain_text('ORIGINAL HELD')
+        row=json.loads(json.dumps(self.service.cloud._pending()[0]));encrypted=self.service.cloud.pending_vault.path.read_bytes()
+        other=self._other_credit_station()
+        other.adjust(A,{'request_key':'girui-other','version':1,'kind':'adjust_add','amount_cents':500,'reference':'OTHER STATION','reason':'Independent current correction'})
+        for enabled in (False,True):
+            self.remote.resolution_enabled=enabled
+            self.page.get_by_role('button',name='Check terminal proof',exact=True).click()
+            expect(self.page.locator('#cloudMessage')).to_contain_text('original action is still unresolved')
+            self.assertEqual(self.remote.terminals,{})
+            self.assertEqual(self.service.cloud._pending(),[row]);self.assertEqual(self.service.cloud.pending_vault.path.read_bytes(),encrypted)
+            expect(self.page.locator('#cloudNewCustomer')).to_be_disabled()
+            expect(self.page.get_by_role('button',name='Finish saved action',exact=True)).to_be_disabled()
+        self._resolution_dialog();expect(self.page.locator('#cloudResolutionOriginal')).to_contain_text('ORIGINAL HELD')
+        before=len(self.remote.resolution_calls)
+        self.page.get_by_role('button',name='Confirm no effect',exact=True).click()
+        self.assertEqual(len(self.remote.resolution_calls),before,'Unchecked native form must not dispatch confirmation')
+        entered=threading.Event();release=threading.Event();self.addCleanup(release.set);held={};owner=threading.Lock()
+        def real_account_gate(method,url,**options):
+            actual=original(method,url,**options)
+            if method=='GET' and urlsplit(url).path=='/api/credit/customers/'+A:
+                with owner:
+                    if held:return actual
+                    held.update(response=actual,body=bytes(actual.content),value=actual.json())
+                entered.set()
+                if not release.wait(10):raise AssertionError('GIRUI01_REAL_ACCOUNT_RELEASE_TIMEOUT')
+                self.assertIs(actual,held['response']);self.assertEqual(actual.content,held['body'])
+            return actual
+        with patch.object(self.remote,'request',side_effect=real_account_gate):
+            try:
+                self.page.locator('#cloudResolutionConfirm').check()
+                self.page.get_by_role('button',name='Confirm no effect',exact=True).click()
+                self._resolution_wait(entered,'Original owned account response must be reached after terminal proof/CAS')
+                expect(self.page.locator('#cloudOpenEntry')).to_have_count(0)
+                expect(self.page.locator('#cloudEntryDialog')).to_be_hidden()
+                self.assertEqual(held['value']['customer']['balance_cents'],5500)
+                self.assertEqual(held['value']['customer']['version'],2)
+                self.assertEqual(held['value']['entries'][0]['reference'],'OTHER STATION')
+            finally:release.set()
+            expect(self.page.locator('#cloudMessage')).to_contain_text('Original correction was not applied; no credit changed.')
+        proof=self.remote.terminals[('fictional-store',row['request_key'])]
+        expect(self.page.locator('#cloudMessage')).to_contain_text(proof['resolution_id'])
+        expect(self.page.locator('#toast')).not_to_have_text('Shared entry saved and balance refreshed.')
+        self.assertFalse(self.service.cloud.pending_vault.path.exists());self.assertEqual(len(self.remote.resolution_audits),1)
+        self.assertEqual(self.remote.customers[A]['balance_cents'],5500);self.assertEqual(len(self.remote.entries[A]),1)
+        self.page.locator('#cloudOpenEntry').click()
+        expect(self.page.locator('#cloudEntryAmount')).to_have_value('');expect(self.page.locator('#cloudEntryReference')).to_have_value('')
+        expect(self.page.locator('#cloudEntryReason')).to_have_value('')
+        self.assertNotEqual(self.page.evaluate('cloudEntryKey'),row['request_key'])
+        self._fill_correction('3.00','FRESH THREE','New staff decision after actual current history')
+        self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+        expect(self.page.locator('#toast')).to_have_text('Shared entry saved and balance refreshed.')
+        expect(self.page.locator('#cloudAccount')).to_contain_text('$58.00')
+        self.assertEqual(len(self.remote.entries[A]),2);self.assertEqual(self.remote.entries[A][0]['reference'],'FRESH THREE')
+        self.assertGreaterEqual(len(reads),3)
+
+    def test_GIRUI02_lost_terminal_reply_restart_writer_wins_and_new_row_barrier_require_real_proof(self):
+        reads=self._resolution_real_account();self.select(A)
+        expect(self.page.locator('#cloudAccount h2')).to_have_text('Customer Alpha')
+        self.page.locator('#cloudOpenEntry').click();self._fill_correction('7.00','LOST TERMINAL','Original no-effect receipt will be recovered')
+        original=self.remote.request
+        def lost_before(method,url,**options):
+            if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned original before commit')
+            return original(method,url,**options)
+        with patch.object(self.remote,'request',side_effect=lost_before):
+            self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+            expect(self.page.locator('#cloudPending')).to_contain_text('LOST TERMINAL')
+        row=json.loads(json.dumps(self.service.cloud._pending()[0]));encrypted=self.service.cloud.pending_vault.path.read_bytes()
+        other=self._other_credit_station()
+        other.adjust(A,{'request_key':'girui02-other','version':1,'kind':'adjust_add','amount_cents':500,'reference':'OTHER STATION','reason':'Current independent correction'})
+        self.remote.resolution_enabled=True;self._resolution_dialog()
+        def lose_terminal(method,url,**options):
+            actual=original(method,url,**options)
+            if url.endswith('/resolution') and options['headers']['X-SS-Confirm-No-Effect']=='1':raise requests.Timeout('Owned lost committed no-effect reply')
+            return actual
+        with patch.object(self.remote,'request',side_effect=lose_terminal):
+            self.page.locator('#cloudResolutionConfirm').check();self.page.get_by_role('button',name='Confirm no effect',exact=True).click()
+            expect(self.page.locator('#cloudResolutionMessage')).to_contain_text('unavailable')
+        self.assertEqual(self.service.cloud.pending_vault.path.read_bytes(),encrypted)
+        proof=json.loads(json.dumps(self.remote.terminals[('fictional-store',row['request_key'])]))
+        # Reopen the real existing protocol/journal, never fabricate a session.
+        self.service.cloud=CloudClient(self.service.cloud.pending_vault.path.parent,transport=self.remote,profile=self.service.profile)
+        self.page.reload();self.page.get_by_role('button',name='Shared credit',exact=True).click()
+        expect(self.page.locator('#cloudPending')).to_contain_text('LOST TERMINAL')
+        self.page.get_by_role('button',name='Check terminal proof',exact=True).click()
+        expect(self.page.locator('#cloudMessage')).to_contain_text(proof['resolution_id'])
+        self.assertEqual(len(self.remote.resolution_audits),1);self.assertEqual(self.remote.customers[A]['balance_cents'],5500)
+        self.page.locator('#cloudOpenEntry').click();self._fill_correction('4.00','WRITER WINS','Original completed writer must win')
+        def lose_committed(method,url,**options):
+            actual=original(method,url,**options)
+            if method=='POST' and url.endswith('/adjust'):raise requests.Timeout('Owned lost successful original reply')
+            return actual
+        with patch.object(self.remote,'request',side_effect=lose_committed):
+            self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+            expect(self.page.locator('#cloudPending')).to_contain_text('WRITER WINS')
+        committed_row=self.service.cloud._pending()[0];expected=dict(self.remote.requests[('fictional-store',committed_row['request_key'])][1])
+        other.adjust(A,{'request_key':'later-other','version':3,'kind':'adjust_add','amount_cents':100,'reference':'LATER OTHER','reason':'Later independent correction'})
+        self.page.get_by_role('button',name='Check terminal proof',exact=True).click()
+        expect(self.page.locator('#cloudMessage')).to_contain_text('Original saved correction confirmed')
+        self.assertEqual(self.remote.requests[('fictional-store',committed_row['request_key'])][1],expected)
+        self.assertNotIn(('fictional-store',committed_row['request_key']),self.remote.terminals)
+        self.assertEqual(self.remote.customers[A]['balance_cents'],6000);self.assertEqual(len(self.remote.entries[A]),3)
+        self.page.locator('#cloudOpenEntry').click();self._fill_correction('3.00','NEW RESERVE','Terminal code alone is not clearance')
+        entered=threading.Event();release=threading.Event();self.addCleanup(release.set);captured={}
+        local=self.service.cloud._saved();other_saved=other._saved()
+        def newly_reserved_barrier(method,url,**options):
+            current=options['headers'].get('Authorization')=='Bearer '+local['token']
+            if method=='POST' and url.endswith('/adjust') and current and not captured:
+                pending=self.service.cloud._pending()[0]
+                captured.update(row=json.loads(json.dumps(pending)),encrypted=self.service.cloud.pending_vault.path.read_bytes())
+                other.adjust(A,{'request_key':'barrier-other','version':4,'kind':'adjust_add','amount_cents':100,'reference':'BARRIER OTHER','reason':'Current account makes original stale'})
+                response=original('POST',ORIGIN+'/api/credit/customers/'+A+'/adjustments/'+pending['request_key']+'/resolution',
+                    headers={'Authorization':'Bearer '+other_saved['token'],'X-SS-Adjustment-Resolution-Protocol':'1','X-SS-Confirm-No-Effect':'1'},
+                    json=pending['body'],allow_redirects=False)
+                self.assertEqual(response.status_code,200)
+            actual=original(method,url,**options)
+            if url.endswith('/resolution') and current:
+                captured.update(response=actual,body=bytes(actual.content));entered.set()
+                if not release.wait(10):raise AssertionError('GIRUI02_REAL_PROOF_RELEASE_TIMEOUT')
+                self.assertIs(actual,captured['response']);self.assertEqual(actual.content,captured['body'])
+            return actual
+        with patch.object(self.remote,'request',side_effect=newly_reserved_barrier):
+            try:
+                self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+                self._resolution_wait(entered,'New saved row must meet typed409 then reach real versioned lookup')
+                self.assertEqual(self.service.cloud._pending(),[captured['row']])
+                self.assertEqual(self.service.cloud.pending_vault.path.read_bytes(),captured['encrypted'])
+                expect(self.page.locator('#cloudEntryDialog')).to_be_visible()
+                expect(self.page.locator('#cloudEntryForm')).to_have_attribute('inert','')
+            finally:release.set()
+            expect(self.page.locator('#cloudMessage')).to_contain_text('Original correction was not applied; no credit changed.')
+        expect(self.page.locator('#toast')).not_to_have_text('Shared entry saved and balance refreshed.')
+        self.assertEqual(self.remote.customers[A]['balance_cents'],6100);self.assertEqual(len(self.remote.entries[A]),4)
+        self.assertFalse(self.service.cloud.pending_vault.path.exists());self.assertEqual(len(self.remote.resolution_audits),2)
+        self.assertGreaterEqual(len(reads),5)
+
+    def test_GIUI01_changed_account_keeps_original_checkable_and_replacement_blocked(self):
+        self.select(A);expect(self.page.locator('#cloudAccount h2')).to_have_text('Customer Alpha')
+        self.page.locator('#cloudOpenEntry').click()
+        self._fill_correction('7.00','UNCERTAIN ORIGINAL','Original staff decision needs confirmation')
+        original=self.remote.request
+        def lose_before_commit(method,url,**options):
+            if method=='POST' and urlsplit(url).path.endswith('/adjust'):
+                raise requests.Timeout('Owned uncertainty before fictional commit')
+            return original(method,url,**options)
+        with patch.object(self.remote,'request',side_effect=lose_before_commit):
+            self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+            expect(self.page.locator('#cloudPending')).to_contain_text('UNCERTAIN ORIGINAL')
+        saved=self.service.cloud._pending()[0]
+        encrypted=self.service.cloud.pending_vault.path.read_bytes()
+        self.assertEqual(saved['body']['version'],1)
+        self._other_credit_station().adjust(A,{'request_key':'other-station-change','version':1,'kind':'adjust_add','amount_cents':500,'reference':'OTHER STATION','reason':'Other station current correction'})
+        self.page.locator('#cloudRefresh').click()
+        self.page.get_by_role('button',name='Check server',exact=True).click()
+        expect(self.page.locator('#cloudPending')).to_contain_text('original action is still unresolved')
+        expect(self.page.get_by_role('button',name='Finish saved action',exact=True)).to_be_disabled()
+        expect(self.page.locator('#cloudNewCustomer')).to_be_disabled()
+        self.page.get_by_role('button',name='Review customer history',exact=True).click()
+        expect(self.page.locator('#cloudAccount h2')).to_have_text('Customer Alpha')
+        expect(self.page.locator('#cloudAccount')).to_contain_text('$55.00')
+        expect(self.page.locator('#cloudOpenEntry')).to_be_disabled()
+        expect(self.page.locator('#cloudMessage')).to_contain_text('does not clear the unresolved action')
+        self.page.reload()
+        self.page.get_by_role('button',name='Shared credit',exact=True).click()
+        expect(self.page.locator('#cloudPending')).to_contain_text('UNCERTAIN ORIGINAL')
+        self.page.get_by_role('button',name='Check server',exact=True).click()
+        expect(self.page.get_by_role('button',name='Finish saved action',exact=True)).to_be_disabled()
+        self.assertEqual(self.service.cloud._pending()[0],saved)
+        self.assertEqual(self.service.cloud.pending_vault.path.read_bytes(),encrypted)
+        self.assertEqual(len(self.cloud.adjustments),1)
+        self.assertEqual(len(self.remote.entries[A]),1)
+        self.assertEqual(self.remote.customers[A]['balance_cents'],5500)
+
+    def test_GIUI04_conflict_closes_stale_form_and_requires_fresh_staff_entry(self):
+        self.select(A);expect(self.page.locator('#cloudAccount h2')).to_have_text('Customer Alpha')
+        self.page.locator('#cloudOpenEntry').click()
+        self._fill_correction('7.00','STALE FORM','Old staff decision must not silently replay')
+        self._other_credit_station().adjust(A,{'request_key':'other-station-change','version':1,'kind':'adjust_add','amount_cents':500,'reference':'OTHER STATION','reason':'Other station current correction'})
+        saved=self.service.cloud._saved();account_url=self.base+'/api/cloud/account'
+        actual_reads=[]
+        def actual_account(route):
+            request=route.request
+            if (request.url!=account_url or request.method!='POST'
+                    or request.post_data_json!={'customerId':A,'sessionId':saved['session_id']}
+                    or request.headers.get('x-ss-local-session')!=saved['session_id']
+                    or len(actual_reads)>=8 or len(self.cloud.requests)>=self.cloud.MAX_REQUESTS):
+                raise AssertionError('GIUI04_EXACT_OWNED_ACCOUNT_REQUEST_REQUIRED')
+            actual_reads.append(request);self.cloud.requests.append(request.url)
+            # Case-owned passthrough: no synthetic account body or route.fulfill.
+            return route.continue_()
+        self.page.route(account_url,actual_account)
+        entered=threading.Event();release=threading.Event();returned=threading.Event()
+        self.addCleanup(release.set)
+        owner=threading.Lock();held={};original=self.remote.request
+        def hold_original_account(method,url,**options):
+            response=original(method,url,**options)
+            uri=urlsplit(url)
+            if method!='GET' or uri.path!='/api/credit/customers/'+A or uri.query or uri.fragment:
+                return response
+            if options.get('headers',{}).get('Authorization')!='Bearer '+saved['token']:
+                raise AssertionError('GIUI04_CURRENT_UPSTREAM_OWNER_REQUIRED')
+            with owner:
+                if held:return response
+                held.update(response=response,body=bytes(response.content),account=response.json())
+            entered.set()
+            try:
+                if not release.wait(10):raise AssertionError('GIUI04_OWNED_ACCOUNT_RELEASE_TIMEOUT')
+                self.assertIs(response,held['response'])
+                self.assertEqual(response.content,held['body'])
+                held['released_body_sha256']=hashlib.sha256(response.content).hexdigest()
+                return response
+            finally:returned.set()
+        with patch.object(self.remote,'request',side_effect=hold_original_account):
+            try:
+                self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+                end=time.monotonic()+5
+                while not entered.is_set() and time.monotonic()<end:self.page.wait_for_timeout(10)
+                self.assertTrue(entered.is_set(),'Real handler/CloudClient account read must reach the owned upstream gate.')
+                self.assertEqual(len(actual_reads),1)
+                self.assertFalse(returned.is_set())
+                self.assertEqual(held['response'].status_code,200)
+                self.assertEqual(held['account']['customer']['id'],A)
+                self.assertEqual(held['account']['customer']['version'],2)
+                self.assertEqual(held['account']['customer']['balance_cents'],5500)
+                self.assertEqual([row['reference'] for row in held['account']['entries']],['OTHER STATION'])
+                expect(self.page.locator('#cloudEntryForm')).to_be_hidden()
+                expect(self.page.locator('#cloudOpenEntry')).to_have_count(0)
+            finally:release.set()
+            expect(self.page.locator('#cloudMessage')).to_contain_text('This correction was not saved. The current account has been refreshed.')
+            self.assertTrue(returned.is_set())
+            self.assertEqual(held['released_body_sha256'],hashlib.sha256(held['body']).hexdigest())
+            expect(self.page.locator('#cloudAccount')).to_contain_text('$55.00')
+            expect(self.page.locator('#cloudAccount')).to_contain_text('OTHER STATION')
+            self.assertEqual(len(self.cloud.adjustments),1)
+            rejected=dict(self.cloud.adjustments[0]);self.assertEqual(rejected['version'],1)
+            self.assertEqual(self.service.cloud.pending()['pending'],[])
+            self.page.locator('#cloudOpenEntry').click()
+            expect(self.page.locator('#cloudEntryTerms')).to_contain_text('$55.00')
+            expect(self.page.locator('#cloudEntryAmount')).to_have_value('')
+            expect(self.page.locator('#cloudEntryReference')).to_have_value('')
+            expect(self.page.locator('#cloudEntryReason')).to_have_value('')
+            self.assertEqual(len(self.cloud.adjustments),1,'Opening the fresh form must not submit an old correction.')
+            self._fill_correction('3.00','FRESH STAFF DECISION','Staff reviewed the current shared account')
+            self.page.get_by_role('button',name='Save shared entry',exact=True).click()
+            expect(self.page.locator('#toast')).to_have_text('Shared entry saved and balance refreshed.')
+            expect(self.page.locator('#cloudAccount')).to_contain_text('$58.00')
+            expect(self.page.locator('#cloudAccount')).to_contain_text('FRESH STAFF DECISION')
+            self.assertEqual(len(self.cloud.adjustments),2)
+            fresh=self.cloud.adjustments[1]
+            self.assertNotEqual(fresh['request_key'],rejected['request_key'])
+            self.assertEqual(fresh['version'],2);self.assertEqual(fresh['amount_cents'],300)
+            self.assertEqual(rejected['version'],1);self.assertEqual(rejected['amount_cents'],700)
+            self.assertEqual(self.remote.customers[A]['balance_cents'],5800)
+            self.assertEqual(len(self.remote.entries[A]),2)
 
     def test_latest_cancel_settled_before_old_verify_refreshes_pending_once(self):
         """Real native A verify reply held after commit; B cancel ends first."""
