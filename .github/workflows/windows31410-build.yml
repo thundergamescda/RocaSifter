@@ -14,7 +14,7 @@ jobs:
     # HELD SOURCE: controller review/scope NULL; reviewed runtime/notices/bootstrap prerequisites required.
     if: ${{ github.repository == 'thundergamescda/RocaSifter' && github.event_name == 'push' && github.run_attempt == 1 }}
     runs-on: windows-2025
-    timeout-minutes: 100
+    timeout-minutes: 120
     steps:
       - name: Check out exact reviewed source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803

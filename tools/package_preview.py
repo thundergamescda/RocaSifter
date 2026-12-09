@@ -76,6 +76,10 @@ VENDOR_SBOMS = {
 PROGRAM_JSON |= VENDOR_SBOMS.keys()
 TOP_FILES = {'ProgramSHA256.json', 'EvidenceSHA256.json', 'package.json',
              'Install Shared Pilot.ps1', 'Install Shared Pilot.cmd', 'READ ME FIRST.txt'}
+NATIVE_PROTOCOL = 'stock-and-sleeve.native-install-entry.v1'
+NATIVE_TOP_FILES = {'ProgramSHA256.json', 'EvidenceSHA256.json', 'package.json',
+                    'NativeInstall.json', 'READ ME FIRST.txt'}
+NATIVE_SOURCE_FILES = {'station_desktop.py', 'station_installer.py', 'station_windows_shell.py'}
 
 
 class PackageError(ValueError):
@@ -289,13 +293,81 @@ the separate download checksum through trusted delivery.
 '''
 
 
+def native_install_marker(build_id, program_manifest):
+    """Bind the visible entry point to this exact supplied program manifest."""
+    if not isinstance(build_id, str) or not re.fullmatch(r'[0-9a-f]{64}', build_id):
+        raise PackageError('Native installer build identity is invalid.')
+    return {'format': NATIVE_PROTOCOL, 'entry_mode': 'prompt-on-verified-distribution',
+            'build_id': build_id,
+            'program_manifest_sha256': hashlib.sha256(program_manifest).hexdigest(),
+            'record_schema': 2, 'launcher_kind': 'direct-exe-v2'}
+
+
+def native_readme(version, build_id, evidence):
+    # Keep the same feature, evidence and release boundaries as the legacy package.
+    boundaries = readme(version, build_id, evidence).split('AVAILABLE:', 1)[1]
+    return f'''Stock & Sleeve {version} NATIVE INSTALL PREVIEW (unsigned)
+
+Extract the entire ZIP to a local folder. Open the StockAndSleeve folder and
+double-click StockAndSleeve.exe. The app opens an installation window before
+starting a workspace. Choose a workspace name for this PC, review the location,
+then select Install. Not now closes the installer without starting the app.
+No PowerShell script, Windows Script Host or Python installation is required.
+Windows publisher and security checks still apply; do not disable them.
+
+This preview creates a separate installation and an empty local workspace.
+It does not update, move, merge or delete an existing workspace. Do not use this
+route to replace a store's current installation. Open the new Stock & Sleeve
+shortcut on your Desktop or Start Menu after installation completes. The paired
+Stop shortcut and Quit inside the app stop this installation only.
+Chrome is required for its desktop window. Local network-folder Desktop or
+Start Menu redirection is not supported by this preview.
+
+Program hashes are checked before and after copying. Installation runs the real
+installed app's new-profile initializer and requires its successful original
+process completion. Start and Stop use one validated native-install.json record.
+The app will refuse a record without the corresponding completed-install receipt.
+If installation fails, retain the displayed error and existing store data.
+The workspace name is a label on this PC, not a hosted workspace identifier.
+
+AVAILABLE:{boundaries}'''
+
+
+def validate_native_build(metadata, build_id):
+    if (metadata.get('native_installer_protocol') != NATIVE_PROTOCOL
+            or metadata.get('build_id') != build_id
+            or not isinstance(metadata.get('input_sha256'), dict)
+            or not NATIVE_SOURCE_FILES.issubset(metadata['input_sha256'])):
+        raise PackageError('Rebuild the native installer from its complete reviewed sources.')
+
+
 def verify_archive(path):
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
         if len(names) != len(set(n.casefold() for n in names)) or archive.testzip():
             raise PackageError('Duplicate archive entries or failed ZIP integrity.')
-        program = json_object(archive.read('ProgramSHA256.json'))
+        program_raw = archive.read('ProgramSHA256.json')
+        program = json_object(program_raw)
         evidence = json_object(archive.read('EvidenceSHA256.json'))
+        metadata = json_object(archive.read('package.json'))
+        if (set(metadata) != {'kind', 'version', 'build_id', 'schema'}
+                or type(metadata['schema']) is not int
+                or not isinstance(metadata['version'], str)
+                or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+)?', metadata['version'])
+                or not isinstance(metadata['build_id'], str)
+                or not re.fullmatch(r'[0-9a-f]{64}', metadata['build_id'])):
+            raise PackageError('Unsupported archive metadata.')
+        flavor = (metadata['schema'], metadata['kind'])
+        if flavor not in ((1, 'shared-pilot'), (2, 'shared-native')):
+            raise PackageError('Unsupported archive installer flavor.')
+        native = flavor == (2, 'shared-native')
+        if native:
+            marker = json_object(archive.read('NativeInstall.json'))
+            if (type(marker.get('record_schema')) is not int
+                    or marker != native_install_marker(metadata['build_id'], program_raw)):
+                raise PackageError('Native installer entry marker differs from this package.')
+            validate_native_build(json_object(archive.read('StockAndSleeve/_internal/desktop_build.json')),
+                                  metadata['build_id'])
         notice_prefix='_internal/third_party_notices/'
         notice_names={name.removeprefix(notice_prefix) for name in program if name.startswith(notice_prefix)}
         if notice_names:
@@ -306,7 +378,7 @@ def verify_archive(path):
                     raise ValueError('Unapproved notice hash.')
             except (ValueError,OSError) as error:
                 raise PackageError('Archived third-party notices differ from the reviewed payload.') from error
-        expected = set(TOP_FILES)
+        expected = set(NATIVE_TOP_FILES if native else TOP_FILES)
         for name, hashed in program.items():
             safe_payload_path(name)
             target = 'StockAndSleeve/' + name
@@ -327,9 +399,13 @@ def verify_archive(path):
 
 
 def package_preview(program_directory, output_path, *, source_root=ROOT,
-                    evidence_directory=None, evidence=(), version='2.6.0'):
+                    evidence_directory=None, evidence=(), version='2.6.0',
+                    installer_kind='legacy-script'):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+)?', version):
         raise PackageError('Use a simple release version.')
+    if installer_kind not in ('native', 'legacy-script'):
+        raise PackageError('Choose the reviewed native or legacy-script installer flavor.')
+    native = installer_kind == 'native'
     candidate = Path(program_directory).absolute()
     if candidate.exists() and is_redirect(candidate):
         raise PackageError('Linked program roots are not allowed.')
@@ -341,7 +417,11 @@ def package_preview(program_directory, output_path, *, source_root=ROOT,
     files = program_files(source)
     build_id, inputs = validate_build(files, Path(source_root))
     validate_vendor_sboms(files)
+    if native:
+        validate_native_build(json_object(files['_internal/desktop_build.json'].read_text(encoding='utf-8')),
+                              build_id)
     hashes = {name: digest_file(file) for name, file in files.items()}
+    program_manifest = (json.dumps(hashes, indent=2) + '\n').encode('utf-8')
     selected = {}
     if evidence_directory is not None and is_redirect(Path(evidence_directory)):
         raise PackageError('Linked evidence directories are not allowed.')
@@ -356,7 +436,7 @@ def package_preview(program_directory, output_path, *, source_root=ROOT,
             raise PackageError('Requested evidence is missing or linked.')
         selected[name] = file
     evidence_hashes = {name: digest_file(file) for name, file in selected.items()}
-    installer = (ROOT / 'tools' / 'pilot_installer.ps1').read_text(encoding='utf-8')
+    installer = None if native else (ROOT / 'tools' / 'pilot_installer.ps1').read_text(encoding='utf-8')
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(output.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
@@ -365,13 +445,19 @@ def package_preview(program_directory, output_path, *, source_root=ROOT,
                 archive.write(file, 'StockAndSleeve/' + name)
             for name, file in selected.items():
                 archive.write(file, 'Test results/' + name)
-            archive.writestr('ProgramSHA256.json', json.dumps(hashes, indent=2) + '\n')
+            archive.writestr('ProgramSHA256.json', program_manifest)
             archive.writestr('EvidenceSHA256.json', json.dumps(evidence_hashes, indent=2) + '\n')
-            archive.writestr('package.json', json.dumps({'kind': 'shared-pilot', 'version': version,
-                              'build_id': build_id, 'schema': 1}, indent=2) + '\n')
-            archive.writestr('Install Shared Pilot.ps1', installer)
-            archive.writestr('Install Shared Pilot.cmd', '@echo off\r\ncd /d "%~dp0"\r\npowershell.exe -NoProfile -File "Install Shared Pilot.ps1"\r\nset "pilot_exit=%errorlevel%"\r\npause\r\nexit /b %pilot_exit%\r\n')
-            archive.writestr('READ ME FIRST.txt', readme(version, build_id, selected))
+            archive.writestr('package.json', json.dumps({'kind': 'shared-native' if native else 'shared-pilot',
+                              'version': version, 'build_id': build_id,
+                              'schema': 2 if native else 1}, indent=2) + '\n')
+            if native:
+                archive.writestr('NativeInstall.json',
+                                json.dumps(native_install_marker(build_id, program_manifest), indent=2) + '\n')
+                archive.writestr('READ ME FIRST.txt', native_readme(version, build_id, selected))
+            else:
+                archive.writestr('Install Shared Pilot.ps1', installer)
+                archive.writestr('Install Shared Pilot.cmd', '@echo off\r\ncd /d "%~dp0"\r\npowershell.exe -NoProfile -File "Install Shared Pilot.ps1"\r\nset "pilot_exit=%errorlevel%"\r\npause\r\nexit /b %pilot_exit%\r\n')
+                archive.writestr('READ ME FIRST.txt', readme(version, build_id, selected))
         after = program_files(source)
         if set(after) != set(files) or any(digest_file(after[n]) != h for n, h in hashes.items()):
             raise PackageError('Program changed during packaging. Rebuild and retry.')
@@ -402,11 +488,12 @@ def main():
     parser.add_argument('--evidence-directory', type=Path)
     parser.add_argument('--evidence', action='append', default=[], choices=sorted(EVIDENCE_ALLOWLIST))
     parser.add_argument('--version', default='2.6.0')
+    parser.add_argument('--installer-kind', choices=('native', 'legacy-script'), default='native')
     args = parser.parse_args()
     try:
         result = package_preview(args.program_directory, args.output, source_root=args.source_root,
                                  evidence_directory=args.evidence_directory, evidence=args.evidence,
-                                 version=args.version)
+                                 version=args.version, installer_kind=args.installer_kind)
     except (OSError, PackageError, zipfile.BadZipFile) as error:
         parser.exit(1, 'Package rejected: ' + str(error) + '\n')
     print(json.dumps(result, indent=2))

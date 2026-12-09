@@ -1,0 +1,1028 @@
+"""Source-only candidate for one future, explicitly scoped Windows native journey.
+
+This module has no import-time Win32/COM/process effects. Its managed entry is
+not a grant: an external controller must pin the source, inputs and one-use
+scope before invoking it. Installed programs, profiles and links are retained
+on every result. No installer API, script engine or shutdown HTTP substitute
+is used to perform the user journey.
+"""
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+import hashlib
+import html
+import json
+import math
+import os
+from pathlib import Path, PurePosixPath
+import re
+import stat
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+
+
+TITLE = 'Stock & Sleeve Setup - Choose workspace'
+INSTALLED_TITLE = 'Stock & Sleeve Setup - Installed'
+STOP_TITLE = 'Stock & Sleeve'
+STOP_CONFIRM = ('Save your card edits and close the Stock & Sleeve window before stopping.\n\n'
+                'Stop this installed workspace? Accepted work will finish first.')
+STOP_COMPLETE = 'Stock & Sleeve has stopped. Saved receipts and settings are kept.'
+FORMAT = 'stock-and-sleeve:native-installer-managed-smoke:v1'
+HASH = re.compile(r'[a-f0-9]{64}\Z')
+LABEL = re.compile(r'Native QA [a-f0-9]{12}\Z')
+HELPER_PINS = {
+    'tools/windows_frozen_cli_smoke.py': 'e00aff4d84bf65fae06bb178f706c44a59fc8bfc4a11b6da0cee78414fa9e6e8',
+    'tools/windows_cold_restart_smoke.py': '2577396e450f392c50b9140e59a40023af41ce65ca319a0b35997d5aca08e178',
+    'station_windows_shell.py': '5a4a62b383b7b02ed820c3f4da2fc4adbc9beb2cb3e7f8cbc2c40334539a27e0',
+    'station_installer.py': 'd35296cdf0b7de8da4710ed5ba5411de7b760b60247a28dec0e1b5c9882feaa1',
+    'station_desktop.py': 'b190837082c38b0c3e12b4bcdbdf27e1d5386915a0cf8ef9005368bbe6975a37',
+}
+RECORD_KEYS = frozenset(('schema', 'launcher_kind', 'transaction_id', 'tag',
+    'workspace_label', 'version', 'build_id', 'program', 'profile', 'port',
+    'package_metadata_sha256', 'program_manifest_sha256', 'shortcuts'))
+RECEIPT_KEYS = frozenset(('format', 'schema', 'transaction_id', 'successful',
+    'stage', 'code', 'build_id', 'initializer', 'rollback', 'profile_path_state',
+    'program_path_state', 'update_supported', 'installation_record_sha256'))
+FOCUS_KEYS = frozenset(('pid', 'birth', 'image_sha256', 'visible', 'foreground',
+                       'focus_owned', 'title', 'class_name', 'button_ids'))
+INPUT_KEYS = frozenset(('format', 'control_sha256', 'project_root', 'archive',
+    'archive_sha256', 'program_hashes', 'build_id', 'nonce', 'output_directory',
+    'environment', 'standard_program_directories', 'chrome_executable',
+    'chrome_sha256', 'provider_receipt', 'provider_receipt_sha256'))
+TOP_FILES = frozenset(('ProgramSHA256.json', 'EvidenceSHA256.json', 'package.json',
+                       'NativeInstall.json', 'READ ME FIRST.txt'))
+
+
+class NativeInstallerSmokeError(RuntimeError):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def require(value, code):
+    if not value:
+        raise NativeInstallerSmokeError(code)
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _number(value):
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def _callback_step(callback, item, state, limit):
+    if not state['successful']:
+        return False
+    if len(state['values']) >= limit:
+        state.update(successful=False, error='CALLBACK_BOUND')
+        return False
+    try:
+        state['values'].append(callback(item))
+    except BaseException:
+        state.update(successful=False, error='CALLBACK_EXCEPTION')
+        return False
+    return True
+
+
+def collect_callback(callback, items, limit):
+    """Use the same sticky boundary used by the real Win32 enumerator."""
+    state = {'successful': True, 'values': [], 'error': None}
+    for item in items:
+        if not _callback_step(callback, item, state, limit):
+            break
+    return state
+
+
+def validate_focus(value, expected_pid, expected_birth, expected_image_sha, dialog=False):
+    keys = FOCUS_KEYS | ({'message'} if dialog else set())
+    require(type(value) is dict and set(value) == keys, 'CLOSED_FOCUS_REQUIRED')
+    require(type(expected_pid) is int and expected_pid > 0 and _number(expected_birth)
+        and type(expected_image_sha) is str and HASH.fullmatch(expected_image_sha),
+        'EXPECTED_OWNER_REQUIRED')
+    require(type(value['pid']) is int and value['pid'] == expected_pid
+        and _number(value['birth']) and value['birth'] == expected_birth
+        and value['image_sha256'] == expected_image_sha
+        and all(value[k] is True for k in ('visible', 'foreground', 'focus_owned')),
+        'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED')
+    require((value['title'] == STOP_TITLE if dialog else value['title'] in (TITLE, INSTALLED_TITLE))
+        and type(value['class_name']) is str
+        and (value['class_name'] == '#32770' if dialog else value['class_name'].startswith('Tk'))
+        and type(value['button_ids']) is list
+        and all(type(x) is int for x in value['button_ids'])
+        and (dialog or value['button_ids'] == []), 'EXACT_WINDOW_CONTRACT_REQUIRED')
+    return True
+
+
+def validate_dialog(value, pid, birth, image_sha, phase):
+    require(phase in ('confirm', 'complete'), 'STOP_DIALOG_PHASE_REQUIRED')
+    validate_focus(value, pid, birth, image_sha, dialog=True)
+    require(value['message'] == (STOP_CONFIRM if phase == 'confirm' else STOP_COMPLETE)
+        and value['button_ids'] == ([1, 2] if phase == 'confirm' else [1]),
+        'EXACT_STOP_DIALOG_REQUIRED')
+    return True
+
+
+def action_keys(action, label=''):
+    plans = {
+        'WIZARD_PRECONSENT': (('ALT', 'I'),),
+        'WIZARD_CONSENT_INSTALL': (('ALT', 'C'), ('ALT', 'I')),
+        'WIZARD_CLOSE': (('ALT', 'N'),),
+        'STOP_CONFIRM': (('ENTER',),), 'STOP_COMPLETE': (('ENTER',),),
+    }
+    if action == 'WIZARD_NAME':
+        require(type(label) is str and LABEL.fullmatch(label), 'OWNED_WORKSPACE_LABEL_REQUIRED')
+        return (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', label))
+    require(label == '' and action in plans, 'CLOSED_USER_ACTION_REQUIRED')
+    return plans[action]
+
+
+def validate_initializer_success(value, record_raw, record):
+    require(type(value) is dict and set(value) == RECEIPT_KEYS, 'CLOSED_SUCCESS_RECEIPT_REQUIRED')
+    child = value.get('initializer')
+    require(type(child) is dict and set(child) == {'started', 'pid', 'waited', 'returncode',
+        'timed_out', 'terminated'} and child['started'] is True and child['waited'] is True
+        and type(child['pid']) is int and child['pid'] > 0
+        and type(child['returncode']) is int and child['returncode'] == 0
+        and child['timed_out'] is False and child['terminated'] is False,
+        'GENUINE_INITIALIZER_SOURCE_ATTESTED_WAIT_ZERO_REQUIRED')
+    require(value['format'] == 'stock-and-sleeve.native-install-receipt.v1'
+        and type(value['schema']) is int and value['schema'] == 1
+        and value['successful'] is True and value['stage'] == 'COMPLETE' and value['code'] is None
+        and value['transaction_id'] == record['transaction_id'] and value['build_id'] == record['build_id']
+        and value['installation_record_sha256'] == digest(record_raw)
+        and value['profile_path_state'] == 'normal-directory'
+        and value['program_path_state'] == 'normal-directory' and value['update_supported'] is False,
+        'ACTUAL_COMMITTED_INSTALL_RECEIPT_REQUIRED')
+    rollback = value['rollback']
+    require(type(rollback) is dict and set(rollback) == {'attempted', 'complete', 'retained_owned_entries'}
+        and rollback['attempted'] is False and rollback['complete'] is True
+        and type(rollback['retained_owned_entries']) is int and rollback['retained_owned_entries'] == 0,
+        'NO_ROLLBACK_SUCCESS_REQUIRED')
+    return value
+
+
+def _link_path(folders, label, location, mode):
+    return getattr(folders, location) / (('Stop ' if mode == 'stop' else '')
+                                       + STOP_TITLE + ' - ' + label + '.lnk')
+
+
+def validate_record(value, folders, metadata, workspace_label, manifest_sha):
+    require(type(value) is dict and set(value) == RECORD_KEYS, 'CLOSED_NATIVE_RECORD_REQUIRED')
+    require(type(value['schema']) is int and value['schema'] == 2
+        and value['launcher_kind'] == 'direct-exe-v2'
+        and type(value['transaction_id']) is str and re.fullmatch('[a-f0-9]{32}', value['transaction_id'])
+        and value['version'] == metadata['version'] and value['build_id'] == metadata['build_id']
+        and value['tag'] == value['version'] + '-' + value['transaction_id'][:12]
+        and value['workspace_label'] == workspace_label and LABEL.fullmatch(workspace_label)
+        and value['program_manifest_sha256'] == manifest_sha
+        and type(value['package_metadata_sha256']) is str and HASH.fullmatch(value['package_metadata_sha256'])
+        and type(value['port']) is int and 1024 <= value['port'] <= 65535 and value['port'] not in (8765, 8876),
+        'NATIVE_RECORD_IDENTITY_REQUIRED')
+    local = folders.local_app_data
+    require(value['profile'] == str(local / 'StockAndSleeve' / 'Profiles' / value['tag'])
+        and value['program'] == str(local / 'Programs' / 'StockAndSleeve' / value['tag']
+                                   / 'StockAndSleeve' / 'StockAndSleeve.exe'),
+        'FRESH_INSTALLED_PATH_BINDING_REQUIRED')
+    links = value['shortcuts']
+    require(type(links) is list and len(links) == 4, 'FOUR_NATIVE_LINKS_REQUIRED')
+    pairs = set()
+    for link in links:
+        require(type(link) is dict and set(link) == {'location', 'mode', 'path'}
+            and link['location'] in ('desktop', 'programs') and link['mode'] in ('start', 'stop'),
+            'CLOSED_NATIVE_LINK_BINDING_REQUIRED')
+        pair = (link['location'], link['mode'])
+        require(pair not in pairs and link['path'] == str(_link_path(folders, workspace_label, *pair)),
+                'EXACT_FRESH_NATIVE_LINK_PATH_REQUIRED')
+        pairs.add(pair)
+    require(len(pairs) == 4, 'FOUR_DISTINCT_NATIVE_LINKS_REQUIRED')
+    return value
+
+
+def validate_shortcut(value, record, folders, location, mode):
+    from station_windows_shell import quote_arguments
+    require(location in ('desktop', 'programs') and mode in ('start', 'stop'), 'NATIVE_LINK_ROLE_REQUIRED')
+    require(type(value) is dict and set(value) == {'target', 'arguments', 'working_directory',
+        'icon_path', 'icon_index', 'description', 'show_command'}, 'CLOSED_SHORTCUT_INFO_REQUIRED')
+    exe = Path(record['program'])
+    args = ['--installed-record', str(Path(record['profile']) / 'native-install.json')]
+    if mode == 'stop':
+        args.append('--stop')
+    require(str(value['target']) == str(exe) and value['arguments'] == quote_arguments(args)
+        and str(value['working_directory']) == str(exe.parent) and str(value['icon_path']) == str(exe)
+        and type(value['icon_index']) is int and value['icon_index'] == 0
+        and type(value['show_command']) is int and value['show_command'] == 1
+        and value['description'] == 'Stock & Sleeve workspace - ' + record['workspace_label']
+            + (' (stop)' if mode == 'stop' else ''), 'GENUINE_DIRECT_EXE_SHORTCUT_REQUIRED')
+    require(any(x == {'location': location, 'mode': mode, 'path': str(_link_path(
+        folders, record['workspace_label'], location, mode))} for x in record['shortcuts']),
+        'SHORTCUT_RECORD_JOIN_REQUIRED')
+    return True
+
+
+class _Win32:
+    """Lazy fixed Windows API role. No global process/window title export."""
+    def __init__(self, ps, provision, cold):
+        self.ps, self.provision, self.cold = ps, provision, cold
+        self.user = ctypes.WinDLL('user32', use_last_error=True, winmode=0x800)
+        self.kernel = ctypes.WinDLL('kernel32', use_last_error=True, winmode=0x800)
+        self.shell = ctypes.WinDLL('shell32', use_last_error=True, winmode=0x800)
+        self.callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        for name, args, result in (
+            ('EnumWindows', [self.callback_type, wintypes.LPARAM], wintypes.BOOL),
+            ('EnumChildWindows', [wintypes.HWND, self.callback_type, wintypes.LPARAM], wintypes.BOOL),
+            ('GetWindowThreadProcessId', [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)], wintypes.DWORD),
+            ('IsWindowVisible', [wintypes.HWND], wintypes.BOOL),
+            ('GetWindowTextLengthW', [wintypes.HWND], ctypes.c_int),
+            ('GetWindowTextW', [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int], ctypes.c_int),
+            ('GetClassNameW', [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int], ctypes.c_int),
+            ('GetForegroundWindow', [], wintypes.HWND),
+            ('SetForegroundWindow', [wintypes.HWND], wintypes.BOOL),
+            ('IsChild', [wintypes.HWND, wintypes.HWND], wintypes.BOOL),
+            ('GetDlgCtrlID', [wintypes.HWND], ctypes.c_int),
+        ):
+            function = getattr(self.user, name)
+            function.argtypes, function.restype = args, result
+        self.kernel.GetProcessId.argtypes = [wintypes.HANDLE]
+        self.kernel.GetProcessId.restype = wintypes.DWORD
+        self.kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        self.kernel.OpenProcess.restype = wintypes.HANDLE
+        self.kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        self.kernel.WaitForSingleObject.restype = wintypes.DWORD
+        self.kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        self.kernel.GetExitCodeProcess.restype = wintypes.BOOL
+        self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.kernel.CloseHandle.restype = wintypes.BOOL
+        class GUI(ctypes.Structure):
+            _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD),
+                ('hwndActive', wintypes.HWND), ('hwndFocus', wintypes.HWND),
+                ('hwndCapture', wintypes.HWND), ('hwndMenuOwner', wintypes.HWND),
+                ('hwndMoveSize', wintypes.HWND), ('hwndCaret', wintypes.HWND), ('rcCaret', wintypes.RECT)]
+        self.gui_type = GUI
+        self.user.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUI)]
+        self.user.GetGUIThreadInfo.restype = wintypes.BOOL
+        class KEY(ctypes.Structure):
+            _fields_ = [('wVk', wintypes.WORD), ('wScan', wintypes.WORD),
+                ('dwFlags', wintypes.DWORD), ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t)]
+        class MOUSE(ctypes.Structure):
+            _fields_ = [('dx', wintypes.LONG), ('dy', wintypes.LONG), ('mouseData', wintypes.DWORD),
+                ('dwFlags', wintypes.DWORD), ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t)]
+        class HARDWARE(ctypes.Structure):
+            _fields_ = [('uMsg', wintypes.DWORD), ('wParamL', wintypes.WORD), ('wParamH', wintypes.WORD)]
+        class UNION(ctypes.Union):
+            _fields_ = [('ki', KEY), ('mi', MOUSE), ('hi', HARDWARE)]
+        class INPUT(ctypes.Structure):
+            _anonymous_ = ('u',)
+            _fields_ = [('type', wintypes.DWORD), ('u', UNION)]
+        self.key_type, self.input_type = KEY, INPUT
+        self.user.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+        self.user.SendInput.restype = wintypes.UINT
+        require(ctypes.sizeof(INPUT) == 40, 'WINDOWS_X64_INPUT_ABI_REQUIRED')
+        self.input_events = 0
+
+    def _pid(self, hwnd):
+        pid = wintypes.DWORD()
+        thread = self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value, thread
+
+    def _text(self, hwnd, bound=2048):
+        count = self.user.GetWindowTextLengthW(hwnd)
+        require(0 <= count <= bound, 'OWNED_WINDOW_TEXT_BOUND')
+        value = ctypes.create_unicode_buffer(count + 1)
+        require(self.user.GetWindowTextW(hwnd, value, count + 1) == count,
+                'OWNED_WINDOW_TEXT_READ_REQUIRED')
+        return value.value
+
+    def _class(self, hwnd):
+        value = ctypes.create_unicode_buffer(128)
+        count = self.user.GetClassNameW(hwnd, value, len(value))
+        require(0 < count < len(value) - 1, 'OWNED_WINDOW_CLASS_REQUIRED')
+        return value.value
+
+    def _enum(self, parent=None):
+        state = {'successful': True, 'values': [], 'error': None}
+        @self.callback_type
+        def callback(hwnd, unused):
+            return _callback_step(lambda value: value, hwnd, state, 128 if parent else 512)
+        ok = (self.user.EnumWindows(callback, 0) if parent is None
+              else self.user.EnumChildWindows(parent, callback, 0))
+        # EnumChildWindows has no documented success return; sticky callback
+        # state is authoritative there. EnumWindows false is adverse.
+        require(state['successful'] and (parent is not None or ok), 'WINDOW_CALLBACK_COMPLETION_REQUIRED')
+        return state['values']
+
+    def find(self, pid, birth, exe, title, *, dialog=False, timeout=30):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            require(self.cold._same(self.ps, pid, birth, exe), 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
+            found = []
+            for hwnd in self._enum():
+                # Do not read any unrelated window title or child contents.
+                if self._pid(hwnd)[0] != pid or not self.user.IsWindowVisible(hwnd):
+                    continue
+                if self._text(hwnd, 256) == title and (not dialog or self._class(hwnd) == '#32770'):
+                    found.append(hwnd)
+            require(len(found) <= 1, 'UNIQUE_OWNED_WINDOW_REQUIRED')
+            if found:
+                return found[0]
+            time.sleep(.1)
+        raise NativeInstallerSmokeError('OWNED_WINDOW_DEADLINE')
+
+    def focus(self, hwnd, pid, birth, exe, image_sha, *, dialog=False):
+        require(self.cold._same(self.ps, pid, birth, exe) and self._pid(hwnd)[0] == pid,
+                'ORIGINAL_WINDOW_PROCESS_REQUIRED')
+        require(digest(self.provision._read(exe, 512 * 1024 * 1024)) == image_sha,
+                'WINDOW_IMAGE_BOOKEND_REQUIRED')
+        if self.user.GetForegroundWindow() != hwnd:
+            require(self.user.SetForegroundWindow(hwnd), 'SET_OWNED_FOREGROUND_REQUIRED')
+        owner, thread = self._pid(hwnd)
+        gui = self.gui_type()
+        gui.cbSize = ctypes.sizeof(gui)
+        require(self.user.GetGUIThreadInfo(thread, ctypes.byref(gui)), 'OWNED_FOCUS_QUERY_REQUIRED')
+        focus = gui.hwndFocus
+        focused = bool(focus and self._pid(focus)[0] == pid
+                       and (focus == hwnd or self.user.IsChild(hwnd, focus)))
+        children = self._enum(hwnd) if dialog else []
+        buttons, messages = [], []
+        for child in children:
+            require(self._pid(child)[0] == pid, 'DIALOG_CHILD_OWNER_REQUIRED')
+            kind = self._class(child)
+            if kind == 'Button':
+                buttons.append(self.user.GetDlgCtrlID(child))
+            elif kind == 'Static':
+                text = self._text(child)
+                if text:
+                    messages.append(text)
+        value = {'pid': owner, 'birth': birth, 'image_sha256': image_sha,
+            'visible': bool(self.user.IsWindowVisible(hwnd)),
+            'foreground': self.user.GetForegroundWindow() == hwnd, 'focus_owned': focused,
+            'title': self._text(hwnd, 256), 'class_name': self._class(hwnd),
+            'button_ids': sorted(buttons)}
+        if dialog:
+            require(len(messages) == 1, 'EXACT_DIALOG_STATIC_REQUIRED')
+            require(self._class(focus) == 'Button' and self.user.GetDlgCtrlID(focus) == 1,
+                    'FOCUSED_OWNED_IDOK_REQUIRED')
+            value['message'] = messages[0]
+        validate_focus(value, pid, birth, image_sha, dialog=dialog)
+        require(self.cold._same(self.ps, pid, birth, exe), 'FINAL_KEY_OWNER_REQUIRED')
+        return value
+
+    def send(self, hwnd, pid, birth, exe, image_sha, token, *, phase=None):
+        snapshot = self.focus(hwnd, pid, birth, exe, image_sha, dialog=phase is not None)
+        if phase is not None:
+            validate_dialog(snapshot, pid, birth, image_sha, phase)
+        items = []
+        def key(vk, scan=0, flags=0):
+            item = self.input_type()
+            item.type = 1
+            item.ki = self.key_type(vk, scan, flags, 0, 0)
+            items.append(item)
+        if token[0] in ('ALT', 'CTRL'):
+            modifier = 0x12 if token[0] == 'ALT' else 0x11
+            key(modifier); key(ord(token[1])); key(ord(token[1]), flags=2); key(modifier, flags=2)
+        elif token[0] == 'TEXT':
+            require(LABEL.fullmatch(token[1]), 'OWNED_WORKSPACE_LABEL_REQUIRED')
+            raw = token[1].encode('utf-16-le')
+            for offset in range(0, len(raw), 2):
+                unit = int.from_bytes(raw[offset:offset + 2], 'little')
+                key(0, unit, 4); key(0, unit, 4 | 2)
+        else:
+            require(token == ('ENTER',) and phase in ('confirm', 'complete'), 'CLOSED_KEY_TOKEN_REQUIRED')
+            key(0x0D); key(0x0D, flags=2)
+        require(items and self.input_events + len(items) <= 128, 'SENDINPUT_EVENT_BOUND')
+        array = (self.input_type * len(items))(*items)
+        require(self.user.GetForegroundWindow() == hwnd
+            and self.cold._same(self.ps, pid, birth, exe), 'IMMEDIATE_KEY_OWNER_REQUIRED')
+        sent = self.user.SendInput(len(items), array, ctypes.sizeof(self.input_type))
+        self.input_events += int(sent)
+        require(sent == len(items), 'ORIGINAL_SENDINPUT_COMPLETE_REQUIRED')
+        time.sleep(.15)
+
+    def action(self, hwnd, pid, birth, exe, image_sha, action, label=''):
+        for token in action_keys(action, label):
+            require(self._text(hwnd, 256) == (INSTALLED_TITLE if action == 'WIZARD_CLOSE' else TITLE),
+                    'EXACT_USER_ACTION_PHASE_REQUIRED')
+            self.send(hwnd, pid, birth, exe, image_sha, token)
+
+    def shell_open(self, link, directory):
+        class EXECUTE(ctypes.Structure):
+            _fields_ = [('cbSize', wintypes.DWORD), ('fMask', wintypes.ULONG),
+                ('hwnd', wintypes.HWND), ('lpVerb', wintypes.LPCWSTR), ('lpFile', wintypes.LPCWSTR),
+                ('lpParameters', wintypes.LPCWSTR), ('lpDirectory', wintypes.LPCWSTR),
+                ('nShow', ctypes.c_int), ('hInstApp', wintypes.HINSTANCE), ('lpIDList', ctypes.c_void_p),
+                ('lpClass', wintypes.LPCWSTR), ('hkeyClass', wintypes.HKEY), ('dwHotKey', wintypes.DWORD),
+                ('hIcon', wintypes.HANDLE), ('hProcess', wintypes.HANDLE)]
+        self.shell.ShellExecuteExW.argtypes = [ctypes.POINTER(EXECUTE)]
+        self.shell.ShellExecuteExW.restype = wintypes.BOOL
+        item = EXECUTE()
+        item.cbSize, item.fMask = ctypes.sizeof(item), 0x40 | 0x100 | 0x400
+        item.lpVerb, item.lpFile = 'open', str(link)
+        item.lpDirectory, item.nShow = str(directory), 1
+        require(self.shell.ShellExecuteExW(ctypes.byref(item)), 'GENUINE_NATIVE_LINK_OPEN_REQUIRED')
+        return item.hProcess
+
+    def process_handle(self, pid, birth, exe, registered):
+        require(self.cold._same(self.ps, pid, birth, exe), 'OBSERVED_PROCESS_OWNER_REQUIRED')
+        handle = self.kernel.OpenProcess(0x00100000 | 0x1000, False, pid)
+        require(handle, 'OBSERVED_KERNEL_HANDLE_REQUIRED')
+        # Register the genuine handle before any observer can fail/raise.
+        # Its identity is not accepted until the following rejoin succeeds.
+        registered.append(handle)
+        require(self.cold._same(self.ps, pid, birth, exe), 'OBSERVED_KERNEL_HANDLE_REQUIRED')
+        return handle
+
+    def wait_zero(self, handle, timeout):
+        require(handle and self.kernel.WaitForSingleObject(handle, int(timeout * 1000)) == 0,
+                'ORIGINAL_KERNEL_WAIT_REQUIRED')
+        code = wintypes.DWORD()
+        require(self.kernel.GetExitCodeProcess(handle, ctypes.byref(code)) and code.value == 0,
+                'ORIGINAL_KERNEL_EXIT_ZERO_REQUIRED')
+        return 0
+
+    def close_handle(self, handle):
+        if handle:
+            require(self.kernel.CloseHandle(handle), 'OWNED_KERNEL_HANDLE_CLOSE_REQUIRED')
+
+
+def _poll(predicate, timeout, code):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(.1)
+    raise NativeInstallerSmokeError(code)
+
+
+def _paths_absent(paths):
+    return all(not os.path.lexists(path) for path in paths)
+
+
+def _extract(archive, expected_sha, expected_hashes, build_id, target, provision, installer):
+    require(not os.path.lexists(target), 'FRESH_CONTROL_STAGING_REQUIRED')
+    provision._ancestors(target.parent)
+    require(digest(provision._read(archive, 2 * 1024 * 1024 * 1024)) == expected_sha,
+            'NATIVE_ARCHIVE_PIN_REQUIRED')
+    with zipfile.ZipFile(archive) as package:
+        infos = package.infolist()
+        require(1 <= len(infos) <= 8192 and len({x.filename.casefold() for x in infos}) == len(infos)
+            and all(not x.is_dir() and not x.flag_bits & 1
+                and stat.S_IFMT(x.external_attr >> 16) in (0, stat.S_IFREG)
+                and 0 <= x.file_size <= 512 * 1024 * 1024 for x in infos)
+            and sum(x.file_size for x in infos) <= 2 * 1024 * 1024 * 1024, 'BOUNDED_NATIVE_ARCHIVE_REQUIRED')
+        sizes = {x.filename: x.file_size for x in infos}
+        require(sizes.get('package.json', 4097) <= 4096 and sizes.get('NativeInstall.json', 4097) <= 4096
+            and sizes.get('ProgramSHA256.json', 2 * 1024 * 1024 + 1) <= 2 * 1024 * 1024
+            and sizes.get('EvidenceSHA256.json', 2 * 1024 * 1024 + 1) <= 2 * 1024 * 1024
+            and sizes.get('READ ME FIRST.txt', 1024 * 1024 + 1) <= 1024 * 1024,
+            'NATIVE_METADATA_PRE_READ_BOUNDS_REQUIRED')
+        manifest_raw = package.read('ProgramSHA256.json')
+        hashes = installer._manifest(manifest_raw)
+        metadata_raw = package.read('package.json')
+        metadata = installer._package(metadata_raw)
+        require(hashes == expected_hashes and metadata['schema'] == 2 and metadata['kind'] == 'shared-native'
+            and metadata['build_id'] == build_id, 'NATIVE_PACKAGE_INPUT_BINDING_REQUIRED')
+        installer._entry(package.read('NativeInstall.json'), metadata, manifest_raw)
+        evidence = provision._json(package.read('EvidenceSHA256.json'))
+        require(type(evidence) is dict and len(evidence) <= 128, 'BOUNDED_NATIVE_EVIDENCE_REQUIRED')
+        expected = set(TOP_FILES) | {'StockAndSleeve/' + name for name in hashes}
+        for name, hashed in evidence.items():
+            installer._relative(name, payload=False)
+            require(type(hashed) is str and HASH.fullmatch(hashed), 'EVIDENCE_HASH_REQUIRED')
+            expected.add('Test results/' + name)
+        require({x.filename for x in infos} == expected, 'CLOSED_NATIVE_ARCHIVE_FILES_REQUIRED')
+        for info in infos:
+            name = info.filename
+            require('\\' not in name and '%' not in name and ':' not in name
+                and not PurePosixPath(name).is_absolute() and all(x not in ('', '.', '..') for x in name.split('/')),
+                'SAFE_NATIVE_ARCHIVE_MEMBER_REQUIRED')
+            raw = package.read(info)
+            if name.startswith('StockAndSleeve/'):
+                require(digest(raw) == hashes[name.removeprefix('StockAndSleeve/')], 'PROGRAM_ARCHIVE_HASH_REQUIRED')
+            elif name.startswith('Test results/'):
+                require(digest(raw) == evidence[name.removeprefix('Test results/')], 'EVIDENCE_ARCHIVE_HASH_REQUIRED')
+            destination = target.joinpath(*name.split('/'))
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with destination.open('xb') as stream:
+                stream.write(raw); stream.flush(); os.fsync(stream.fileno())
+            require(provision._read(destination, 512 * 1024 * 1024) == raw, 'STAGED_NATIVE_READBACK_REQUIRED')
+    require(digest(provision._read(archive, 2 * 1024 * 1024 * 1024)) == expected_sha,
+            'NATIVE_ARCHIVE_BOOKEND_REQUIRED')
+    installer._verify_program(target / 'StockAndSleeve', hashes, build_id)
+    return metadata, metadata_raw, manifest_raw
+
+
+def _compiled_source_binding(stage, project, build_id, provision, installer):
+    build = provision._json(provision._read(stage / 'StockAndSleeve/_internal/desktop_build.json', 2 * 1024 * 1024))
+    inputs = build.get('input_sha256')
+    require(build.get('native_installer_protocol') == 'stock-and-sleeve.native-install-entry.v1'
+        and build.get('build_id') == build_id and type(inputs) is dict and 1 <= len(inputs) <= 4096,
+        'COMPILED_NATIVE_ENTRY_MANIFEST_REQUIRED')
+    total = 0
+    for name, expected in inputs.items():
+        installer._relative(name, payload=False)
+        require(type(expected) is str and HASH.fullmatch(expected), 'COMPILED_INPUT_HASH_REQUIRED')
+        raw = provision._read(project.joinpath(*name.split('/')), 64 * 1024 * 1024)
+        total += len(raw)
+        require(total <= 2 * 1024 * 1024 * 1024 and digest(raw) == expected,
+                'ACTUAL_COMPILED_INPUT_SOURCE_JOIN_REQUIRED')
+    require(all(inputs.get(name) == HELPER_PINS[name]
+        for name in ('station_desktop.py', 'station_installer.py', 'station_windows_shell.py')),
+        'COMPILED_ENTRY_TRANSACTION_AND_SHELL_REVISION_REQUIRED')
+
+
+def _inspect_four(shell, record, folders):
+    joined = []
+    for location in ('desktop', 'programs'):
+        for mode in ('start', 'stop'):
+            path = _link_path(folders, record['workspace_label'], location, mode)
+            info = shell.inspect_shortcut(path)  # Real readonly COM on this main thread.
+            value = {key: getattr(info, key) for key in ('target', 'arguments', 'working_directory',
+                'icon_path', 'icon_index', 'description', 'show_command')}
+            validate_shortcut(value, record, folders, location, mode)
+            joined.append(digest(path.read_bytes()))
+    return joined
+
+
+def _discover_install(folders, provision):
+    root = folders.local_app_data / 'StockAndSleeve' / 'Profiles'
+    if not root.exists():
+        return None
+    entries = list(root.iterdir())
+    require(len(entries) <= 1, 'SINGLE_FRESH_OWNED_PROFILE_REQUIRED')
+    if not entries:
+        return None
+    record = entries[0] / 'native-install.json'
+    if not record.exists():
+        return None
+    return record, provision._read(record, 16384)
+
+
+def _new_receipt():
+    return {'format': FORMAT, 'successful': False, 'safe_code': 'NOT_COMPLETED', 'stage': 'INPUT',
+        'primary_class': None, 'secondary_codes': [], 'finalized': False,
+        'installer': {'requested': False, 'pid': None, 'birth': None, 'original_waited': False,
+            'returncode': None, 'timed_out': False, 'preconsent_effects_absent': False,
+            'workspace_key_contract': False, 'sendinput_events': 0},
+        'installation': {'record_sha256': None, 'success_receipt_sha256': None, 'ack_sha256': None,
+            'initializer_source_attested_original_wait_zero': False,
+            'outer_initializer_birth_exit_ledger_available': False, 'actual_signed_out_profile': False,
+            'program_manifest_verified': False, 'program_profile_preserved': True},
+        'links': {'real_com_observations': 0, 'all_four_direct_exe': False, 'bookends_equal': False},
+        'runtime': {'pid': None, 'birth': None, 'root_pid': None, 'root_birth': None,
+            'opened_original_handles': 0, 'listener_owned': False, 'private_record_bound': False,
+            'start_shell_handle_available': False, 'start_shell_wait_completed': False, 'start_shell_returncode': None,
+            'signed_out_html': False, 'dedicated_browser': False, 'visible_windows': 0,
+            'html_sha256': None, 'runtime_removed': False, 'original_waits': [],
+            'durable_profile_unchanged': False, 'browser_closed': False},
+        'stop': {'link_opened': False, 'returned_handle_available': False, 'pid': None, 'birth': None,
+            'image_argv_bound': False, 'confirmation_enter_count': 0, 'completion_enter_count': 0,
+            'original_waited': False, 'returncode': None},
+        'cleanup': {'handles_closed': False, 'owned_processes_terminal': False,
+            'program_profile_links_retained': True, 'staging_retained': True,
+            'forced_termination_used': False, 'global_process_census_claimed': False},
+        'limits': {'native_hardware_accepted': False, 'live_provider_accepted': False,
+            'complete_process_census': False, 'download_or_customer_release': False,
+            'private_paths_tokens_urls_or_messages_exported': False}}
+
+
+def validate_public_receipt(value, require_pass=False):
+    shape = _new_receipt()
+    require(type(value) is dict and set(value) == set(shape), 'CLOSED_PUBLIC_RECEIPT_REQUIRED')
+    for key in ('installer', 'installation', 'links', 'runtime', 'stop', 'cleanup', 'limits'):
+        require(type(value[key]) is dict and set(value[key]) == set(shape[key]), 'CLOSED_PUBLIC_SECTION_REQUIRED')
+    require(value['format'] == FORMAT and type(value['successful']) is bool and type(value['finalized']) is bool
+        and type(value['secondary_codes']) is list and len(value['secondary_codes']) <= 8
+        and all(type(x) is str and re.fullmatch('[A-Z0-9_]{1,96}', x) for x in value['secondary_codes'])
+        and type(value['safe_code']) is str and re.fullmatch('[A-Z0-9_]{1,96}', value['safe_code'])
+        and type(value['stage']) is str and re.fullmatch('[A-Z0-9_]{1,48}', value['stage'])
+        and value['primary_class'] in (None, 'NativeInstallerSmokeError', 'OSError', 'TimeoutExpired',
+            'ProcessLookupError', 'AccessDenied', 'NoSuchProcess', 'UnexpectedError'),
+        'SAFE_PUBLIC_PROJECTION_REQUIRED')
+    for section in ('installer', 'installation', 'links', 'runtime', 'stop', 'cleanup', 'limits'):
+        for key, default in shape[section].items():
+            current = value[section][key]
+            if type(default) is bool:
+                require(type(current) is bool, 'PUBLIC_BOOLEAN_REQUIRED')
+            elif type(default) is int:
+                require(type(current) is int and 0 <= current <= 128, 'PUBLIC_COUNT_BOUND')
+            elif default is None:
+                if key.endswith('sha256'):
+                    require(current is None or type(current) is str and HASH.fullmatch(current), 'PUBLIC_HASH_REQUIRED')
+                else:
+                    require(current is None or type(current) is int and current >= 0
+                        or key.endswith('birth') and _number(current), 'PUBLIC_PROCESS_SCALAR_REQUIRED')
+    waits = value['runtime']['original_waits']
+    require(type(waits) is list and len(waits) <= 2, 'BOUNDED_ORIGINAL_WAITS_REQUIRED')
+    for row in waits:
+        require(type(row) is dict and set(row) == {'pid', 'birth', 'original_waited', 'returncode'}
+            and type(row['pid']) is int and row['pid'] > 0 and _number(row['birth'])
+            and row['original_waited'] is True and type(row['returncode']) is int and row['returncode'] == 0,
+            'REAL_ORIGINAL_WAIT_ROW_REQUIRED')
+    if require_pass or value['successful']:
+        require(value['successful'] is True and value['finalized'] is True and value['safe_code'] == 'PASS'
+            and value['stage'] == 'COMPLETE' and value['primary_class'] is None and not value['secondary_codes'],
+            'STRICT_NATIVE_INSTALLER_PASS_REQUIRED')
+        for section, keys in {
+            'installer': ('requested', 'original_waited', 'preconsent_effects_absent', 'workspace_key_contract'),
+            'installation': ('initializer_source_attested_original_wait_zero', 'actual_signed_out_profile',
+                             'program_manifest_verified', 'program_profile_preserved'),
+            'links': ('all_four_direct_exe', 'bookends_equal'),
+            'runtime': ('listener_owned', 'private_record_bound', 'signed_out_html', 'dedicated_browser',
+                        'runtime_removed', 'durable_profile_unchanged', 'browser_closed'),
+            'stop': ('link_opened', 'returned_handle_available', 'image_argv_bound', 'original_waited'),
+            'cleanup': ('handles_closed', 'owned_processes_terminal', 'program_profile_links_retained', 'staging_retained'),
+        }.items():
+            require(all(value[section][k] is True for k in keys), 'NATIVE_PASS_EVIDENCE_REQUIRED')
+        require(value['installer']['returncode'] == 0 and type(value['installer']['returncode']) is int
+            and value['installer']['timed_out'] is False and value['stop']['returncode'] == 0
+            and type(value['stop']['returncode']) is int and value['links']['real_com_observations'] == 8
+            and value['stop']['confirmation_enter_count'] == value['stop']['completion_enter_count'] == 1
+            and 1 <= len(waits) <= 2 and value['runtime']['visible_windows'] > 0
+            and all(x is False for x in value['limits'].values())
+            and value['installation']['outer_initializer_birth_exit_ledger_available'] is False
+            and value['cleanup']['forced_termination_used'] is False
+            and value['cleanup']['global_process_census_claimed'] is False, 'NATIVE_PASS_COUNTS_AND_LIMITS_REQUIRED')
+        for section, pid_key, birth_key in (('installer', 'pid', 'birth'), ('runtime', 'pid', 'birth'),
+                ('runtime', 'root_pid', 'root_birth'), ('stop', 'pid', 'birth')):
+            require(type(value[section][pid_key]) is int and value[section][pid_key] > 0
+                and _number(value[section][birth_key]), 'NATIVE_PASS_PROCESS_IDENTITY_REQUIRED')
+        runtime = value['runtime']
+        expected_identities = {(runtime['pid'], runtime['birth']), (runtime['root_pid'], runtime['root_birth'])}
+        actual_identities = {(row['pid'], row['birth']) for row in waits}
+        require((runtime['pid'] != runtime['root_pid'] or runtime['birth'] == runtime['root_birth'])
+            and len(actual_identities) == len(waits) and actual_identities == expected_identities,
+            'NATIVE_PASS_EXACT_RUNTIME_WAIT_IDENTITIES_REQUIRED')
+        require(value['runtime']['opened_original_handles'] == len(waits)
+            and value['installer']['sendinput_events'] == 72
+            and all(value['installation'][key] is not None for key in
+                ('record_sha256', 'success_receipt_sha256', 'ack_sha256'))
+            and value['runtime']['html_sha256'] is not None, 'NATIVE_PASS_IDENTITY_HASH_AND_KEY_COUNTS_REQUIRED')
+        if value['runtime']['start_shell_handle_available']:
+            require(value['runtime']['start_shell_wait_completed'] is True
+                and type(value['runtime']['start_shell_returncode']) is int
+                and value['runtime']['start_shell_returncode'] == 0, 'RETURNED_START_SHELL_HANDLE_WAIT_REQUIRED')
+        else:
+            require(value['runtime']['start_shell_wait_completed'] is False
+                and value['runtime']['start_shell_returncode'] is None, 'NO_INVENTED_START_SHELL_HANDLE_FACTS')
+    return value
+
+
+def _failure(receipt, error, secondary=False):
+    code = error.code if isinstance(error, NativeInstallerSmokeError) else 'NATIVE_CONTROL_UNEXPECTED'
+    if secondary:
+        if len(receipt['secondary_codes']) < 8:
+            receipt['secondary_codes'].append(code)
+        return
+    receipt['safe_code'] = code
+    name = type(error).__name__
+    receipt['primary_class'] = name if name in ('NativeInstallerSmokeError', 'OSError', 'TimeoutExpired',
+        'ProcessLookupError', 'AccessDenied', 'NoSuchProcess') else 'UnexpectedError'
+
+
+def _close_owned_handles(ui, handles, receipt):
+    for handle in handles:
+        try:
+            ui.close_handle(handle)
+        except BaseException as error:
+            _failure(receipt, error, secondary=True)
+    receipt['cleanup']['handles_closed'] = not receipt['secondary_codes']
+
+
+def _start_installer(executable, environment, receipt):
+    receipt['installer']['requested'] = True
+    process = subprocess.Popen([str(executable), '--install'], cwd=str(executable.parent), env=environment,
+        shell=False, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    receipt['installer']['pid'] = process.pid
+    return process  # The caller retains the original Popen before observation.
+
+
+def _observe_installer(process, executable, receipt, ps, cold):
+    owner = ps.Process(process.pid)
+    birth = owner.create_time()
+    require(_number(birth), 'ORIGINAL_INSTALLER_BIRTH_REQUIRED')
+    receipt['installer']['birth'] = birth
+    require(cold._same(ps, process.pid, birth, executable)
+        and owner.cmdline()[1:] == ['--install'], 'ORIGINAL_COMPILED_INSTALLER_OWNER_REQUIRED')
+    return birth
+
+
+def run(value, output):
+    # Native imports remain inside the separately scoped entry, never pure tests.
+    from tools import windows_frozen_cli_smoke as provision
+    from tools import windows_cold_restart_smoke as cold
+    import station_installer as installer
+    import station_windows_shell as shell
+    import psutil as ps
+    receipt = _new_receipt()
+    ui = process = None
+    handles, registered_runtime_handles, shell_handles, observed = [], [], [], []
+    installer_owner = None
+    saved_environment = dict(os.environ)
+    previous_cwd = Path.cwd()
+    try:
+        require(sys.platform == 'win32' and os.name == 'nt' and ps.__version__ == '7.2.2'
+            and sys.implementation.name == 'cpython' and sys.version_info[:3] == (3, 14, 10)
+            and ctypes.sizeof(ctypes.c_void_p) == 8 and threading.current_thread() is threading.main_thread(),
+            'REVIEWED_NORMAL_WINDOWS_MAIN_THREAD_REQUIRED')
+        require(type(value) is dict and set(value) == INPUT_KEYS and value['format'] == 'stock-and-sleeve:native-installer-input:v1',
+                'CLOSED_NATIVE_INPUT_REQUIRED')
+        project = provision._lexical(value['project_root'])
+        for name, expected in HELPER_PINS.items():
+            require(digest(provision._read(project / name, 2 * 1024 * 1024)) == expected,
+                    'EXACT_REVIEWED_SOURCE_HELPER_REQUIRED')
+        for module, name in ((provision, 'tools/windows_frozen_cli_smoke.py'),
+                (cold, 'tools/windows_cold_restart_smoke.py'), (installer, 'station_installer.py'),
+                (shell, 'station_windows_shell.py')):
+            require(Path(module.__file__).resolve(strict=True) == (project / name).resolve(strict=True),
+                    'ACTUAL_IMPORTED_SOURCE_LOCATION_REQUIRED')
+        require(digest(provision._read(Path(__file__), 256 * 1024)) == value['control_sha256'],
+                'ACTUAL_NATIVE_CONTROL_PIN_REQUIRED')
+        require(type(value['nonce']) is str and re.fullmatch('[a-f0-9]{32}', value['nonce'])
+            and type(value['build_id']) is str and HASH.fullmatch(value['build_id']), 'OWNED_CONTROL_IDENTITY_REQUIRED')
+        environment = value['environment']
+        require(type(environment) is dict and set(environment) == set(provision.ENV_KEYS)
+            and all(type(v) is str and '\x00' not in v for v in environment.values())
+            and environment['PYTHONNOUSERSITE'] == '1' and environment['PYTHONUTF8'] == '1'
+            and environment['PYTHONDONTWRITEBYTECODE'] == '1', 'CLOSED_ACTUAL_USER_ENVIRONMENT_REQUIRED')
+        # Actual known folders must agree: a redirected fake HOME is not an OS user profile.
+        os.environ.clear(); os.environ.update(environment)
+        folders = shell.known_folders()
+        require(str(folders.profile) == environment['USERPROFILE']
+            and str(folders.local_app_data) == environment['LOCALAPPDATA']
+            and str(folders.roaming_app_data) == environment['APPDATA'], 'ACTUAL_OS_KNOWN_FOLDERS_REQUIRED')
+        label = 'Native QA ' + value['nonce'][:12]
+        roots = [folders.local_app_data / 'Programs/StockAndSleeve',
+            folders.local_app_data / 'StockAndSleeve/Profiles',
+            folders.local_app_data / 'StockAndSleeve/InstallReceipts',
+            folders.local_app_data / 'StockAndSleeve/PortReservationsV2']
+        links = [_link_path(folders, label, location, mode) for location in ('desktop', 'programs') for mode in ('start', 'stop')]
+        require(_paths_absent(roots + links), 'ENTIRE_NEW_OWNED_NATIVE_SCENARIO_REQUIRED')
+        chrome = provision._lexical(value['chrome_executable'])
+        chrome_raw = provision._read(chrome, 128 * 1024 * 1024)
+        require(digest(chrome_raw) == value['chrome_sha256'], 'EXACT_PREATTESTED_CHROME_REQUIRED')
+        provider_raw = provision._read(provision._lexical(value['provider_receipt']), 16384)
+        require(digest(provider_raw) == value['provider_receipt_sha256'], 'PRECEDING_OS_PROVIDER_RECEIPT_PIN_REQUIRED')
+        cold.validate_provider_metadata(provision._json(provider_raw), len(chrome_raw), digest(chrome_raw))
+        stage = output / 'staged-native-download'
+        receipt['stage'] = 'STAGING'
+        metadata, metadata_raw, manifest_raw = _extract(provision._lexical(value['archive']), value['archive_sha256'],
+            value['program_hashes'], value['build_id'], stage, provision, installer)
+        _compiled_source_binding(stage, project, value['build_id'], provision, installer)
+        executable = stage / 'StockAndSleeve/StockAndSleeve.exe'
+        image_sha = value['program_hashes']['StockAndSleeve.exe']
+        os.chdir(executable.parent)
+        require(cold._production_chrome(value['standard_program_directories']) == chrome, 'PRODUCTION_PROVIDER_SELECTION_REQUIRED')
+        ui = _Win32(ps, provision, cold)
+        receipt['stage'] = 'INSTALLER_WINDOW'
+        process = _start_installer(executable, environment, receipt)
+        birth = _observe_installer(process, executable, receipt, ps, cold)
+        installer_owner = (process.pid, birth, executable)
+        observed.append(installer_owner)
+        window = ui.find(process.pid, birth, executable, TITLE, timeout=60)
+        receipt['stage'] = 'PRECONSENT'
+        ui.action(window, process.pid, birth, executable, image_sha, 'WIZARD_PRECONSENT')
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            require(_paths_absent(roots + links), 'PRECONSENT_MUST_NOT_CREATE_INSTALL_EFFECTS')
+            require(process.poll() is None, 'PRECONSENT_INSTALLER_MUST_REMAIN_OPEN')
+            require(ui._text(window, 256) == TITLE, 'PRECONSENT_FORM_MUST_REMAIN_EDITABLE')
+            time.sleep(.1)
+        receipt['installer']['preconsent_effects_absent'] = True
+        receipt['stage'] = 'CONSENT_INSTALL'
+        ui.action(window, process.pid, birth, executable, image_sha, 'WIZARD_NAME', label)
+        ui.action(window, process.pid, birth, executable, image_sha, 'WIZARD_CONSENT_INSTALL')
+        receipt['installer']['workspace_key_contract'] = True
+        discovered = _poll(lambda: _discover_install(folders, provision), 180, 'COMMITTED_NATIVE_RECORD_DEADLINE')
+        record_path, record_raw = discovered
+        record = validate_record(provision._json(record_raw), folders, metadata, label, digest(manifest_raw))
+        require(record['package_metadata_sha256'] == digest(metadata_raw), 'PACKAGE_METADATA_RECORD_JOIN_REQUIRED')
+        require(record_path == Path(record['profile']) / 'native-install.json', 'RECORD_PROFILE_JOIN_REQUIRED')
+        private_success = roots[2] / (record['transaction_id'] + '.json')
+        _poll(lambda: private_success.exists(), 15, 'PRIVATE_SUCCESS_RECEIPT_DEADLINE')
+        success_raw = provision._read(private_success, 8192)
+        success = validate_initializer_success(provision._json(success_raw), record_raw, record)
+        require(not os.path.lexists(private_success.with_name(record['transaction_id'] + '-failure.json')),
+                'NO_ADVERSE_INSTALL_SIDECAR_REQUIRED')
+        profile, installed_exe = Path(record['profile']), Path(record['program'])
+        ack = provision._read(profile / 'pilot-provision.json', 4096)
+        require(ack == installer._completion_bytes(profile, record['build_id']), 'ACTUAL_INITIALIZER_ACK_REQUIRED')
+        installer._verify_program(installed_exe.parent, value['program_hashes'], record['build_id'])
+        require(provision._read(installed_exe.parent.parent / 'package.json', 4096) == metadata_raw
+            and provision._read(installed_exe.parent.parent / 'ProgramSHA256.json', 2 * 1024 * 1024) == manifest_raw,
+            'INSTALLED_COPY_METADATA_BOOKENDS_REQUIRED')
+        receipt['installation'].update(record_sha256=digest(record_raw), success_receipt_sha256=digest(success_raw),
+            ack_sha256=digest(ack), initializer_source_attested_original_wait_zero=True, program_manifest_verified=True)
+        # The actual private SUCCESS is source-backed evidence of the original
+        # initializer wait. It is not an independent observer birth/exit ledger.
+        receipt['stage'] = 'INSTALLER_CLOSE'
+        window = ui.find(process.pid, birth, executable, INSTALLED_TITLE, timeout=30)
+        ui.action(window, process.pid, birth, executable, image_sha, 'WIZARD_CLOSE')
+        try:
+            code = process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            receipt['installer']['timed_out'] = True
+            raise
+        receipt['installer'].update(original_waited=True, returncode=code)
+        require(type(code) is int and code == 0, 'ORIGINAL_NATIVE_INSTALLER_WAIT_ZERO_REQUIRED')
+        receipt['stage'] = 'SHORTCUT_INSPECTION'
+        before_links = _inspect_four(shell, record, folders)
+        receipt['links'].update(real_com_observations=4, all_four_direct_exe=True)
+        expected_context, auth_hash, policy_hash = cold._auth(profile)
+        cold._empty_work(profile)
+        receipt['installation']['actual_signed_out_profile'] = True
+        plan = cold.browser_profile_plan(profile, installed_exe.parent / '_internal', installed_exe.parent,
+            lexical_data_home=record['profile'], environ=environment, system='Windows')
+        require(not os.path.lexists(plan.owner_directory), 'NEW_BROWSER_OWNER_REQUIRED')
+        runtime_path = profile / 'station_data/runtime.json'
+        require(not os.path.lexists(runtime_path), 'NO_PREEXISTING_INSTALLED_RUNTIME_REQUIRED')
+        expected_html = provision._read(installed_exe.parent / '_internal/roca_square_label_app.html', 2 * 1024 * 1024)
+        brand = provision._json(provision._read(installed_exe.parent / '_internal/product_brand.json', 4096))
+        expected_html = expected_html.decode('utf-8').replace('{{PRODUCT_NAME}}', html.escape(brand['display_name'])).encode('utf-8')
+        receipt['stage'] = 'DESKTOP_LINK'
+        require(cold._production_chrome(value['standard_program_directories']) == chrome, 'PRESTART_PRODUCTION_PROVIDER_REQUIRED')
+        dispatch = time.time()
+        shell_handles.append(ui.shell_open(_link_path(folders, label, 'desktop', 'start'), installed_exe.parent))
+        receipt['runtime']['start_shell_handle_available'] = bool(shell_handles[0])
+        runtime_private = _poll(lambda: cold.validate_runtime_record(provision._read(runtime_path, 4096),
+            record['build_id'], record['port']) if runtime_path.exists() else None, 60, 'ACTUAL_RUNTIME_DEADLINE')
+        runtime = ps.Process(runtime_private['pid'])
+        runtime_birth = runtime.create_time()
+        require(runtime_birth >= dispatch and cold._same(ps, runtime.pid, runtime_birth, installed_exe),
+                'FRESH_ACTUAL_RUNTIME_IMAGE_REQUIRED')
+        app = runtime
+        for unused in range(4):
+            parent = app.parent()
+            if parent is None or Path(parent.exe()).resolve(strict=True) != installed_exe:
+                break
+            require(parent.create_time() >= dispatch, 'FRESH_RUNTIME_ROOT_REQUIRED')
+            app = parent
+        app_birth = app.create_time()
+        require(cold._runtime_owner(ps, app, installed_exe, runtime_private) == runtime_birth,
+                'ACTUAL_INSTALLED_LISTENER_OWNER_REQUIRED')
+        for item in {app.pid: app, runtime.pid: runtime}.values():
+            identity = (item.pid, item.create_time(), installed_exe)
+            handles.append((ui.process_handle(*identity, registered=registered_runtime_handles), identity))
+            observed.append(identity)
+        receipt['runtime'].update(pid=runtime.pid, birth=runtime_birth, root_pid=app.pid, root_birth=app_birth,
+            opened_original_handles=len(handles), listener_owned=True, private_record_bound=True)
+        status, unused, raw = cold._http(record['port'], 'GET', '/api/runtime', limit=4096)
+        require(status == 200 and provision._json(raw) == {'instance': runtime_private['instance'],
+            'version': metadata['version'], 'build': 'package:' + record['build_id'], 'stopping': False},
+            'ACTUAL_INSTALLED_RUNTIME_HTTP_REQUIRED')
+        status, content_type, raw = cold._http(record['port'], 'GET', '/')
+        require(status == 200 and content_type.startswith('text/html') and raw == expected_html,
+                'ACTUAL_INSTALLED_HTML_REQUIRED')
+        receipt['runtime']['html_sha256'] = digest(raw)
+        status, unused, auth = cold._http(record['port'], 'GET', '/api/cloud/auth-context', limit=16384)
+        require(status == 200, 'ACTUAL_INSTALLED_AUTH_REQUIRED')
+        status, unused, setup = cold._http(record['port'], 'GET', '/api/cloud/setup-status', limit=65536)
+        require(status == 200, 'ACTUAL_INSTALLED_SETUP_REQUIRED')
+        cold.validate_signed_out_readiness(provision._json(auth), provision._json(setup), expected_context)
+        receipt['runtime']['signed_out_html'] = True
+        receipt['stage'] = 'OWNED_BROWSER'
+        def find_browser():
+            candidate = cold._browser(ps, app, installed_exe, chrome,
+                'http://127.0.0.1:' + str(record['port']), plan.data_directory)
+            if candidate is None:
+                return None
+            current_birth = candidate.create_time()
+            members = cold._browser_members(ps, candidate, current_birth, chrome)
+            windows = cold._windows(ps, members, chrome)
+            return (candidate, current_birth, members, windows) if windows else None
+        browser, browser_birth, browser_members, windows = _poll(find_browser, 30, 'OWNED_CHROME_WINDOW_DEADLINE')
+        require(digest(provision._read(chrome, 128 * 1024 * 1024)) == value['chrome_sha256'], 'CHROME_IMAGE_BOOKEND_REQUIRED')
+        receipt['runtime'].update(dedicated_browser=True, visible_windows=len(windows))
+        observed.extend((pid, seen_birth, chrome) for pid, seen_birth in browser_members.items())
+        # Close the app-owned browser first, through its standard window close.
+        # The Stop dialog explicitly tells the user to do so. No unrelated Chrome.
+        cold._close_browser(ps, browser, browser_birth, chrome, browser_members)
+        receipt['runtime']['browser_closed'] = True
+        receipt['stage'] = 'STOP_LINK'
+        dispatch = time.time()
+        stop_handle = ui.shell_open(_link_path(folders, label, 'desktop', 'stop'), installed_exe.parent)
+        shell_handles.append(stop_handle)
+        receipt['stop'].update(link_opened=True, returned_handle_available=bool(stop_handle))
+        require(stop_handle, 'STOP_ENTRY_ORIGINAL_SHELL_HANDLE_REQUIRED')
+        stop_pid = int(ui.kernel.GetProcessId(stop_handle))
+        stop_process = ps.Process(stop_pid)
+        stop_birth = stop_process.create_time()
+        expected_args = ['--installed-record', str(record_path), '--stop']
+        require(stop_birth >= dispatch and cold._same(ps, stop_pid, stop_birth, installed_exe)
+            and stop_process.cmdline()[1:] == expected_args, 'EXACT_ORIGINAL_STOP_ENTRY_REQUIRED')
+        observed.append((stop_pid, stop_birth, installed_exe))
+        receipt['stop'].update(pid=stop_pid, birth=stop_birth, image_argv_bound=True)
+        confirmation = ui.find(stop_pid, stop_birth, installed_exe, STOP_TITLE, dialog=True)
+        ui.send(confirmation, stop_pid, stop_birth, installed_exe, image_sha, ('ENTER',), phase='confirm')
+        receipt['stop']['confirmation_enter_count'] = 1
+        # Wait for the old dialog to disappear before accepting the distinct
+        # completion. Never deliver a second Enter to the confirmation window.
+        _poll(lambda: not ui.user.IsWindowVisible(confirmation), 5, 'STOP_CONFIRMATION_CLOSE_REQUIRED')
+        completion = ui.find(stop_pid, stop_birth, installed_exe, STOP_TITLE, dialog=True, timeout=30)
+        ui.send(completion, stop_pid, stop_birth, installed_exe, image_sha, ('ENTER',), phase='complete')
+        receipt['stop']['completion_enter_count'] = 1
+        ui.wait_zero(stop_handle, 30)
+        receipt['stop'].update(original_waited=True, returncode=0)
+        waits = []
+        for handle, identity in handles:
+            ui.wait_zero(handle, 30)
+            waits.append({'pid': identity[0], 'birth': identity[1], 'original_waited': True, 'returncode': 0})
+        if shell_handles[0]:
+            # This is only the actual ShellExecuteEx returned handle. Its PID
+            # is never labeled as the app or substituted for runtime ownership.
+            ui.wait_zero(shell_handles[0], 30)
+            receipt['runtime'].update(start_shell_wait_completed=True, start_shell_returncode=0)
+        require(not os.path.lexists(runtime_path) and all(cold._gone(ps, pid, seen_birth)
+            for pid, seen_birth, unused in observed), 'ORIGINAL_OWNED_TERMINALS_AND_RUNTIME_REMOVAL_REQUIRED')
+        receipt['runtime'].update(original_waits=waits, runtime_removed=True)
+        unused, final_auth, final_policy = cold._auth(profile)
+        require((final_auth, final_policy) == (auth_hash, policy_hash), 'INSTALLED_DURABLE_PROFILE_CONTINUITY_REQUIRED')
+        cold._empty_work(profile)
+        receipt['runtime']['durable_profile_unchanged'] = True
+        after_links = _inspect_four(shell, record, folders)
+        require(after_links == before_links, 'FOUR_LINK_BYTES_UNCHANGED_REQUIRED')
+        receipt['links'].update(real_com_observations=8, bookends_equal=True)
+        require(provision._read(record_path, 16384) == record_raw
+            and provision._read(private_success, 8192) == success_raw
+            and provision._read(profile / 'pilot-provision.json', 4096) == ack,
+            'INSTALLATION_COMMIT_ARTIFACTS_UNCHANGED_REQUIRED')
+        receipt['cleanup']['owned_processes_terminal'] = True
+        receipt.update(stage='COMPLETE', safe_code='PASS')
+    except BaseException as error:
+        _failure(receipt, error)
+    finally:
+        # No retry, shutdown-token POST, kill, arbitrary GUI dismissal or
+        # destructive rollback. Incomplete owned programs remain recorded.
+        if ui is not None:
+            receipt['installer']['sendinput_events'] = ui.input_events
+            receipt['runtime']['opened_original_handles'] = len(registered_runtime_handles)
+            _close_owned_handles(ui, shell_handles + registered_runtime_handles, receipt)
+        try:
+            os.chdir(previous_cwd)
+            os.environ.clear(); os.environ.update(saved_environment)
+        except BaseException as error:
+            _failure(receipt, error, secondary=True)
+        receipt['finalized'] = True
+        receipt['successful'] = receipt['safe_code'] == 'PASS' and not receipt['secondary_codes']
+        try:
+            validate_public_receipt(receipt, require_pass=receipt['successful'])
+        except NativeInstallerSmokeError as error:
+            receipt['successful'] = False
+            if receipt['safe_code'] == 'PASS':
+                _failure(receipt, error)
+            else:
+                _failure(receipt, error, secondary=True)
+            validate_public_receipt(receipt)
+    return receipt
+
+
+def main():
+    from tools import windows_frozen_cli_smoke as provision
+    require(len(sys.argv) == 1 and not sys.flags.isolated and sys.dont_write_bytecode
+        and sys.flags.no_user_site, 'NORMAL_PINNED_NO_ARGUMENT_ENTRY_REQUIRED')
+    requested = provision._lexical(os.environ.get('SS_MANAGED_NATIVE_INSTALLER_INPUT', ''))
+    expected = os.environ.get('SS_MANAGED_NATIVE_INSTALLER_INPUT_SHA256', '')
+    require(HASH.fullmatch(expected), 'PINNED_NATIVE_INPUT_REQUIRED')
+    raw = provision._read(requested, 2 * 1024 * 1024)
+    require(digest(raw) == expected, 'PINNED_NATIVE_INPUT_REQUIRED')
+    value = provision._json(raw)
+    require(type(value) is dict and set(value) == INPUT_KEYS, 'CLOSED_NATIVE_INPUT_REQUIRED')
+    output = provision._lexical(value['output_directory'])
+    require(output.parent == requested.parent and output.name == 'native-installer-smoke-output'
+        and not os.path.lexists(output), 'FRESH_FIXED_NATIVE_OUTPUT_REQUIRED')
+    provision._ancestors(output.parent)
+    output.mkdir()
+    receipt = run(value, output)
+    encoded = json.dumps(receipt, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+    require(len(encoded) <= 16384, 'PUBLIC_NATIVE_RECEIPT_BOUND')
+    destination = output / 'native-installer-smoke.json'
+    with destination.open('xb') as stream:
+        stream.write(encoded); stream.flush(); os.fsync(stream.fileno())
+    require(provision._read(destination, 16384) == encoded, 'PUBLIC_NATIVE_RECEIPT_READBACK_REQUIRED')
+    # Reuse the existing managed wrapper's exact two-field stdout protocol.
+    # The complete closed receipt remains a separately pinned/read-back file.
+    print(json.dumps({'successful': receipt['successful'], 'safe_code': receipt['safe_code']},
+        sort_keys=True, separators=(',', ':'), ensure_ascii=True), flush=True)
+    return 0 if receipt['successful'] else 1
+
+
+if __name__ == '__main__':
+    try:
+        _exit_code = main()
+    except BaseException as _entry_error:
+        # Failures before a trustworthy output path still produce a closed
+        # adverse stdout projection, never a raw traceback/private path.
+        _entry_receipt = _new_receipt()
+        _entry_receipt['stage'] = 'ENTRY'
+        _failure(_entry_receipt, _entry_error)
+        _entry_receipt['finalized'] = True
+        validate_public_receipt(_entry_receipt)
+        print(json.dumps({'successful': False, 'safe_code': _entry_receipt['safe_code']},
+            sort_keys=True, separators=(',', ':'), ensure_ascii=True), flush=True)
+        _exit_code = 1
+    raise SystemExit(_exit_code)

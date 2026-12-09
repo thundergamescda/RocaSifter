@@ -1,0 +1,484 @@
+"""Pure native-installer smoke-control oracles; all source-only and UNRUN.
+
+No process, GUI, COM, Win32, installer or network action occurs in these cases.
+Only inert temporary path fixtures and closed ordinary Python values are used.
+Passing these helpers would not establish actual installer/native acceptance.
+"""
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from tools import windows_native_installer_smoke as smoke
+
+
+class NativeInstallerSmokeHelperTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='native-installer-pure-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.folders = SimpleNamespace(local_app_data=self.root / 'Local App Data',
+            desktop=self.root / 'OneDrive Desktop', programs=self.root / 'Start Menu Programs')
+        self.metadata = {'schema': 2, 'kind': 'shared-native', 'version': '0.9.0',
+                         'build_id': 'b' * 64}
+        self.label = 'Native QA ' + 'a' * 12
+        self.manifest_sha = 'c' * 64
+        self.txid = 'd' * 32
+        self.tag = self.metadata['version'] + '-' + self.txid[:12]
+        self.profile = self.folders.local_app_data / 'StockAndSleeve' / 'Profiles' / self.tag
+        self.program = self.folders.local_app_data / 'Programs' / 'StockAndSleeve' / self.tag / 'StockAndSleeve' / 'StockAndSleeve.exe'
+        self.record_path = self.profile / 'native-install.json'
+        self.record = {'schema': 2, 'launcher_kind': 'direct-exe-v2',
+            'transaction_id': self.txid, 'tag': self.tag, 'workspace_label': self.label,
+            'version': self.metadata['version'], 'build_id': self.metadata['build_id'],
+            'program': str(self.program), 'profile': str(self.profile), 'port': 19001,
+            'package_metadata_sha256': 'e' * 64, 'program_manifest_sha256': self.manifest_sha,
+            'shortcuts': [{'location': location, 'mode': mode,
+                'path': str(getattr(self.folders, location) /
+                    (('Stop ' if mode == 'stop' else '') + 'Stock & Sleeve - ' + self.label + '.lnk'))}
+                for location in ('desktop', 'programs') for mode in ('start', 'stop')]}
+        self.record_raw = json.dumps(self.record, sort_keys=True,
+            separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+        self.receipt = {'format': 'stock-and-sleeve.native-install-receipt.v1',
+            'schema': 1, 'transaction_id': self.txid, 'successful': True,
+            'stage': 'COMPLETE', 'code': None, 'build_id': self.metadata['build_id'],
+            'initializer': {'started': True, 'pid': 1234, 'waited': True,
+                'returncode': 0, 'timed_out': False, 'terminated': False},
+            'rollback': {'attempted': False, 'complete': True, 'retained_owned_entries': 0},
+            'profile_path_state': 'normal-directory', 'program_path_state': 'normal-directory',
+            'update_supported': False,
+            'installation_record_sha256': hashlib.sha256(self.record_raw).hexdigest()}
+        self.focus = {'pid': 1234, 'birth': 987654321, 'image_sha256': 'f' * 64,
+            'visible': True, 'foreground': True, 'focus_owned': True,
+            'title': 'Stock & Sleeve Setup - Choose workspace', 'class_name': 'TkTopLevel', 'button_ids': []}
+
+    def check_focus(self, value, *, dialog=False):
+        return smoke.validate_focus(value, 1234, 987654321, 'f' * 64, dialog=dialog)
+
+    def check_record(self, value):
+        return smoke.validate_record(value, self.folders, self.metadata, self.label, self.manifest_sha)
+
+    def shortcut(self, *, location='desktop', mode='start'):
+        # Independent exact CRT spelling: every token is quoted; record is a
+        # filename with no trailing backslash or embedded quote.
+        arguments = '"--installed-record" "' + str(self.record_path) + '"'
+        if mode == 'stop':
+            arguments += ' "--stop"'
+        return {'target': str(self.program), 'arguments': arguments,
+            'working_directory': str(self.program.parent), 'icon_path': str(self.program), 'icon_index': 0,
+            'description': 'Stock & Sleeve workspace - ' + self.label + (' (stop)' if mode == 'stop' else ''),
+            'show_command': 1}
+
+    def test_focus_accepts_only_exact_owned_wizard_without_mutation(self):
+        before = deepcopy(self.focus)
+        self.check_focus(self.focus)
+        self.check_focus(self.focus | {'title': 'Stock & Sleeve Setup - Installed'})
+        self.assertEqual(self.focus, before)
+
+    def test_focus_rejects_foreign_pid_birth_or_image(self):
+        for field, value in (('pid', 4321), ('birth', 987654322), ('image_sha256', '0' * 64)):
+            with self.subTest(field=field), self.assertRaises(smoke.NativeInstallerSmokeError):
+                self.check_focus(self.focus | {field: value})
+        # Bypass the native constructor entirely. Exercise the real adapter's
+        # earliest owner gate using mocks that must remain untouched afterward.
+        ui = object.__new__(smoke._Win32)
+        ui.cold = SimpleNamespace(_same=Mock(return_value=False))
+        ui.ps = object()
+        ui.provision = SimpleNamespace(_read=Mock())
+        ui.user = SimpleNamespace(SendInput=Mock())
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            ui.focus(1, 1234, 987654321, self.program, 'f' * 64)
+        ui.cold._same.assert_called_once_with(ui.ps, 1234, 987654321, self.program)
+        ui.provision._read.assert_not_called()
+        ui.user.SendInput.assert_not_called()
+
+    def test_focus_requires_visible_foreground_and_same_process_focus(self):
+        for field in ('visible', 'foreground', 'focus_owned'):
+            for value in (False, None, 1):
+                with self.subTest(field=field, value=value), self.assertRaises(smoke.NativeInstallerSmokeError):
+                    self.check_focus(self.focus | {field: value})
+
+    def test_focus_rejects_unknown_fields_bad_types_and_wrong_window(self):
+        variants = (self.focus | {'extra': True}, self.focus | {'pid': True},
+            self.focus | {'birth': True}, self.focus | {'image_sha256': 'F' * 64},
+            self.focus | {'title': 'Install Stock & Sleeve'},
+            self.focus | {'title': 'Other application'}, self.focus | {'class_name': '#32770'},
+            {key: value for key, value in self.focus.items() if key != 'focus_owned'})
+        for index, value in enumerate(variants):
+            with self.subTest(case=index), self.assertRaises(smoke.NativeInstallerSmokeError):
+                self.check_focus(value)
+
+    def test_dialog_requires_exact_stop_title_class_and_phase_button_ids(self):
+        confirm = self.focus | {'title': 'Stock & Sleeve', 'class_name': '#32770', 'button_ids': [1, 2],
+            'message': 'Save your card edits and close the Stock & Sleeve window before stopping.\n\n'
+                       'Stop this installed workspace? Accepted work will finish first.'}
+        complete = confirm | {'button_ids': [1],
+            'message': 'Stock & Sleeve has stopped. Saved receipts and settings are kept.'}
+        smoke.validate_dialog(confirm, 1234, 987654321, 'f' * 64, 'confirm')
+        smoke.validate_dialog(complete, 1234, 987654321, 'f' * 64, 'complete')
+        for phase, value in (('confirm', complete), ('complete', confirm),
+                ('confirm', confirm | {'title': 'Install Stock & Sleeve'}),
+                ('confirm', confirm | {'class_name': 'TkTopLevel'}),
+                ('confirm', confirm | {'message': 'A different request must not receive Enter.'}),
+                ('confirm', confirm | {'button_ids': [2, 1]}),
+                ('confirm', confirm | {'button_ids': [1, 2, 7]}),
+                ('complete', complete | {'button_ids': [True]}), ('unscoped', confirm)):
+            with self.subTest(phase=phase, ids=value['button_ids']), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_dialog(value, 1234, 987654321, 'f' * 64, phase)
+
+    def test_action_vocabulary_is_finite_and_keeps_name_text_separate(self):
+        self.assertEqual(smoke.action_keys('WIZARD_NAME', self.label), (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', self.label)))
+        self.assertEqual(smoke.action_keys('WIZARD_PRECONSENT'), (('ALT', 'I'),))
+        self.assertEqual(smoke.action_keys('WIZARD_CONSENT_INSTALL'), (('ALT', 'C'), ('ALT', 'I')))
+        self.assertEqual(smoke.action_keys('WIZARD_CLOSE'), (('ALT', 'N'),))
+        self.assertEqual(smoke.action_keys('STOP_CONFIRM'), (('ENTER',),))
+        self.assertEqual(smoke.action_keys('STOP_COMPLETE'), (('ENTER',),))
+
+    def test_action_rejects_arbitrary_keys_or_non_fictional_name(self):
+        for action in ('', 'AltF4', 'SEND_KEYS', 'STOP_CANCEL', None):
+            with self.subTest(action=action), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.action_keys(action)
+        for label in ('', 'My shop', self.label + '%', 'Native QA ' + 'G' * 12,
+                      'Native QA ' + 'a' * 13, 'Native QA \n' + 'a' * 12,
+                      'Native QA ' + '\ud800' * 12):
+            with self.subTest(label_length=len(label)), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.action_keys('WIZARD_NAME', label)
+
+    def test_initializer_receipt_binds_exact_record_hash_and_real_success_shape(self):
+        before = deepcopy(self.receipt)
+        smoke.validate_initializer_success(self.receipt, self.record_raw, self.record)
+        self.assertEqual(self.receipt, before)
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_initializer_success(self.receipt, self.record_raw + b' ', self.record)
+        for field, value in (('transaction_id', '0' * 32), ('build_id', '0' * 64),
+                             ('installation_record_sha256', '0' * 64)):
+            with self.subTest(field=field), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_initializer_success(self.receipt | {field: value}, self.record_raw, self.record)
+
+    def test_initializer_receipt_rejects_unwaited_nonzero_timeout_or_weak_types(self):
+        for field, value in (('started', False), ('pid', None), ('pid', True), ('waited', False),
+                ('returncode', 1), ('returncode', None), ('returncode', False),
+                ('timed_out', True), ('terminated', True)):
+            candidate = deepcopy(self.receipt)
+            candidate['initializer'][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_initializer_success(candidate, self.record_raw, self.record)
+        candidate = deepcopy(self.receipt)
+        candidate['initializer']['extra'] = 'not a child fact'
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_initializer_success(candidate, self.record_raw, self.record)
+
+    def test_initializer_receipt_rejects_failure_rollback_and_schema_drift(self):
+        variants = (self.receipt | {'successful': False}, self.receipt | {'stage': 'FAILED'},
+            self.receipt | {'schema': True}, self.receipt | {'code': 'INSTALL_INITIALIZER_FAILED'},
+            self.receipt | {'extra': True}, self.receipt | {'update_supported': True},
+            self.receipt | {'program_path_state': 'unverified'},
+            self.receipt | {'profile_path_state': 'absent'},
+            self.receipt | {'rollback': {'attempted': True, 'complete': True, 'retained_owned_entries': 0}},
+            self.receipt | {'rollback': {'attempted': False, 'complete': False, 'retained_owned_entries': 0}},
+            self.receipt | {'rollback': {'attempted': False, 'complete': True, 'retained_owned_entries': False}})
+        for index, candidate in enumerate(variants):
+            with self.subTest(case=index), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_initializer_success(candidate, self.record_raw, self.record)
+
+    def test_record_requires_fresh_owned_paths_and_all_four_exact_link_pairs(self):
+        before = deepcopy(self.record)
+        self.check_record(self.record)
+        self.assertEqual(self.record, before)
+        self.assertEqual({(link['location'], link['mode']) for link in self.record['shortcuts']},
+                         {('desktop', 'start'), ('desktop', 'stop'), ('programs', 'start'), ('programs', 'stop')})
+
+    def test_record_rejects_wrong_build_label_program_profile_and_ports(self):
+        variants = ({'build_id': '0' * 64}, {'program_manifest_sha256': '0' * 64},
+            {'workspace_label': 'Native QA ' + '0' * 12}, {'schema': True}, {'launcher_kind': 'vbs-v1'},
+            {'program': str(self.root / 'foreign' / 'StockAndSleeve.exe')},
+            {'profile': str(self.root / 'foreign-profile')}, {'tag': self.tag + '-other'},
+            {'version': '9.9.9'}, {'port': True}, {'port': 8765}, {'port': 8876}, {'port': 65536})
+        for change in variants:
+            with self.subTest(fields=tuple(change)), self.assertRaises(smoke.NativeInstallerSmokeError):
+                self.check_record(self.record | change)
+
+    def test_record_rejects_duplicate_missing_redirected_or_unknown_shortcuts(self):
+        candidates = []
+        missing = deepcopy(self.record); missing['shortcuts'].pop(); candidates.append(missing)
+        duplicate = deepcopy(self.record); duplicate['shortcuts'][3] = deepcopy(duplicate['shortcuts'][0]); candidates.append(duplicate)
+        foreign = deepcopy(self.record); foreign['shortcuts'][0]['path'] = str(self.root / 'foreign.lnk'); candidates.append(foreign)
+        extra = deepcopy(self.record); extra['shortcuts'][0]['extra'] = 1; candidates.append(extra)
+        unknown = deepcopy(self.record); unknown['shortcuts'][0]['location'] = 'startup'; candidates.append(unknown)
+        bad_mode = deepcopy(self.record); bad_mode['shortcuts'][0]['mode'] = 'shell-command'; candidates.append(bad_mode)
+        for index, candidate in enumerate(candidates):
+            with self.subTest(case=index), self.assertRaises(smoke.NativeInstallerSmokeError):
+                self.check_record(candidate)
+
+    def test_shortcut_native_readback_requires_exact_start_and_stop_properties(self):
+        for location in ('desktop', 'programs'):
+            for mode in ('start', 'stop'):
+                with self.subTest(location=location, mode=mode):
+                    info = self.shortcut(location=location, mode=mode)
+                    before = deepcopy(info)
+                    smoke.validate_shortcut(info, self.record, self.folders, location, mode)
+                    self.assertEqual(info, before)
+
+    def test_shortcut_rejects_shell_hosts_args_icons_and_display_mismatches(self):
+        info = self.shortcut()
+        variants = ({'target': str(self.root / 'cmd.exe')}, {'target': str(self.root / 'wscript.exe')},
+            {'arguments': '--installed-record ' + str(self.record_path)}, {'arguments': info['arguments'] + ' "--stop"'},
+            {'working_directory': str(self.root)}, {'icon_path': str(self.root / 'other.ico')},
+            {'icon_index': True}, {'icon_index': 1}, {'show_command': True}, {'show_command': 7},
+            {'description': 'Unrelated workspace'}, {'extra': 'not a property'})
+        for change in variants:
+            with self.subTest(fields=tuple(change)), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_shortcut(info | change, self.record, self.folders, 'desktop', 'start')
+
+    def test_callback_collects_only_bounded_successful_projection_values(self):
+        calls = []
+        def project(item):
+            calls.append(item)
+            return {'owned_id': item}
+        result = smoke.collect_callback(project, [1, 2, 3], 3)
+        self.assertEqual(result, {'successful': True,
+            'values': [{'owned_id': 1}, {'owned_id': 2}, {'owned_id': 3}], 'error': None})
+        self.assertEqual(calls, [1, 2, 3])
+        self.assertEqual(smoke.collect_callback(project, [], 3),
+                         {'successful': True, 'values': [], 'error': None})
+
+    def test_callback_exception_stays_adverse_and_never_exports_exception_text(self):
+        calls = []
+        def fail(item):
+            calls.append(item)
+            if item == 2:
+                raise RuntimeError('DO-NOT-EXPORT-PRIVATE-CALLBACK-TEXT')
+            return {'owned_id': item}
+        result = smoke.collect_callback(fail, [1, 2, 3], 3)
+        self.assertEqual(result, {'successful': False,
+            'values': [{'owned_id': 1}], 'error': 'CALLBACK_EXCEPTION'})
+        self.assertEqual(calls, [1, 2])
+        self.assertNotIn('DO-NOT-EXPORT', json.dumps(result))
+
+    def test_callback_overflow_preserves_partial_values_and_stops_callback_work(self):
+        calls = []
+        def project(item):
+            calls.append(item)
+            return item
+        result = smoke.collect_callback(project, iter((1, 2, 3, 4)), 2)
+        self.assertEqual(result, {'successful': False, 'values': [1, 2], 'error': 'CALLBACK_BOUND'})
+        self.assertEqual(calls, [1, 2])
+
+    def complete_public_fixture(self):
+        """Deliberate synthetic validator fixture, never an actual-run receipt.
+
+        Every required observation is filled explicitly so deleting any tested
+        fact exercises the selected PASS gate, not an earlier unrelated failure.
+        No producer process or native call supplies any of these fictional facts.
+        """
+        value = smoke._new_receipt()
+        value.update(successful=True, safe_code='PASS', stage='COMPLETE', finalized=True)
+        value['installer'].update(requested=True, pid=1234, birth=987654321,
+            original_waited=True, returncode=0, timed_out=False,
+            preconsent_effects_absent=True, workspace_key_contract=True, sendinput_events=72)
+        value['installation'].update(record_sha256='1' * 64, success_receipt_sha256='2' * 64,
+            ack_sha256='3' * 64, initializer_source_attested_original_wait_zero=True,
+            outer_initializer_birth_exit_ledger_available=False, actual_signed_out_profile=True,
+            program_manifest_verified=True, program_profile_preserved=True)
+        value['links'].update(real_com_observations=8, all_four_direct_exe=True, bookends_equal=True)
+        value['runtime'].update(pid=2345, birth=987654322, root_pid=2345, root_birth=987654322,
+            opened_original_handles=1, listener_owned=True, private_record_bound=True,
+            signed_out_html=True, dedicated_browser=True, visible_windows=1,
+            html_sha256='4' * 64, runtime_removed=True,
+            original_waits=[{'pid': 2345, 'birth': 987654322, 'original_waited': True, 'returncode': 0}],
+            durable_profile_unchanged=True, browser_closed=True)
+        value['stop'].update(link_opened=True, returned_handle_available=True, pid=3456, birth=987654323,
+            image_argv_bound=True, confirmation_enter_count=1, completion_enter_count=1,
+            original_waited=True, returncode=0)
+        value['cleanup'].update(handles_closed=True, owned_processes_terminal=True,
+            program_profile_links_retained=True, staging_retained=True,
+            forced_termination_used=False, global_process_census_claimed=False)
+        self.assertTrue(all(item is False for item in value['limits'].values()))
+        return value
+
+    def test_partial_or_cancelled_public_receipt_cannot_claim_pass(self):
+        partial = smoke._new_receipt()
+        smoke.validate_public_receipt(partial)
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(partial, require_pass=True)
+        cancelled = smoke._new_receipt()
+        cancelled.update(safe_code='CANCELLED', stage='CANCELLED', finalized=True)
+        smoke.validate_public_receipt(cancelled)
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(cancelled, require_pass=True)
+        cancelled.update(successful=True, safe_code='PASS', stage='COMPLETE')
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(cancelled)
+
+    def test_public_pass_requires_original_waits_stop_dialogs_and_clean_completion(self):
+        complete = self.complete_public_fixture()
+        smoke.validate_public_receipt(complete, require_pass=True)
+        available_shell_handle = deepcopy(complete)
+        available_shell_handle['runtime'].update(start_shell_handle_available=True,
+            start_shell_wait_completed=True, start_shell_returncode=0)
+        smoke.validate_public_receipt(available_shell_handle, require_pass=True)
+        mutations = (('installer', 'original_waited', False), ('installer', 'returncode', 1),
+            ('installer', 'returncode', False), ('installer', 'timed_out', True),
+            ('installer', 'sendinput_events', 71),
+            ('runtime', 'opened_original_handles', 2), ('runtime', 'pid', None),
+            ('runtime', 'birth', None), ('installation', 'record_sha256', None),
+            ('installation', 'success_receipt_sha256', None), ('installation', 'ack_sha256', None),
+            ('runtime', 'html_sha256', None),
+            ('runtime', 'start_shell_handle_available', True),
+            ('runtime', 'start_shell_wait_completed', True), ('runtime', 'start_shell_returncode', 0),
+            ('runtime', 'original_waits', []),
+            ('runtime', 'original_waits', [{'pid': 2345, 'birth': 987654322,
+                                          'original_waited': False, 'returncode': 0}]),
+            ('stop', 'confirmation_enter_count', 0), ('stop', 'completion_enter_count', 0),
+            ('stop', 'completion_enter_count', 2), ('stop', 'original_waited', False),
+            ('stop', 'returncode', 1), ('cleanup', 'handles_closed', False),
+            ('cleanup', 'owned_processes_terminal', False), ('cleanup', 'forced_termination_used', True))
+        for section, key, replacement in mutations:
+            candidate = deepcopy(complete)
+            candidate[section][key] = replacement
+            with self.subTest(section=section, key=key), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate, require_pass=True)
+
+    def test_public_receipt_rejects_unknown_top_section_and_wait_row_fields(self):
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(smoke._new_receipt() | {'unreviewed': True})
+        for section in ('installer', 'installation', 'links', 'runtime', 'stop', 'cleanup', 'limits'):
+            candidate = smoke._new_receipt()
+            candidate[section]['unreviewed'] = True
+            with self.subTest(section=section), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate)
+        candidate = self.complete_public_fixture()
+        candidate['runtime']['original_waits'][0]['unreviewed'] = True
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(candidate, require_pass=True)
+
+    def test_secondary_failure_preserves_primary_and_exports_only_finite_codes(self):
+        value = smoke._new_receipt()
+        smoke._failure(value, smoke.NativeInstallerSmokeError('PRIMARY_BOUND'))
+        primary = (value['safe_code'], value['primary_class'])
+        smoke._failure(value, RuntimeError('DO-NOT-EXPORT-PRIVATE-SECONDARY-TEXT'), secondary=True)
+        self.assertEqual((value['safe_code'], value['primary_class']), primary)
+        self.assertEqual(value['secondary_codes'], ['NATIVE_CONTROL_UNEXPECTED'])
+        for unused in range(10):
+            smoke._failure(value, smoke.NativeInstallerSmokeError('SECONDARY_BOUND'), secondary=True)
+        self.assertEqual(len(value['secondary_codes']), 8)
+        self.assertEqual((value['safe_code'], value['primary_class']), ('PRIMARY_BOUND', 'NativeInstallerSmokeError'))
+        self.assertIs(value['successful'], False)
+        self.assertNotIn('DO-NOT-EXPORT', json.dumps(value))
+        smoke.validate_public_receipt(value)
+
+    def test_public_pass_requires_exact_runtime_wait_identity_set(self):
+        single = self.complete_public_fixture()
+        smoke.validate_public_receipt(single, require_pass=True)
+        distinct = deepcopy(single)
+        distinct['runtime'].update(root_pid=4567, root_birth=987654324, opened_original_handles=2)
+        runtime_wait = deepcopy(single['runtime']['original_waits'][0])
+        root_wait = {'pid': 4567, 'birth': 987654324, 'original_waited': True, 'returncode': 0}
+        for rows in ([runtime_wait, root_wait], [root_wait, runtime_wait]):
+            candidate = deepcopy(distinct)
+            candidate['runtime']['original_waits'] = deepcopy(rows)
+            smoke.validate_public_receipt(candidate, require_pass=True)
+        wrong_pid = deepcopy(single)
+        wrong_pid['runtime']['original_waits'][0]['pid'] = 9000
+        wrong_birth = deepcopy(single)
+        wrong_birth['runtime']['original_waits'][0]['birth'] = 987654399
+        duplicate = deepcopy(single)
+        duplicate['runtime'].update(original_waits=[deepcopy(runtime_wait), deepcopy(runtime_wait)],
+                                    opened_original_handles=2)
+        missing_root = deepcopy(distinct)
+        missing_root['runtime'].update(original_waits=[deepcopy(runtime_wait)], opened_original_handles=1)
+        conflicting_birth = deepcopy(single)
+        conflicting_birth['runtime'].update(root_birth=987654399, opened_original_handles=2,
+            original_waits=[deepcopy(runtime_wait), {'pid': 2345, 'birth': 987654399,
+                                                   'original_waited': True, 'returncode': 0}])
+        for name, candidate in (('wrong-pid', wrong_pid), ('wrong-birth', wrong_birth),
+                ('duplicate', duplicate), ('omitted-root', missing_root), ('same-pid-conflict', conflicting_birth)):
+            with self.subTest(case=name), self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                smoke.validate_public_receipt(candidate, require_pass=True)
+            self.assertEqual(caught.exception.code, 'NATIVE_PASS_EXACT_RUNTIME_WAIT_IDENTITIES_REQUIRED')
+
+    def test_process_handle_registers_before_recheck_and_cleanup_preserves_primary(self):
+        for recheck in (False, OSError('FICTIONAL_OWNER_OBSERVATION_FAILURE')):
+            for close_ok in (True, False):
+                with self.subTest(observer_raises=isinstance(recheck, OSError), close_ok=close_ok):
+                    ui = object.__new__(smoke._Win32)
+                    ui.ps = object()
+                    ui.cold = SimpleNamespace(_same=Mock(side_effect=[True, recheck]))
+                    ui.kernel = SimpleNamespace(OpenProcess=Mock(return_value=77),
+                                                CloseHandle=Mock(return_value=close_ok))
+                    registered = []
+                    receipt = smoke._new_receipt()
+                    smoke._failure(receipt, smoke.NativeInstallerSmokeError('PRIMARY_HANDLE_BOUND'))
+                    primary = (receipt['safe_code'], receipt['primary_class'])
+                    with self.assertRaises((smoke.NativeInstallerSmokeError, OSError)):
+                        ui.process_handle(1234, 987654321, self.program, registered)
+                    self.assertEqual(registered, [77])
+                    ui.kernel.OpenProcess.assert_called_once_with(0x00100000 | 0x1000, False, 1234)
+                    ui.kernel.CloseHandle.assert_not_called()
+                    smoke._close_owned_handles(ui, registered, receipt)
+                    ui.kernel.CloseHandle.assert_called_once_with(77)
+                    self.assertEqual((receipt['safe_code'], receipt['primary_class']), primary)
+                    self.assertIs(receipt['cleanup']['handles_closed'], close_ok)
+                    self.assertEqual(receipt['secondary_codes'],
+                        [] if close_ok else ['OWNED_KERNEL_HANDLE_CLOSE_REQUIRED'])
+                    smoke.validate_public_receipt(receipt)
+
+    def test_installer_partial_facts_survive_launch_and_observation_faults(self):
+        failed_launch = smoke._new_receipt()
+        def launch_error(*args, **kwargs):
+            self.assertIs(failed_launch['installer']['requested'], True)
+            self.assertIsNone(failed_launch['installer']['pid'])
+            raise OSError('FICTIONAL_LAUNCH_FAILURE')
+        with unittest.mock.patch.object(smoke.subprocess, 'Popen', side_effect=launch_error) as popen:
+            with self.assertRaises(OSError):
+                smoke._start_installer(self.program, {'ROCA_DATA_HOME': str(self.profile)}, failed_launch)
+            popen.assert_called_once()
+        self.assertIs(failed_launch['installer']['requested'], True)
+        self.assertIsNone(failed_launch['installer']['pid'])
+        self.assertIsNone(failed_launch['installer']['birth'])
+        self.assertIs(failed_launch['installer']['original_waited'], False)
+        for fault in ('process', 'birth', 'owner', 'cmdline'):
+            with self.subTest(stage=fault):
+                receipt = smoke._new_receipt()
+                process = SimpleNamespace(pid=131, wait=Mock(), terminate=Mock(), kill=Mock(), returncode=None)
+                def launch(*args, **kwargs):
+                    self.assertIs(receipt['installer']['requested'], True)
+                    self.assertIsNone(receipt['installer']['pid'])
+                    return process
+                with unittest.mock.patch.object(smoke.subprocess, 'Popen', side_effect=launch) as popen:
+                    original = smoke._start_installer(self.program, {'ROCA_DATA_HOME': str(self.profile)}, receipt)
+                    popen.assert_called_once()
+                self.assertIs(original, process)
+                self.assertEqual(receipt['installer']['pid'], 131)
+                owner = SimpleNamespace(create_time=Mock(return_value=123.5),
+                    cmdline=Mock(return_value=[str(self.program), '--install']))
+                ps = SimpleNamespace(Process=Mock(return_value=owner))
+                cold = SimpleNamespace(_same=Mock(return_value=True))
+                if fault == 'process':
+                    ps.Process.side_effect = OSError('FICTIONAL_PROCESS_OBSERVATION_FAILURE')
+                elif fault == 'birth':
+                    owner.create_time.side_effect = OSError('FICTIONAL_BIRTH_OBSERVATION_FAILURE')
+                elif fault == 'owner':
+                    cold._same.return_value = False
+                else:
+                    owner.cmdline.side_effect = OSError('FICTIONAL_COMMAND_OBSERVATION_FAILURE')
+                smoke._failure(receipt, smoke.NativeInstallerSmokeError('PRIMARY_OBSERVATION_BOUND'))
+                primary = (receipt['safe_code'], receipt['primary_class'])
+                with self.assertRaises((smoke.NativeInstallerSmokeError, OSError)) as caught:
+                    smoke._observe_installer(original, self.program, receipt, ps, cold)
+                smoke._failure(receipt, caught.exception, secondary=True)
+                self.assertEqual((receipt['safe_code'], receipt['primary_class']), primary)
+                self.assertIs(receipt['installer']['requested'], True)
+                self.assertEqual(receipt['installer']['pid'], 131)
+                self.assertEqual(receipt['installer']['birth'], 123.5 if fault in ('owner', 'cmdline') else None)
+                self.assertIs(receipt['installer']['original_waited'], False)
+                self.assertIsNone(receipt['installer']['returncode'])
+                self.assertIs(original, process)
+                process.wait.assert_not_called()
+                process.terminate.assert_not_called()
+                process.kill.assert_not_called()
+                smoke.validate_public_receipt(receipt)

@@ -55,6 +55,270 @@ def stop_station(core):
             'Wait before updating, moving or backing up the application folder.')
 
 
+
+class NativeEntryError(RuntimeError):
+    """Finite entry/control errors; never expose a runtime token or private path."""
+
+    def __init__(self, code):
+        allowed = {
+            'NATIVE_ENTRY_ARGUMENTS', 'NATIVE_ENTRY_ENVIRONMENT',
+            'NATIVE_RUNTIME_INVALID', 'NATIVE_RUNTIME_CHANGED',
+            'NATIVE_STOP_RESPONSE', 'NATIVE_STOP_TIMEOUT',
+        }
+        self.code = code if code in allowed else 'NATIVE_STOP_RESPONSE'
+        super().__init__(self.code)
+
+
+def _absolute_entry_path(value):
+    if (not isinstance(value, str) or not value or value != value.strip()
+            or any(ord(char) < 32 for char in value) or '\x7f' in value):
+        raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+    path = Path(value)
+    if not path.is_absolute():
+        raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+    return path
+
+
+def _native_entry_failure(installer=None, error=None, *, stop=False):
+    text = ('Stock & Sleeve could not confirm that this workspace stopped. Use Quit app inside its window, and wait before updating or moving files.'
+            if stop else 'Stock & Sleeve could not verify this installation. Use its original download or installed workspace shortcut.')
+    if installer is not None and not stop:
+        try:
+            text = installer.safe_message(error)
+        except Exception:
+            pass
+    try:
+        message(text, error=True)
+    except Exception:
+        pass
+    return 1, None
+
+
+def _validated_environment(installation):
+    expected = {
+        'ROCA_DATA_HOME': str(installation.profile),
+        'ROCA_STATION_PORT': str(installation.port),
+    }
+    environment = installation.environment
+    if (type(environment) is not dict or environment != expected
+            or type(installation.port) is not int or not 0 < installation.port < 65536
+            or not installation.profile.is_absolute()):
+        raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+    # Set precisely these two validated entries. No READY/auth/session marker is
+    # created or inferred; genuine provision/SUCCESS validation is installer-owned.
+    return expected
+
+
+def _closed_json(raw):
+    import json
+    def object_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError()
+            result[key] = value
+        return result
+    return json.loads(raw.decode('utf-8', errors='strict'), object_pairs_hook=object_pairs)
+
+
+def _runtime_stamp(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns, getattr(info, 'st_file_attributes', 0))
+
+
+def _read_installed_runtime(installation):
+    """Read only this validated profile's bounded private runtime control record."""
+    import re
+    import stat
+    path = installation.profile / 'station_data' / 'runtime.json'
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise NativeEntryError('NATIVE_RUNTIME_INVALID') from None
+    try:
+        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
+                or getattr(before, 'st_file_attributes', 0) & 0x400
+                or not 0 < before.st_size <= 4096):
+            raise ValueError()
+        with path.open('rb') as stream:
+            if _runtime_stamp(os.fstat(stream.fileno())) != _runtime_stamp(before):
+                raise ValueError()
+            raw = stream.read(4097)
+            if _runtime_stamp(os.fstat(stream.fileno())) != _runtime_stamp(before):
+                raise ValueError()
+        if (len(raw) != before.st_size
+                or _runtime_stamp(path.lstat()) != _runtime_stamp(before)):
+            raise ValueError()
+        record = _closed_json(raw)
+        keys = {'instance', 'shutdownToken', 'port', 'version', 'pid', 'build'}
+        if (type(record) is not dict or set(record) != keys
+                or type(record['port']) is not int or record['port'] != installation.port
+                or type(record['pid']) is not int or record['pid'] <= 0
+                or type(record['instance']) is not str
+                or re.fullmatch('[a-f0-9]{48}', record['instance']) is None
+                or type(record['shutdownToken']) is not str
+                or re.fullmatch('[a-f0-9]{64}', record['shutdownToken']) is None
+                or type(record['version']) is not str or not 0 < len(record['version']) <= 64
+                or any(ord(char) < 32 for char in record['version'])
+                or record['build'] != 'package:' + installation.build_id):
+            raise ValueError()
+        return record
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        raise NativeEntryError('NATIVE_RUNTIME_INVALID') from None
+
+
+def _installed_runtime_request(record, path, data, expected_status):
+    """Exact existing HTTP protocol, bounded and no proxy/redirect/environment URL."""
+    import json
+    import urllib.request
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, request, file, code, message, headers, newurl):
+            return None
+
+    if (type(record) is not dict or type(record.get('port')) is not int
+            or not 0 < record['port'] < 65536
+            or type(record.get('shutdownToken')) is not str):
+        raise NativeEntryError('NATIVE_STOP_RESPONSE')
+    if ((path, data is None, expected_status) not in
+            (('/api/runtime', True, 200), ('/api/shutdown', False, 202))):
+        raise NativeEntryError('NATIVE_STOP_RESPONSE')
+    if data is not None and data != {'token': record['shutdownToken']}:
+        raise NativeEntryError('NATIVE_STOP_RESPONSE')
+    raw = None if data is None else json.dumps(data, sort_keys=True,
+        separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+    request = urllib.request.Request(
+        'http://127.0.0.1:' + str(record['port']) + path, data=raw,
+        method='GET' if data is None else 'POST',
+        headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+    )
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with opener.open(request, timeout=3) as response:
+            if response.status != expected_status:
+                raise ValueError()
+            length = response.headers.get('Content-Length')
+            if length is not None and (not length.isascii() or not length.isdigit()
+                    or not 0 < int(length) <= 4096):
+                raise ValueError()
+            body = response.read(4097)
+            if not 0 < len(body) <= 4096 or length is not None and len(body) != int(length):
+                raise ValueError()
+            value = _closed_json(body)
+        if type(value) is not dict:
+            raise ValueError()
+        return value
+    except Exception:
+        raise NativeEntryError('NATIVE_STOP_RESPONSE') from None
+
+
+def _stop_installed(installation):
+    """Authenticate only this installed instance; no core import, process kill or census.
+
+    Runtime removal is the existing graceful-shutdown completion witness. This
+    function does not claim a kernel process-wait or global process cleanup.
+    """
+    record = _read_installed_runtime(installation)
+    if record is None:
+        message('No background station is running for this installed workspace.')
+        return 0
+    status = _installed_runtime_request(record, '/api/runtime', None, 200)
+    if (set(status) != {'instance', 'version', 'build', 'stopping'}
+            or status.get('instance') != record['instance']
+            or status.get('version') != record['version']
+            or status.get('build') != record['build']
+            or type(status.get('stopping')) is not bool):
+        raise NativeEntryError('NATIVE_STOP_RESPONSE')
+    if not message('Save your card edits and close the Stock & Sleeve window before stopping.\n\n'
+                   'Stop this installed workspace? Accepted work will finish first.', confirm=True):
+        return 2
+    # Re-read the exact private ownership before sending its shutdown capability.
+    if _read_installed_runtime(installation) != record:
+        raise NativeEntryError('NATIVE_RUNTIME_CHANGED')
+    if not status['stopping']:
+        result = _installed_runtime_request(record, '/api/shutdown',
+                                            {'token': record['shutdownToken']}, 202)
+        if result != {'status': 'stopping'}:
+            raise NativeEntryError('NATIVE_STOP_RESPONSE')
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        current = _read_installed_runtime(installation)
+        if current is None:
+            message('Stock & Sleeve has stopped. Saved receipts and settings are kept.')
+            return 0
+        if current != record:
+            raise NativeEntryError('NATIVE_RUNTIME_CHANGED')
+        time.sleep(.25)
+    raise NativeEntryError('NATIVE_STOP_TIMEOUT')
+
+
+def _native_entry(arguments):
+    """Return (exit_code, install) before any core import; None code continues."""
+    arguments = list(arguments)
+    running = Path(sys.executable)
+    installer = None
+    try:
+        if '--installed-record' in arguments:
+            if (len(arguments) not in (2, 3) or arguments[0] != '--installed-record'
+                    or arguments[1].startswith('--')
+                    or len(arguments) == 3 and arguments[2] != '--stop'):
+                return 2, None
+            record = _absolute_entry_path(arguments[1])
+            import station_installer as installer
+            installation = installer.validate_installed_record(record, running)
+            environment = _validated_environment(installation)
+            for key, value in environment.items():
+                os.environ[key] = value
+            if len(arguments) == 3:
+                return _stop_installed(installation), None
+            return None, installation
+        if '--install' in arguments:
+            if (len(arguments) not in (1, 2) or arguments[0] != '--install'
+                    or len(arguments) == 2 and arguments[1].startswith('--')):
+                return 2, None
+            root = _absolute_entry_path(arguments[1]) if len(arguments) == 2 else running.parent.parent
+            import station_installer as installer
+            # Explicit CLI and automatic prompt have the same verified package
+            # and exact six-key NativeInstall marker boundary.
+            installer.validate_distribution(root, running_executable=running)
+            result = installer.run_install_wizard(root, running_executable=running)
+            return (result if type(result) is int and result in (0, 1, 2) else 1), None
+        if '--stop' in arguments:
+            # Preserve the shipped VBS launcher's explicit-profile stop path.
+            # It retains stop_station's existing authenticated runtime behavior.
+            if arguments != ['--stop'] or 'ROCA_DATA_HOME' not in os.environ:
+                return 2, None
+            _absolute_entry_path(os.environ['ROCA_DATA_HOME'])
+            return None, None
+        # Explicit profile or CLI use is legacy/application intent, never an
+        # implicit installer prompt. This includes the existing self-check mode.
+        if arguments or 'ROCA_DATA_HOME' in os.environ:
+            return None, None
+        if (getattr(sys, 'frozen', False) is not True
+                or running.name.casefold() != 'stockandsleeve.exe'
+                or running.parent.name.casefold() != 'stockandsleeve'):
+            return None, None
+        root = running.parent.parent
+        if os.path.lexists(root / 'native-install.json'):
+            # Installed program metadata is not a distribution prompt marker.
+            return None, None
+        if not os.path.lexists(root / 'NativeInstall.json'):
+            return None, None
+        import station_installer as installer
+        installer.validate_distribution(root, running_executable=running)
+        result = installer.run_install_wizard(root, running_executable=running)
+        return (result if type(result) is int and result in (0, 1, 2) else 1), None
+    except Exception as error:
+        if isinstance(error, NativeEntryError):
+            return _native_entry_failure(stop=error.code in {
+                'NATIVE_RUNTIME_INVALID', 'NATIVE_RUNTIME_CHANGED',
+                'NATIVE_STOP_RESPONSE', 'NATIVE_STOP_TIMEOUT',
+            })
+        return _native_entry_failure(installer, error)
+
+
 def main():
     # Explicit installer-only new-profile mode is noninteractive and never
     # upgrades an existing profile. Its completion file is the installer ACK.
@@ -67,6 +331,9 @@ def main():
         except Exception:
             return 1
         return 0
+    entry_code, installation = _native_entry(sys.argv[1:])
+    if entry_code is not None:
+        return entry_code
     # Check mode exits before logging, store initialization, migrations or networking.
     if '--self-check' in sys.argv[1:]:
         import argparse

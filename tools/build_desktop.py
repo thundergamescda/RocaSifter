@@ -74,7 +74,9 @@ def build_command(output_directory=None,build_manifest=None):
         command += ['--add-data',f'{build_manifest}:.']
     # Edition tracker is imported dynamically by the service.
     command += ['--collect-all', 'reportlab', '--collect-all', 'certifi',
-                '--hidden-import', 'credit_tracker', str(ROOT / 'station_desktop.py')]
+                '--hidden-import', 'credit_tracker',
+                '--hidden-import', 'station_installer', '--hidden-import', 'station_windows_shell',
+                str(ROOT / 'station_desktop.py')]
     return command
 
 
@@ -109,7 +111,8 @@ def main():
                                     'build_id':build_id,'input_sha256':inputs,
                                     'reviewed_build_environment':environment,
                                     'build_environment_policy':BUILD_ENVIRONMENT_POLICY,
-                                    'native_warning_policy':'unresolved-native-libraries-rejected-v1'},indent=2)+'\n',encoding='utf-8')
+                                    'native_warning_policy':'unresolved-native-libraries-rejected-v1',
+                                    'native_installer_protocol':'stock-and-sleeve.native-install-entry.v1'},indent=2)+'\n',encoding='utf-8')
     print('Build environment policy:', BUILD_ENVIRONMENT_POLICY, flush=True)
     run_compiler(build_command(args.output_directory,manifest), compiler_environment)
     if build_input_hashes(ROOT)!=inputs:
