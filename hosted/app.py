@@ -12,7 +12,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from .auth import Auth,PasswordChangeError
 from .database import Database
-from .ledger import Ledger
+from .ledger import Ledger,AdjustmentResolutionError,ADJUSTMENT_RESOLUTION_BODY_LIMIT
 from .credit_authority import CreditAuthorityError
 from .staff_authority import StaffAuthorityError
 from .staff_password_recovery import register_staff_password_recovery
@@ -44,6 +44,9 @@ def create_app(config=None,*,database=None,square_transport=None):
                       SQUARE_WEBHOOK_SIGNATURE_KEY=os.environ.get('SQUARE_WEBHOOK_SIGNATURE_KEY',''))
     app.config['RECEIVING_WRITES_ENABLED']=os.environ.get('RECEIVING_WRITES_ENABLED','').lower()=='true'
     app.config.update(CLEANUP_OBSERVER_ENABLED=False,CLEANUP_OBSERVER_ALLOWED_ENVIRONMENTS=('production',))
+    # Creation requires explicit reviewed rollout to all serving workers. OFF
+    # never bypasses or deletes an already-durable no-effect barrier.
+    app.config['ADJUSTMENT_RESOLUTION_ENABLED']=False
     app.config.update(POS_CREDIT_DISCOVERY_ENABLED=os.environ.get('SS_POS_CREDIT_DISCOVERY_ENABLED')=='1',
                       RECONCILIATION_ENABLED=os.environ.get('SS_RECONCILIATION_ENABLED')=='1',
                       POS_CREDIT_RECONCILIATION_ENABLED=os.environ.get('SS_POS_CREDIT_RECONCILIATION_ENABLED')=='1')
@@ -117,6 +120,7 @@ def create_app(config=None,*,database=None,square_transport=None):
             result['code']=error.code
             result['sign_in_required']=error.sign_in_required
         if isinstance(error,(EnrollmentError,CleanupObserverError)):result['code']=error.code
+        if isinstance(error,AdjustmentResolutionError):result['code']=error.code
         if request.path.startswith('/api/pos-discovery/'):
             result['code']=getattr(error,'code','discovery_request_unconfirmed')
         if request.path=='/api/auth/password/change':
@@ -391,7 +395,36 @@ def create_app(config=None,*,database=None,square_transport=None):
 
     @app.post('/api/credit/customers/<uuid:customer_id>/adjust')
     @authenticated
-    def adjust(customer_id):return jsonify(ledger.adjust(g.actor,customer_id,body()))
+    def adjust(customer_id):
+        values=request.headers.getlist('X-SS-Adjustment-Resolution-Protocol')
+        # Ambiguous/legacy callers receive retention-safe503 only if a barrier
+        # exists. A capability header grants no authority or implicit consent.
+        protocol='1' if values==['1'] else None
+        return jsonify(ledger.adjust(g.actor,customer_id,body(),resolution_protocol=protocol))
+
+    @app.post('/api/credit/customers/<uuid:customer_id>/adjustments/<original_key>/resolution')
+    @authenticated
+    def adjustment_resolution(customer_id,original_key):
+        protocol=request.headers.getlist('X-SS-Adjustment-Resolution-Protocol')
+        consent=request.headers.getlist('X-SS-Confirm-No-Effect')
+        if protocol!=['1'] or consent not in (['0'],['1']) or request.args:
+            raise AdjustmentResolutionError('Send one exact resolution protocol and explicit no-effect consent value.',400)
+        def pairs(entries):
+            result={}
+            for key,value in entries:
+                if key in result:raise ValueError()
+                result[key]=value
+            return result
+        def invalid(value):raise ValueError()
+        raw=request.get_data(cache=False)
+        if not 0<len(raw)<=ADJUSTMENT_RESOLUTION_BODY_LIMIT:
+            raise AdjustmentResolutionError('The saved adjustment exceeds its supported request bounds.',413)
+        try:original=json.loads(raw.decode('utf-8'),object_pairs_hook=pairs,parse_constant=invalid)
+        except (ValueError,TypeError,UnicodeError,RecursionError):
+            raise AdjustmentResolutionError('Send the exact saved adjustment JSON without duplicate fields.',400) from None
+        wire=ledger.resolve_adjustment(g.actor,customer_id,original_key,original,
+            confirm_no_effect=consent==['1'],creation_enabled=app.config.get('ADJUSTMENT_RESOLUTION_ENABLED') is True)
+        return Response(wire,mimetype='application/json')
 
     @app.post('/api/credit/customers/<uuid:customer_id>/reserve')
     @authenticated

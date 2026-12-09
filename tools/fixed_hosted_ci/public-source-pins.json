@@ -1,51 +1,43 @@
 {
   "format": "stock-and-sleeve:coherent-selected-public279-source-pins:v1",
-  "status": "HELD_BACKEND846_ECONOMIC_HELPER_SOURCE_ONLY_UNRUN",
-  "source_count": 292,
+  "status": "SOURCE_ONLY_GI01_862_REQUIRES_INDEPENDENT_REVIEW",
+  "source_count": 293,
   "selection": {
-    "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
-    "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
-    "public_count": 292,
-    "runtime_count": 298,
+    "basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
+    "basis_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+    "public_count": 293,
+    "runtime_count": 299,
     "private_selected_delta_paths": [
-      "test_hosted_pos_discovery_postgres.py"
+      "hosted/ledger.py",
+      "hosted/app.py",
+      "hosted/privacy.py",
+      "test_hosted_privacy_postgres.py",
+      "test_hosted_adjustment_resolution_postgres.py",
+      "station_cloud.py",
+      "station_server.py",
+      "test_station_cloud.py",
+      "tools/test_cloud_races.py"
     ],
-    "new_paths": [],
+    "new_paths": [
+      "test_hosted_adjustment_resolution_postgres.py"
+    ],
     "fresh_native_acceptance": "UNRUN",
-    "source_record": {
-      "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
-      "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
-      "path": "test_hosted_pos_discovery_postgres.py",
-      "before": {
-        "bytes": 71063,
-        "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
-        "git_blob_sha1": "37cd9b81ef9604dc64dd8ac99839554b6ac0b48b"
-      },
-      "after": {
-        "bytes": 71427,
-        "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
-        "git_blob_sha1": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b"
-      },
-      "source_package": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-discovery-economic-snapshot-source-candidate-20261204-r1\\SOURCE_REVIEW_PACKAGE.json",
-        "pin": {
-          "bytes": 4106,
-          "sha256": "c64a219fe2171c24c02e0eac81dd9683729f99d2f413a4f20671579708445481",
-          "git_blob_sha1": "6bce39ac91d249ee6a63a069a306359b9160adc2"
-        }
-      },
-      "source_peer_review": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_DISCOVERY_ECONOMIC_SNAPSHOT_SOURCE_REVIEW_20261204_r1.json",
-        "pin": {
-          "bytes": 3710,
-          "sha256": "a0e342801b135c1eb828fc1023cb0a48de2d53f27cb59038cd15f88df0cd5688",
-          "git_blob_sha1": "090b93e73224fb04f7fce5beafc1749da8c4a2bc"
-        }
-      },
-      "case_IDs_and_all16_bodies": "Exact; only non-case helper changes",
-      "runtime": "UNRUN",
-      "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
-      "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
+    "actual_basis_map": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\current-f437-canonical-gi01-source-composition-20261208-r1\\ROOT_CURRENT_716_SELECTION_AND_BASIS_ERRATUM.json",
+      "bytes": 111512,
+      "sha256": "6d0ebfaec0db58eae4619dde6c37be26efd2bdab235ad71443420d2418d0c98e"
+    },
+    "current_existing_repins": 18,
+    "current_passive_repins": 10,
+    "effective_shared_overlay_repins": 8,
+    "new_case_source": {
+      "path": "test_hosted_adjustment_resolution_postgres.py",
+      "bytes": 49129,
+      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
+      "git_blob": "455fefce271469f8607d7abd5fac7b4899c5c6a6",
+      "source_origin": "effective_GI01_backend_R2_new",
+      "historical_sha256": null,
+      "historical_byte_exact": false
     }
   },
   "origins": {
@@ -139,11 +131,11 @@
     {
       "path": "distribution_notices.py",
       "bytes": 7130,
-      "sha256": "1b10bc1d0da1bc9e3517ff68a0caba906e6cd715215b7aeb3eaf30de7b66e091",
-      "git_blob": "8409afb6c08d3fef110254b784224f15b1c03247",
-      "source_origin": "backend8e6d",
+      "sha256": "44fabc5011915c7ab61c2e3c347bea4102bbad9741493f01a78704891b16e686",
+      "git_blob": "ae2f603ee86df77cc0f345a54b7cb0c89635af30",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "1b10bc1d0da1bc9e3517ff68a0caba906e6cd715215b7aeb3eaf30de7b66e091",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "hosted_labels.py",
@@ -174,10 +166,10 @@
     },
     {
       "path": "hosted/app.py",
-      "bytes": 33301,
-      "sha256": "78387925ec874fc872f75d49c60fcfc804935b89fad542aaee9d4066e41398a4",
-      "git_blob": "2f508001859a2885f83f2685938b17c576a7b466",
-      "source_origin": "Current c898 plus exact independently reviewed POS23_R2",
+      "bytes": 35493,
+      "sha256": "fc291380eec0e5f08b258a0788a2940bb3c633c717a8c2f2ac58c2a38b85304e",
+      "git_blob": "ed4ce3e1a9b8b3fa78e4fc567a18be74f74d35de",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "bdf52a4eaf877f063dbc748502c93cf08717b920f17d6174f59a333194ee1e72",
       "historical_byte_exact": false,
       "pre846_bytes": 31162,
@@ -353,10 +345,10 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10916,
-      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a",
-      "git_blob": "f3dab1f5c95acde303df6db85e33da207b48f71b",
-      "source_origin": "POS_PRODUCT_R4",
+      "bytes": 31405,
+      "sha256": "e9af1b9688a307ab32f211128a5abec5957e7f301b36d70343d7cc1fc1450230",
+      "git_blob": "936eac23071a84b30a4a6d2436f5f752e62052c3",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "7ecd9d6442fc42be8ac35f98183f54ce3a023c4563ce4434dff723d9bfffaca6",
       "historical_byte_exact": false,
       "previous_public_pin": {
@@ -432,10 +424,10 @@
     },
     {
       "path": "hosted/privacy.py",
-      "bytes": 55276,
-      "sha256": "8cb6808175f605d81e0f24c1705fef4c2489c07aec92eaba975fb419646ee3b5",
-      "git_blob": "53f1d0eda2370122038737cfee97dc4a5a944a50",
-      "source_origin": "Current c898 plus exact independently reviewed POS23_R2",
+      "bytes": 56491,
+      "sha256": "36eeb857cea2761d28895750a0e40c258c94bb9ce0e0e13141444887af982761",
+      "git_blob": "8536d9a9c00b78ada9d620b4de93999259c2cf09",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "fe63b22f03e5881105830770c4ba696f7b910cf0122600166f4b54bc9aad4ab3",
       "historical_byte_exact": false,
       "previous_public_pin": {
@@ -955,12 +947,12 @@
     },
     {
       "path": "roca_to_square.py",
-      "bytes": 39052,
-      "sha256": "53555140c0001297ed5a391fcf88c2b62551e9ade52ef8da7a3ca82b37005d4e",
-      "git_blob": "16b552caa7f2aaf1e45a450f0b1373a890c5589f",
-      "source_origin": "backend8e6d",
+      "bytes": 37597,
+      "sha256": "f87711c32cfbbc9fac692eb43420490852bb9f9750a434e17054ad0dec6d82dd",
+      "git_blob": "ab0ed0490e07d7ca06485930129f676436b423c9",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "53555140c0001297ed5a391fcf88c2b62551e9ade52ef8da7a3ca82b37005d4e",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "roca_update.py",
@@ -1000,10 +992,10 @@
     },
     {
       "path": "station_cloud.py",
-      "bytes": 95694,
-      "sha256": "9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3",
-      "git_blob": "56ba746f20e632faf32096932a7ac290e270965f",
-      "source_origin": "Current c898 plus exact independently reviewed auth_product_R4",
+      "bytes": 108671,
+      "sha256": "6d89c28dfebd7c8ebec24df694b1a2449c73c3067e9d303d364f7ee6305b6f9f",
+      "git_blob": "78f81c59d3f6ba369ded963d047285fb62a34a94",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "9817aff4231d1fa4052ab2f0b706ecb73161092164706d40529ec439787f6875",
       "historical_byte_exact": false,
       "pre846_bytes": 71634,
@@ -1012,12 +1004,12 @@
     },
     {
       "path": "station_desktop.py",
-      "bytes": 5038,
-      "sha256": "886554b87adf5b7af84a11f95b6640fa7941253db6dfe5a4503431ffb4a4808b",
-      "git_blob": "f3caa0767117313049a510ddc2ace9ab781ac66d",
-      "source_origin": "backend8e6d",
+      "bytes": 5513,
+      "sha256": "53cea18f27ff93cb85ea5b9d791752f3badd528bb051e6935ac04852c8df9bce",
+      "git_blob": "4a5d1a2631d4f34b4a93bd1a377dfcd5d2cf7162",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "886554b87adf5b7af84a11f95b6640fa7941253db6dfe5a4503431ffb4a4808b",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "station_diagnostics.py",
@@ -1220,10 +1212,10 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 41478,
-      "sha256": "0df7255ec43ddc107cbc0644654a88936665b497d574fefe4861c7d3f194cd28",
-      "git_blob": "10da41afe915bd755c784247be5392ee330c4dc3",
-      "source_origin": "Current c898 plus exact independently reviewed auth_product_R4",
+      "bytes": 42703,
+      "sha256": "3902d71812b8071b410776a7a4592942c00e8e4d9d0130c91ae11f15ca445044",
+      "git_blob": "6f8625849a49dd4a7c9c200913d4c93230b1e62f",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "81d240af7bb07a686028c3931eccf010105c3ea1606f9979f43fcce678051f5c",
       "historical_byte_exact": false,
       "previous_public_pin": {
@@ -1301,12 +1293,12 @@
     },
     {
       "path": "test_build_environment.py",
-      "bytes": 5588,
-      "sha256": "cb567336ce010a9b7159c5e1add1a53ceac00be7d2dcc5bfb61227e081ffaed1",
-      "git_blob": "fd4b8b7385187c66d99cdc56220ec93498a21cd9",
-      "source_origin": "backend8e6d",
+      "bytes": 5875,
+      "sha256": "d79349c735e7ef18e95f90c14447ae3346208658d6de28ff6dd7e9554c71282c",
+      "git_blob": "d88d22fba3dcd62cd54b47296ed529b63ba2bddf",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "cb567336ce010a9b7159c5e1add1a53ceac00be7d2dcc5bfb61227e081ffaed1",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "test_catalog_receive.py",
@@ -1344,11 +1336,11 @@
     {
       "path": "test_distribution_notices.py",
       "bytes": 10044,
-      "sha256": "9ae4e7cc63ea9d31953990039b7529c55c6eee418895216639e9725a770972c1",
-      "git_blob": "a7d53abf7a68395a79c0b6d524586ce5491b7697",
-      "source_origin": "backend8e6d",
+      "sha256": "b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e",
+      "git_blob": "e4c1ca805bb39ff96118535fc0e0a4d0e9c2e8e2",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "9ae4e7cc63ea9d31953990039b7529c55c6eee418895216639e9725a770972c1",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "test_hosted_auth_abuse.py",
@@ -1583,10 +1575,10 @@
     },
     {
       "path": "test_hosted_privacy_postgres.py",
-      "bytes": 53281,
-      "sha256": "87a2837614f3e72ce5220629bf2350d401913ecf6a1aa9f14638f93a58b79979",
-      "git_blob": "89b9c0e64422eb0da1637229cb83745d1dba609a",
-      "source_origin": "POS_TEST_R2",
+      "bytes": 60681,
+      "sha256": "4075c93d0dcdb9d4123d611a5bee152e7a37c5987768659b975e3d44b1335c5f",
+      "git_blob": "d0287fda29622fab928a551ebc3f824409e0053f",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "d977df9f8d9aa04eeb5680180aa1b3a9fc4b2832a517b961044c4907e87a5662",
       "historical_byte_exact": false,
       "previous_public_pin": {
@@ -2009,11 +2001,11 @@
     {
       "path": "test_notice_packaging.py",
       "bytes": 8455,
-      "sha256": "c0d85d61e24871db240404b564b2650b41593dd7d4f8f6423932f20dffc4a2d4",
-      "git_blob": "21eacc457881faea1de084fdebc63c52497dfe26",
-      "source_origin": "backend8e6d",
+      "sha256": "1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6",
+      "git_blob": "c31010fcc7bf42bc534ced5a1e0f5cbb33173852",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "c0d85d61e24871db240404b564b2650b41593dd7d4f8f6423932f20dffc4a2d4",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "test_owner_enrollment_fixtures.py",
@@ -2026,12 +2018,12 @@
     },
     {
       "path": "test_package_preview.py",
-      "bytes": 25030,
-      "sha256": "1b3af1e8322ebc5ba04ef0d168300a283f7993df9261f00f74adbf2f0d31ab1d",
-      "git_blob": "6beccfd6d5508f50eeb0b0f783fbb22770fc8c21",
-      "source_origin": "backend8e6d",
+      "bytes": 30884,
+      "sha256": "a470d3fd60cfdb942a4847b8ffb2212a8c4eb0c04538b629a7443878ba20e4f6",
+      "git_blob": "019fa96942e109e50ee912d3bbe685510c08851b",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "1b3af1e8322ebc5ba04ef0d168300a283f7993df9261f00f74adbf2f0d31ab1d",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "test_price_variations.py",
@@ -2146,10 +2138,10 @@
     },
     {
       "path": "test_station_cloud.py",
-      "bytes": 46769,
-      "sha256": "ff2f7fbe2d01f0a590aaa2c04ee9ab29a1514eec3af0a55ac3f0f667ad9b6de4",
-      "git_blob": "2b33cb8a5869ede0aa3f015d8cdcd13234b25bc8",
-      "source_origin": "Current c898 plus exact independently reviewed corrected_auth_test6",
+      "bytes": 75580,
+      "sha256": "1133cc43bddaf7696d5abbf0af75d0707714c06d91e6a9efd04cacbed382e2bc",
+      "git_blob": "03d66c9d788f83091b872b9e86d17e2f7347b1db",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "646d11d3309198a40507ee890020a82fafc2a1416ed26d1a75efa87012863f1b",
       "historical_byte_exact": false,
       "pre846_bytes": 20986,
@@ -2276,12 +2268,12 @@
     },
     {
       "path": "tools/build_desktop.py",
-      "bytes": 6685,
-      "sha256": "85db284457593e92c70e5007b3f61352cec667b14854c3d4441b0de1aec5b7f0",
-      "git_blob": "225929f1ce10eff4cf2dad766467e52a12448a98",
-      "source_origin": "backend8e6d",
+      "bytes": 7029,
+      "sha256": "fbf8e3a6daef282d6e008d9a0a138b7b856499dee0a98d2346200db121b08b45",
+      "git_blob": "5b4d8f616c410ef3d8b2882375090fa70d8ccbf3",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "85db284457593e92c70e5007b3f61352cec667b14854c3d4441b0de1aec5b7f0",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "tools/build_operator_manual.py",
@@ -2483,12 +2475,12 @@
     },
     {
       "path": "tools/package_preview.py",
-      "bytes": 22809,
-      "sha256": "a687957ef6f6d908b4a22661eefa721535b984c8d87a218a8453b3c6efb63502",
-      "git_blob": "75e60165ac366ec22f8703b775840cebcbaa404a",
-      "source_origin": "backend8e6d",
+      "bytes": 22785,
+      "sha256": "653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c",
+      "git_blob": "159d213897d1559101ece44acb8dc8adbac98f93",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "a687957ef6f6d908b4a22661eefa721535b984c8d87a218a8453b3c6efb63502",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "tools/pg_logical_restore_drill.py",
@@ -2501,12 +2493,12 @@
     },
     {
       "path": "tools/pilot_installer.ps1",
-      "bytes": 14101,
-      "sha256": "a1538cae8c6dcce866583b35e96187efb0e36277d804a560677262869d02bed6",
-      "git_blob": "f81bc5d19268150468de684ea4b4f4d63ce5219d",
-      "source_origin": "backend8e6d",
+      "bytes": 17696,
+      "sha256": "82f7db85ef7fc57271ff94b9fde5a8c7c5a7b3082d15f7d7f1aace9257c82679",
+      "git_blob": "70bde336fd306b1ea17b3d0df04c1cc0875a2d0b",
+      "source_origin": "actual_f437_current_passive",
       "historical_sha256": "a1538cae8c6dcce866583b35e96187efb0e36277d804a560677262869d02bed6",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "tools/playwright-1.64.1-seccomp.json",
@@ -2591,10 +2583,10 @@
     },
     {
       "path": "tools/test_cloud_races.py",
-      "bytes": 44533,
-      "sha256": "2f2097b3c63654657609c87a81aa0f5f4d301fed09cc5e5556ad043a2df1c704",
-      "git_blob": "066424f9a96f06478aec48bd665b9f1edede886c",
-      "source_origin": "Current c898 plus exact independently reviewed corrected_auth_test6",
+      "bytes": 69559,
+      "sha256": "7ab9967fd7f980b9bbeabcfc0c3a605ab52eb4534d2e7669741a425d0859572c",
+      "git_blob": "3ac917468b43a3546f5a7697f82eb1484c398d26",
+      "source_origin": "effective_GI01_R2_client_R2_R3",
       "historical_sha256": "0269405856f7d145bbea72efd244c58d24b889e42ba9098081756c9411359871",
       "historical_byte_exact": false,
       "pre846_bytes": 12278,
@@ -2883,6 +2875,15 @@
       "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
       "git_blob": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b",
       "source_origin": "Current19e source plus independently reviewed economic helper5a3",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    },
+    {
+      "path": "test_hosted_adjustment_resolution_postgres.py",
+      "bytes": 49129,
+      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
+      "git_blob": "455fefce271469f8607d7abd5fac7b4899c5c6a6",
+      "source_origin": "effective_GI01_backend_R2_new",
       "historical_sha256": null,
       "historical_byte_exact": false
     }
@@ -3546,5 +3547,95 @@
     "runtime": "UNRUN",
     "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
     "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
+  },
+  "historical_pre_GI01_selection": {
+    "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+    "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
+    "public_count": 292,
+    "runtime_count": 298,
+    "private_selected_delta_paths": [
+      "test_hosted_pos_discovery_postgres.py"
+    ],
+    "new_paths": [],
+    "fresh_native_acceptance": "UNRUN",
+    "source_record": {
+      "basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+      "basis_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
+      "path": "test_hosted_pos_discovery_postgres.py",
+      "before": {
+        "bytes": 71063,
+        "sha256": "d0c502520c2076dad6fbaa5236bfaf8e2cb8f07c6c93052daebae2053c73341a",
+        "git_blob_sha1": "37cd9b81ef9604dc64dd8ac99839554b6ac0b48b"
+      },
+      "after": {
+        "bytes": 71427,
+        "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c",
+        "git_blob_sha1": "d28c085410eec8d6b47cf7aea2760b65b73e8c5b"
+      },
+      "source_package": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-discovery-economic-snapshot-source-candidate-20261204-r1\\SOURCE_REVIEW_PACKAGE.json",
+        "pin": {
+          "bytes": 4106,
+          "sha256": "c64a219fe2171c24c02e0eac81dd9683729f99d2f413a4f20671579708445481",
+          "git_blob_sha1": "6bce39ac91d249ee6a63a069a306359b9160adc2"
+        }
+      },
+      "source_peer_review": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\INDEPENDENT_DISCOVERY_ECONOMIC_SNAPSHOT_SOURCE_REVIEW_20261204_r1.json",
+        "pin": {
+          "bytes": 3710,
+          "sha256": "a0e342801b135c1eb828fc1023cb0a48de2d53f27cb59038cd15f88df0cd5688",
+          "git_blob_sha1": "090b93e73224fb04f7fce5beafc1749da8c4a2bc"
+        }
+      },
+      "case_IDs_and_all16_bodies": "Exact; only non-case helper changes",
+      "runtime": "UNRUN",
+      "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
+      "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
+    }
+  },
+  "current_f437_GI01_atomic_terminal_862": {
+    "status": "HELD_SOURCE_ONLY_ALL_NEW_SYNTAX_IMPORT_SQL_RUNTIME_UNRUN",
+    "basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
+    "basis_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+    "PG": 701,
+    "PG_modules": 43,
+    "units": 161,
+    "unit_groups": 12,
+    "total": 862,
+    "public": 293,
+    "runtime": 299,
+    "foundations": 6,
+    "controls": 18,
+    "context": 318,
+    "self_inclusive_COPY": 319,
+    "old685_relative_order_retained": true,
+    "old161_units_exact": true,
+    "new_GIRPG": 12,
+    "new_privacy": 4,
+    "raw_source_repin_paths": [
+      "distribution_notices.py",
+      "hosted/app.py",
+      "hosted/ledger.py",
+      "hosted/privacy.py",
+      "roca_to_square.py",
+      "station_cloud.py",
+      "station_desktop.py",
+      "station_server.py",
+      "test_build_environment.py",
+      "test_distribution_notices.py",
+      "test_hosted_privacy_postgres.py",
+      "test_notice_packaging.py",
+      "test_package_preview.py",
+      "test_station_cloud.py",
+      "tools/build_desktop.py",
+      "tools/package_preview.py",
+      "tools/pilot_installer.ps1",
+      "tools/test_cloud_races.py"
+    ],
+    "new_path": "test_hosted_adjustment_resolution_postgres.py",
+    "no_old_scope_reuse": true,
+    "public_basis_mean": "Actual f437 canonical is the passive before basis. Only explicitly pinned private GI01 backendR2/clientR2+R3 afterimages alter those product leaves. This is not an actual published716 or execution claim.",
+    "source_scope": "Product afterimages remain unchanged by this test-control author. Root independent product source closure/current canonical and fresh native scope remain separate."
   }
 }

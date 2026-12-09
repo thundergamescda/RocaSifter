@@ -296,12 +296,12 @@ def make_handler(core):
                 if not 0<size<=20_000_000:
                     self.close_connection=True
                     raise StationError('Uploads must be between 1 byte and 20 MB.')
-                if self.path in ('/api/cloud/auth-intents','/api/cloud/login','/api/cloud/mfa-verify','/api/cloud/mfa-cancel','/api/cloud/mfa-clear-local','/api/cloud/logout') and size > 4096:
+                if self.path in ('/api/cloud/auth-intents','/api/cloud/login','/api/cloud/mfa-verify','/api/cloud/mfa-cancel','/api/cloud/mfa-clear-local','/api/cloud/logout','/api/cloud/pending/resolve') and size > 4096:
                     self.close_connection=True
                     return self.send_json({'errors':['The sign-in request is too large.']},413)
                 raw=self.rfile.read(size)
                 self._request_body_bytes += len(raw)
-                data=json.loads(raw.decode())
+                data=json.loads(raw.decode(),object_pairs_hook=self.station.cloud._resolution_object) if self.path=='/api/cloud/pending/resolve' else json.loads(raw.decode())
                 if not isinstance(data,dict):
                     raise StationError('Expected a JSON object.')
                 control=getattr(self.server,'runtime_control',None)
@@ -392,6 +392,17 @@ def make_handler(core):
                 if path=='/api/cloud/customer':return self.send_json(service.cloud.create_customer(data,expected_session_id=expected))
                 if path=='/api/cloud/adjust':return self.send_json(service.cloud.adjust(data.get('customerId'),data,expected_session_id=expected))
                 if path=='/api/cloud/recover':return self.send_json(service.cloud.recover(data.get('requestKey'),retry=data.get('retry') is True,expected_session_id=expected))
+                if path=='/api/cloud/pending/resolve':
+                    # Only the immutable server-owned journal supplies the original
+                    # customer/body/version. Browser headers or proof are not relayed.
+                    headers=self.headers.get_all('X-SS-Local-Session',[])
+                    origins=self.headers.get_all('Origin',[])
+                    if (set(data)!={'key','confirm_no_effect','sessionId'} or type(data['key']) is not str
+                            or type(data['confirm_no_effect']) is not bool or type(data['sessionId']) is not str
+                            or len(headers)!=1 or headers[0]!=data['sessionId'] or len(headers[0])!=32
+                            or origins!=[f'http://127.0.0.1:{self.server.server_port}']):
+                        raise CloudError('Use the current saved-adjustment review with an explicit choice.',status=400,pending=True)
+                    return self.send_json(service.cloud.resolve_pending(data['key'],confirm_no_effect=data['confirm_no_effect'],expected_session_id=expected))
                 if path=='/api/cloud/intake-prepare':return self.send_json(service.intake_claims.prepare(str(data.get('receiptId','')),data,expected))
                 if path=='/api/cloud/intake-status':return self.send_json(service.intake_claims.status(str(data.get('receiptId','')),expected))
                 if path=='/api/cloud/intake-select':return self.send_json(service.intake_claims.select_existing(str(data.get('receiptId','')),data,expected))

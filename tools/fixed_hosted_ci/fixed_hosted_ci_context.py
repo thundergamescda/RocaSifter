@@ -65,7 +65,7 @@ def audit():
         raise ValueError('EXPECTED_CONTEXT_MANIFEST')
     manifest = json.loads(content, object_pairs_hook=unique)
     expected = manifest['files']
-    if len(expected) != 317 or len({row['path'] for row in expected}) != len(expected):
+    if len(expected) != 318 or len({row['path'] for row in expected}) != len(expected):
         raise ValueError('CONTEXT_SELECTION')
     names = set()
     for path in INPUT.rglob('*'):
@@ -89,11 +89,11 @@ def audit():
         raise ValueError('CONTEXT_ADMISSION_NAMES')
     # Complete context validation precedes any output or foreign acquisition.
     project = admission['public_project_sources']
-    if len(project) != 292 or len({row['path'] for row in project}) != 292:
-        raise ValueError('PUBLIC292_SELECTION')
+    if len(project) != 293 or len({row['path'] for row in project}) != 293:
+        raise ValueError('PUBLIC293_SELECTION')
     for row in project:
         save(Path('/runtime-source') / row['path'], raw(INPUT / row['path']))
-    # Six preserved foundation/test paths extend the selected292 current public paths.
+    # Six preserved foundation/test paths extend the selected293 current public paths.
     # Four selected source files carry the separately reviewed ledger16 correction;
     # all pins above bind exact proposed bytes, not an unchanged279 claim.
     foundations = admission['foundation_sources']
@@ -162,7 +162,23 @@ def audit():
         if proposed.count(before) != 1:
             raise ValueError('EXACT_DISCOVERY_EVIDENCE_BEFORE')
         proposed = proposed.replace(before, after)
+    # Preserve the seventeen accepted base/POS/timing/discovery transforms.
+    # GI01 adds one PG count delta; no unit loader, case assertion or ID waiver.
+    gi01_base_overlay = proposed
+    gi01_changes = (
+        (b'POSTGRES_EXPECTED_COUNT = 685', b'POSTGRES_EXPECTED_COUNT = 701'),
+    )
+    for before, after in gi01_changes:
+        if proposed.count(before) != 1:
+            raise ValueError('EXACT_GI01_EVIDENCE_BEFORE')
+        proposed = proposed.replace(before, after)
     restored = overlay
+    for before, after in reversed(gi01_changes):
+        if restored.count(after) != 1:
+            raise ValueError('EXACT_GI01_EVIDENCE_AFTER')
+        restored = restored.replace(after, before)
+    if restored != gi01_base_overlay:
+        raise ValueError('EXACT_GI01_EVIDENCE_BASE_INVERSE')
     for before, after in reversed(discovery_changes):
         if restored.count(after) != 1:
             raise ValueError('EXACT_DISCOVERY_EVIDENCE_AFTER')
@@ -199,10 +215,10 @@ def audit():
               'source_sha': os.environ.get('SS_CI_SOURCE_SHA'),
               'expected_manifest_sha256': wanted, 'files': checked, 'successful': True,
               'foreign_install_started': False, 'application_or_foreign_import': False,
-              'selected_public_count': 292, 'runtime_evidence_overlay_files': 1,
-              'runtime_evidence_literal_changes': 17, 'base_evidence_literal_changes': 6,
+              'selected_public_count': 293, 'runtime_evidence_overlay_files': 1,
+              'runtime_evidence_literal_changes': 18, 'base_evidence_literal_changes': 6,
               'pos_evidence_literal_changes': 4, 'timing_evidence_literal_changes': 3,
-              'discovery_evidence_literal_changes': 4,
+              'discovery_evidence_literal_changes': 4, 'gi01_evidence_literal_changes': 1,
               'foundation_addition_count': 6}
     save(Path('/runtime-controls/context-audit.json'),
          (json.dumps(report, sort_keys=True, separators=(',', ':')) + '\n').encode())

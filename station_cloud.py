@@ -1,5 +1,7 @@
 """Desktop relay to the fixed Stock & Sleeve service; staff tokens stay in the OS vault."""
 import json
+import base64
+import binascii
 import math
 import copy
 import hashlib
@@ -42,6 +44,8 @@ def response_budget(method,path):
     This changes no request, provider-body or generic API input limit.
     """
     operation=r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
+    if method=='POST' and re.fullmatch(r'/api/credit/customers/'+operation+r'/adjustments/[A-Za-z0-9_-]{1,150}/resolution',path):
+        return 703148
     if (method=='POST' and path=='/api/receiving/plans'
         or method=='GET' and re.fullmatch(r'/api/receiving/(?:'+operation+r'|requests/[A-Za-z0-9_-]{1,150}|intakes/'+operation+r'/history)',path)
         or method=='POST' and re.fullmatch(r'/api/receiving/'+operation+r'/(?:commit|recover|authorize|cancel)',path)
@@ -605,8 +609,19 @@ class CloudClient:
             if kind.startswith('trade_') and 'result' in row:return row['result']
             path=('/api/trades'+('' if kind=='trade_create' else '/'+trade_id+'/'+kind.removeprefix('trade_')) if kind.startswith('trade_')
                   else '/api/credit/customers'+('/'+customer_id+'/adjust' if kind=='adjust' else ''))
-            try:result=self._authenticated('POST',path,data=row['body'],expected_session_id=saved['session_id'])
+            try:result=self._authenticated('POST',path,data=row['body'],expected_session_id=saved['session_id'],_adjustment_protocol=kind=='adjust')
             except CloudError as error:
+                # A typed rejection is a lookup instruction, never terminal proof.
+                # This MUST precede the new-row definite-rejection cleanup too.
+                if kind=='adjust' and error.status==409 and error.code=='ADJUSTMENT_TERMINALLY_NOT_APPLIED':
+                    error.pending=True
+                    try:
+                        resolved=self._resolve_adjustment_row(row,saved,False)
+                    except (CloudError,StationError,OSError):
+                        raise
+                    if resolved['resolved']:
+                        return resolved['result'] if resolved['alreadyCompleted'] else resolved
+                    raise error
                 # A new action explicitly rejected by the service did not commit.
                 # An older uncertain action stays recoverable even after a role change.
                 if not kind.startswith('trade_') and created and error.status<500 and not error.offline and not error.session_changed:
@@ -627,7 +642,7 @@ class CloudClient:
             if not saved:return {'pending':[],'hasOtherPending':bool(rows or intakes or receiving)}
             visible=[{'requestKey':row['request_key'],'action':row['kind'],'customerId':row.get('customer_id'),
                       'amount_cents':row['body'].get('amount_cents'),'entryKind':row['body'].get('kind'),
-                      'reference':row['body'].get('reference'),'createdAt':row['created_at'],
+                       'reference':row['body'].get('reference'),'reason':row['body'].get('reason'),'createdAt':row['created_at'],
                       'receiptId':row.get('receipt_id'),'tradeId':row.get('trade_id')} for row in rows if row['store']==saved['store']]
             visible.extend({'requestKey':row['request_key'],'action':'intake_claim','receiptId':row['receipt_id'],
                             'createdAt':row['created_at']} for row in intakes if row['store']==saved['store'])
@@ -645,17 +660,160 @@ class CloudClient:
             if row is None:raise CloudError('Pending action not found for this store.',status=404)
             if row['kind'].startswith('trade_'):
                 raise CloudError('Open the saved local trade to reconcile this action with its hosted receipt.',status=409,pending=True)
-            status=self._authenticated('GET','/api/credit/requests/'+quote(key,safe=''),expected_session_id=saved['session_id'])
+            try:status=self._authenticated('GET','/api/credit/requests/'+quote(key,safe=''),expected_session_id=saved['session_id'])
+            except CloudError as error:
+                if row['kind']=='adjust' and error.code=='ADJUSTMENT_TERMINALLY_NOT_APPLIED':
+                    return self._resolve_adjustment_row(row,saved,False)
+                error.pending=True
+                raise
             if status.get('found') is True:
                 self._finish_pending(saved['store'],key,expected_session_id=saved['session_id'],row=row)
                 return {'resolved':True,'alreadyCompleted':True,'result':status.get('result')}
             if status.get('found') is not False:raise CloudError('The server could not confirm the saved action. Keep it for recovery.',status=502,pending=True)
+            if row['kind']=='adjust':
+                # A status lookup and account read are not an atomic proof that
+                # an uncertain action can be retired. Keep its exact journal.
+                account=self.account(row['customer_id'],expected_session_id=saved['session_id'])
+                customer=account.get('customer') if isinstance(account,dict) else None
+                original_version=row['body'].get('version')
+                if (not isinstance(customer,dict) or customer.get('id')!=row['customer_id']
+                        or type(customer.get('version')) is not int or customer['version']<0
+                        or type(original_version) is not int or original_version<0):
+                    raise CloudError('The current customer account could not be confirmed. Keep the original saved action and check again.',status=502,pending=True)
+                if customer['version']!=original_version:
+                    return {'resolved':False,'alreadyCompleted':False,'needsReview':True,
+                            'originalVersion':original_version,'currentVersion':customer['version'],
+                            'message':'The original action is still unresolved and this balance has changed. Its saved details are kept unchanged. Check server again or review customer history with your store owner; do not enter a replacement correction. New corrections remain blocked.'}
             if not retry:return {'resolved':False,'alreadyCompleted':False,'message':'The server has no completed record yet. Retry the saved action using its original key.'}
             result=self._mutate(row['kind'],row['body'],row.get('customer_id'),expected_session_id=saved['session_id'])
+            if result.get('recoveryOutcome')=='NOT_APPLIED':return result
             return {'resolved':True,'alreadyCompleted':False,'result':result}
 
-    def _call(self,method,path,*,token=None,data=None):
+    @staticmethod
+    def _resolution_invalid():
+        return CloudError('The original correction could not be verified. Its saved details are kept; check again with the current store owner or manager.',status=502,pending=True,code='ADJUSTMENT_RESOLUTION_UNCONFIRMED')
+
+    @staticmethod
+    def _resolution_object(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result:raise ValueError('Duplicate response field.')
+            result[key]=value
+        return result
+
+    @classmethod
+    def _adjustment_body_binding(cls,row):
+        """Current encoder bytes, never a rewrite of the saved encrypted row."""
+        body=row['body']
+        fields=('request_key','amount_cents','kind','reference','reason','version')
+        if type(body) is not dict or set(body)!=set(fields):raise ValueError()
+        value={name:body[name] for name in fields}
+        if (type(value['request_key']) is not str or re.fullmatch(r'[A-Za-z0-9_-]{1,150}',value['request_key']) is None
+                or value['request_key']!=row['request_key'] or value['kind'] not in ('opening','adjust_add','adjust_remove')
+                or type(value['amount_cents']) is not int or not 0<value['amount_cents']<=100000000
+                or not 3<=len(str(value['reason']).strip())<=1000 or not 1<=len(str(value['reference']).strip())<=200):
+            raise ValueError()
+        version=value['version']
+        if type(version) not in (bool,int,float) or not math.isfinite(version) or version<0 or version>9223372036854775807 or version!=int(version):raise ValueError()
+        effective=int(version)
+        raw=preflight_request_body(value)
+        if cls._fingerprint(body)!=row['fingerprint']:raise ValueError()
+        financial={'customer':cls.customer_id(row['customer_id']),'amount':value['amount_cents'],'kind':value['kind'],
+                   'reason':str(value['reason']).strip(),'reference':str(value['reference']).strip()}
+        return value,raw,effective,cls._fingerprint(financial)
+
+    def _validated_adjustment_proof(self,proof,row,saved):
+        try:
+            if type(proof) is not dict:raise ValueError()
+            identity={'format','outcome','tenant_id','customer_id','request_key'}
+            if (proof.get('format')!='stock-sleeve.adjustment-resolution.v1'
+                    or proof.get('tenant_id')!=self._tenant_identity(saved.get('tenant_id'))
+                    or proof.get('customer_id')!=row['customer_id'] or proof.get('request_key')!=row['request_key']):raise ValueError()
+            if proof.get('outcome')=='UNKNOWN':
+                if set(proof)!=identity:raise ValueError()
+                return None
+            common=identity|{'original_body_bytes','original_body_b64','original_body_sha256','original_fingerprint','financial_body_hash','effective_original_version'}
+            extra=({'result'} if proof.get('outcome')=='COMMITTED' else
+                   {'observed_version','resolution_id','resolved_by','confirmation'} if proof.get('outcome')=='NOT_APPLIED' else None)
+            if extra is None or set(proof)!=common|extra:raise ValueError()
+            body,raw,effective,financial=self._adjustment_body_binding(row)
+            encoded=proof['original_body_b64']
+            if (type(encoded) is not str or len(encoded)>699052 or type(proof['original_body_bytes']) is not int
+                    or not 0<proof['original_body_bytes']<=524288 or type(proof['effective_original_version']) is not int
+                    or proof['effective_original_version']!=effective):raise ValueError()
+            decoded=base64.b64decode(encoded.encode('ascii'),validate=True)
+            if (base64.b64encode(decoded).decode('ascii')!=encoded or len(decoded)!=proof['original_body_bytes']
+                    or decoded!=raw or proof['original_body_sha256']!=hashlib.sha256(raw).hexdigest()
+                    or proof['original_fingerprint']!=row['fingerprint'] or proof['financial_body_hash']!=financial):raise ValueError()
+            if proof['outcome']=='COMMITTED':
+                result=proof['result']
+                if (type(result) is not dict or set(result)!={'entry_id','balance_cents','version'}
+                        or self._auth_uuid(result['entry_id'])!=result['entry_id']
+                        or type(result['balance_cents']) is not int or not 0<=result['balance_cents']<=9223372036854775807
+                        or type(result['version']) is not int or not 0<=result['version']<=9223372036854775807
+                        or result['version']!=effective+1):raise ValueError()
+            else:
+                if (type(proof['observed_version']) is not int or not effective<proof['observed_version']<=9223372036854775807
+                        or self._auth_uuid(proof['resolution_id'])!=proof['resolution_id']
+                        or self._auth_uuid(proof['resolved_by'])!=proof['resolved_by']
+                        or proof['confirmation']!='staff_explicit_no_effect'):raise ValueError()
+            metadata={key:value for key,value in proof.items() if key!='original_body_b64'}
+            if (len(json.dumps(metadata,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode('utf-8'))>4096
+                    or len(json.dumps(proof,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode('utf-8'))>703148):raise ValueError()
+            return proof
+        except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,OverflowError,RecursionError,RequestBodyError,binascii.Error,CloudError):
+            raise self._resolution_invalid() from None
+
+    def _resolve_adjustment_row(self,row,saved,confirm_no_effect):
+        try:
+            if type(confirm_no_effect) is not bool:raise CloudError('Choose whether to confirm no effect explicitly.',pending=True)
+            if row['kind']!='adjust':raise CloudError('Only an original saved balance adjustment can use this review. Customer creation and trades remain on their own recovery path.',status=409,pending=True)
+            self._expected(self._saved(),saved['session_id'])
+            if row['store']!=saved['store']:raise self._resolution_invalid()
+            me=self._authenticated('GET','/api/me',expected_session_id=saved['session_id'])
+            self._verified_me(me,saved)
+            if me.get('role') not in ('owner','manager'):raise CloudError('A current store owner or manager must review this original correction.',status=403,pending=True)
+            self._tenant_identity(saved.get('tenant_id'))
+            try:body,raw,effective,financial=self._adjustment_body_binding(row)
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError,RecursionError,RequestBodyError):
+                return {'resolved':False,'alreadyCompleted':False,'needsReview':True,'message':'The original action is still unresolved. Its saved values are outside this versioned review contract; keep the original files and ask the store owner for support.'}
+            path='/api/credit/customers/'+self.customer_id(row['customer_id'])+'/adjustments/'+quote(row['request_key'],safe='')+'/resolution'
+            proof=self._authenticated('POST',path,data=body,expected_session_id=saved['session_id'],
+                                      _adjustment_protocol=True,_resolution_confirm=confirm_no_effect)
+            proof=self._validated_adjustment_proof(proof,row,saved)
+            if proof is None:
+                return {'resolved':False,'alreadyCompleted':False,'needsReview':True,'message':'The original action is still unresolved. No terminal proof was returned and no credit was changed. Check server again or review it with your store owner; replacement corrections remain blocked.'}
+            # Exact-row/current-session CAS is the sole local release operation.
+            self.pending_storage.finish(row,saved)
+            if proof['outcome']=='COMMITTED':return {'resolved':True,'alreadyCompleted':True,'result':proof['result']}
+            return {'resolved':True,'alreadyCompleted':False,'recoveryOutcome':'NOT_APPLIED',
+                    'customerId':row['customer_id'],'requestKey':row['request_key'],'resolutionId':proof['resolution_id'],
+                    'message':'Original correction was not applied; no credit changed.'}
+        except (CloudError,StationError,OSError) as error:
+            if isinstance(error,CloudError):error.pending=True
+            else:raise self._resolution_invalid() from None
+            raise
+
+    def resolve_pending(self,key,*,confirm_no_effect=False,expected_session_id=None):
+        with self.lock:
+            saved=self.pending_storage.session(expected_session_id)
+            if type(key) is not str or re.fullmatch(r'[A-Za-z0-9_-]{1,150}',key) is None or type(confirm_no_effect) is not bool:
+                raise CloudError('Use the exact saved adjustment and an explicit review choice.',pending=True)
+            row=next((copy.deepcopy(row) for row in self._pending() if row['store']==saved['store'] and row['request_key']==key),None)
+            if row is None:raise CloudError('Pending adjustment not found for this store.',status=404,pending=True)
+            return self._resolve_adjustment_row(row,saved,confirm_no_effect)
+
+    def _call(self,method,path,*,token=None,data=None,_adjustment_protocol=False,_resolution_confirm=None):
         headers={'Accept':'application/json'}
+        adjustment=re.fullmatch(r'/api/credit/customers/[a-f0-9-]{36}/adjust',path)
+        resolution=re.fullmatch(r'/api/credit/customers/[a-f0-9-]{36}/adjustments/[A-Za-z0-9_-]{1,150}/resolution',path)
+        if _adjustment_protocol:
+            if method!='POST' or not (adjustment or resolution):raise self._resolution_invalid()
+            headers['X-SS-Adjustment-Resolution-Protocol']='1'
+        if resolution:
+            if not _adjustment_protocol or type(_resolution_confirm) is not bool:raise self._resolution_invalid()
+            headers['X-SS-Confirm-No-Effect']='1' if _resolution_confirm else '0'
+        elif _resolution_confirm is not None:raise self._resolution_invalid()
         if token:headers['Authorization']='Bearer '+token
         if data is not None:self._preflight_body(data)
         try:
@@ -670,8 +828,8 @@ class CloudClient:
             raise CloudError('The cloud service returned an unexpected redirect. Contact support.',status=502)
         if len(response.content)>response_budget(method,path):
             raise CloudError('The cloud response was too large. Contact support.',status=502)
-        try:result=response.json()
-        except (ValueError,TypeError):
+        try:result=json.loads(response.content.decode('utf-8'),object_pairs_hook=self._resolution_object,parse_constant=lambda value:(_ for _ in ()).throw(ValueError())) if resolution else response.json()
+        except (ValueError,TypeError,RecursionError):
             raise CloudError('The cloud service returned an unreadable response. Retry later.',status=502) from None
         if not isinstance(result,dict):raise CloudError('The cloud service response was invalid.',status=502)
         if not 200<=response.status_code<300:
@@ -685,7 +843,7 @@ class CloudClient:
             raise CloudError(message,status=response.status_code,offline=response.status_code>=500,code=code,physical_intake_id=intake,receiving_id=receiving)
         return result
 
-    def _authenticated(self,method,path,*,data=None,expected_session_id=None):
+    def _authenticated(self,method,path,*,data=None,expected_session_id=None,_adjustment_protocol=False,_resolution_confirm=None):
         with self.lock:
             self._cancel_guard()
             with self._session_guard():
@@ -696,7 +854,7 @@ class CloudClient:
                 if saved:self._clear(saved['session_id'])
                 raise CloudError('Sign in to your store cloud account.',status=401)
             try:
-                result=self._call(method,path,token=saved['token'],data=data)
+                result=self._call(method,path,token=saved['token'],data=data,_adjustment_protocol=_adjustment_protocol,_resolution_confirm=_resolution_confirm)
                 if method=='GET' and path=='/api/me':self._verified_me(result,saved)
                 if self.auth_context()!=owner:raise self._auth_changed()
                 return result

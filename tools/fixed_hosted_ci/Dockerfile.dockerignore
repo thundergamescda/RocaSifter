@@ -337,3 +337,4 @@ tools/fixed_hosted_ci/tools/**
 !hosted/pos_discovery.py
 !test_hosted_pos_discovery.py
 !test_hosted_pos_discovery_postgres.py
+!test_hosted_adjustment_resolution_postgres.py

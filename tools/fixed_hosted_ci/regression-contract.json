@@ -1,20 +1,20 @@
 {
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
-  "status": "HELD_BACKEND846_ECONOMIC_HELPER_SOURCE_ONLY_UNRUN",
-  "current_public_commit": "19e7d36973df84857449ac472788b27bbbe53419",
-  "current_public_tree": "8b6bd3f4f435c937dd5620c5a63b9e507a897553",
-  "public_copied_selection_count": 292,
+  "status": "SOURCE_ONLY_GI01_862_REQUIRES_INDEPENDENT_REVIEW",
+  "current_public_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
+  "current_public_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+  "public_copied_selection_count": 293,
   "public_source_pins": {
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
-    "bytes": 168003,
-    "sha256": "0c6182c3fd1b22f49ef8ce50f3580944ad018dc50bf8cfdf6fd0c8d1d776b284",
-    "git_blob_sha1": "3bcc2207dc5658dca35804d945378846d3724977"
+    "bytes": 171740,
+    "sha256": "bf2244d13f7e17402051e2cc87884c320121dc3b3e39501532d93c648b06dd80",
+    "git_blob_sha1": "c5a2067516104ca86b435cdb373756d7a90faedf"
   },
   "historical_backend_commit": "426c7089d4cf89d48c652c0e51612110272c3265",
   "historical_run": "44791269200",
   "postgres": {
-    "expected_count": 685,
+    "expected_count": 701,
     "modules": [
       {
         "module": "hosted.integration",
@@ -22,6 +22,13 @@
         "bytes": 11257,
         "sha256": "40178bd752085f1d5f5f4c88a42f65e245c590161c4974fc83cb9144f14912cd",
         "historical_byte_exact": true
+      },
+      {
+        "module": "test_hosted_adjustment_resolution_postgres",
+        "path": "test_hosted_adjustment_resolution_postgres.py",
+        "bytes": 49129,
+        "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
+        "historical_byte_exact": false
       },
       {
         "module": "test_hosted_cleanup_backlog_adversarial_postgres",
@@ -146,8 +153,8 @@
       {
         "module": "test_hosted_privacy_postgres",
         "path": "test_hosted_privacy_postgres.py",
-        "bytes": 53281,
-        "sha256": "87a2837614f3e72ce5220629bf2350d401913ecf6a1aa9f14638f93a58b79979",
+        "bytes": 60681,
+        "sha256": "4075c93d0dcdb9d4123d611a5bee152e7a37c5987768659b975e3d44b1335c5f",
         "historical_byte_exact": false
       },
       {
@@ -324,6 +331,18 @@
       "hosted.integration.PostgreSQLAcceptance.test_schema_ready_tls_and_no_public_data_dependency",
       "hosted.integration.PostgreSQLAcceptance.test_two_pool_connections_prevent_double_reservation",
       "hosted.integration.PostgreSQLAcceptance.test_unverified_trade_amount_cannot_be_issued_through_adjustment",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG01_committed_original_precedes_later_account_and_no_effect_consent",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG02_resolver_wins_key_wait_then_delayed_original_cannot_apply",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG03_writer_commits_under_key_before_waiting_resolver",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG04_rolled_back_and_closed_writer_have_no_phantom_commit",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG05_different_key_same_customer_both_lock_orders",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG06_conflicting_financial_payload_customer_operation_and_version",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG07_concurrent_resolvers_and_lost_reply_replay_one_proof",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG08_live_authority_roles_revocation_and_expiry_while_waiting",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG09_off_and_uninstalled_creation_never_remove_existing_barrier",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG10_pinned_precontract_delayed_writer_cannot_post_after_barrier",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG11_strict_http_headers_json_types_and_compatible_body_bounds",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG12_precommit_wire_audit_insert_failures_and_corruption_roll_back",
       "test_hosted_cleanup_backlog_adversarial_postgres.PostgreSQLCleanupBacklogAdversarial.test_automatic_worker_step_folds_only_one_batch_and_admits_another_store",
       "test_hosted_cleanup_backlog_adversarial_postgres.PostgreSQLCleanupBacklogAdversarial.test_concurrent_preparation_keeps_one_chain_and_one_child_without_provider_calls",
       "test_hosted_cleanup_backlog_adversarial_postgres.PostgreSQLCleanupBacklogAdversarial.test_legacy_live_fact_budget_fences_own_lease_and_preserves_metadata_before_recovery",
@@ -600,6 +619,10 @@
       "test_hosted_privacy_postgres.PostgreSQLPOSPrivacyAcceptance.test_R3POS14_installed_export_projects_only_actual_own_safe_POS_graph",
       "test_hosted_privacy_postgres.PostgreSQLPOSPrivacyAcceptance.test_R3POS14_real_HTTP_login_cookie_CSRF_export_preserves_financial_snapshot",
       "test_hosted_privacy_postgres.PostgreSQLPOSPrivacyAcceptance.test_R3POS14_tenant_only_NULL_observations_never_export_to_guessed_customer",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_corruption_aborts_export_without_deleting_barrier_or_money",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_decoded_cross_customer_json_still_fails_defensive_cleaning",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_export_decodes_then_redacts_and_retains_original_audit_binding",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_other_customer_and_tenant_are_not_selected_or_deleted",
       "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_cancel_releases_snapshot_pool_and_export_slot_without_touching_records",
       "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_catalog_step_projection_exports_only_hashes_resolved_fields_and_safe_admission_metadata",
       "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_claim_original_exclusions_requests_and_audit_export_only_for_final_bound_customer",
@@ -2268,12 +2291,9 @@
     }
   },
   "required_new_execution": [
-    "Independent complete source/control/data review and fresh Root846 backend20/658/21 scope plus actual complete686 canonical verification before one new managed run.",
-    "685PG across42modules,161units across12groups: retained824 IDs/relative order plus16discovery PG and6unit IDs; all UNRUN.",
-    "Same6provenance IDs in3entry roles,18guard invocations and9productionGunicorn cases; the FOUR PG fixture schema/LOGIN roles are a separate permission surface.",
-    "Four sequential owned restricted LOGIN/schema fixtures; owner+worker pools eachmax5; discovery-only MFA column grants and inherited tenant-display-name UPDATE/auth-counter/session ANY-row DELETE explicitly scoped.",
-    "All50 required export entries retained, append only unit-pos-discovery-summary.json and unit-pos-discovery-tests.log:52 required entries is not protocol-frame count.",
-    "No app/browser/desktop graph expansion, actual provider/network, production privilege, grant/ref/deploy or old scope inheritance."
+    "Require independently reviewed GI01 product/control source and fresh Root native permission scope; this held source is not runtime authority.",
+    "Run all701 PG and retained161 units in this exact selection; no skips/errors/failures and unchanged timing/subtest ownership.",
+    "Require all52 existing exports plus harness,18 provenance invocations,9 real Gunicorn cases,20/658/21 native/source/TLS/role/privacy/financial/rollback/cleanup evidence. No desktop/client-native or Windows execution transfers."
   ],
   "explicit_nonclaims": [
     "No application/parser/test/native code loaded by this PowerShell data preparation.",
@@ -2716,7 +2736,7 @@
     "bytes": 107300,
     "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
   },
-  "current_public_fields_mean": "Current19e/8b6 source basis with one reviewed private fixture helper correction. All846 IDs/order and other module bodies/rows exact. Current public manifest and module definition pins bind5a3; older nested source/acceptance/basis objects remain derivation history. No repaired runtime acceptance is inferred.",
+  "current_public_fields_mean": "Actual f437 canonical is the passive before basis. Only explicitly pinned private GI01 backendR2/clientR2+R3 afterimages alter those product leaves. This is not an actual published716 or execution claim.",
   "historical_required_new_execution": [
     "Reviewed exact21 dependency installation and complete wheel/installed RECORD ownership +native/base symbol proof before first foreign import.",
     "Separate6 provenance guard IDs; do not add them to549/99 or substitute for old assertions.",
@@ -2766,15 +2786,7 @@
     "applies_to_previous_raw_scanner_4e43_only": true,
     "source_commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b"
   },
-  "new_cohort_authority": {
-    "status": "HELD_BACKEND846_REQUIRES_NEW_ROOT_SCOPE",
-    "execution_granted": false,
-    "publication_granted": false,
-    "acceptance": "UNRUN",
-    "expected_PG": 685,
-    "expected_units": 161,
-    "prior_authority_history_preserved": true
-  },
+  "new_cohort_authority": null,
   "reviewed_intake79_fixture_source_selection": {
     "path": "test_intake_integration.py",
     "source_artifact": "scanner-intake79-source-candidate-20261130-r1/fixture/candidate.py",
@@ -4084,5 +4096,93 @@
     "runtime": "UNRUN",
     "definition_note": "Current public-source-pins fixture row and regression module definition now bind the same reviewed5a3 helper; all other module rows/caseIDs and earlier histories remain exact. Admission/context/control digests and Root final canonical/scope bookends bind the effective bytes.",
     "required": "Fresh Root same-permission846 scope and independent six-path composition/activation review; consumed7c5 authority is history only."
+  },
+  "historical_pre_GI01_required_new_execution": [
+    "Independent complete source/control/data review and fresh Root846 backend20/658/21 scope plus actual complete686 canonical verification before one new managed run.",
+    "685PG across42modules,161units across12groups: retained824 IDs/relative order plus16discovery PG and6unit IDs; all UNRUN.",
+    "Same6provenance IDs in3entry roles,18guard invocations and9productionGunicorn cases; the FOUR PG fixture schema/LOGIN roles are a separate permission surface.",
+    "Four sequential owned restricted LOGIN/schema fixtures; owner+worker pools eachmax5; discovery-only MFA column grants and inherited tenant-display-name UPDATE/auth-counter/session ANY-row DELETE explicitly scoped.",
+    "All50 required export entries retained, append only unit-pos-discovery-summary.json and unit-pos-discovery-tests.log:52 required entries is not protocol-frame count.",
+    "No app/browser/desktop graph expansion, actual provider/network, production privilege, grant/ref/deploy or old scope inheritance."
+  ],
+  "historical_pre_GI01_new_cohort_authority": {
+    "status": "HELD_BACKEND846_REQUIRES_NEW_ROOT_SCOPE",
+    "execution_granted": false,
+    "publication_granted": false,
+    "acceptance": "UNRUN",
+    "expected_PG": 685,
+    "expected_units": 161,
+    "prior_authority_history_preserved": true
+  },
+  "current_f437_GI01_atomic_terminal_862": {
+    "projection": {
+      "status": "HELD_SOURCE_ONLY_ALL_NEW_SYNTAX_IMPORT_SQL_RUNTIME_UNRUN",
+      "basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
+      "basis_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+      "PG": 701,
+      "PG_modules": 43,
+      "units": 161,
+      "unit_groups": 12,
+      "total": 862,
+      "public": 293,
+      "runtime": 299,
+      "foundations": 6,
+      "controls": 18,
+      "context": 318,
+      "self_inclusive_COPY": 319,
+      "old685_relative_order_retained": true,
+      "old161_units_exact": true,
+      "new_GIRPG": 12,
+      "new_privacy": 4,
+      "raw_source_repin_paths": [
+        "distribution_notices.py",
+        "hosted/app.py",
+        "hosted/ledger.py",
+        "hosted/privacy.py",
+        "roca_to_square.py",
+        "station_cloud.py",
+        "station_desktop.py",
+        "station_server.py",
+        "test_build_environment.py",
+        "test_distribution_notices.py",
+        "test_hosted_privacy_postgres.py",
+        "test_notice_packaging.py",
+        "test_package_preview.py",
+        "test_station_cloud.py",
+        "tools/build_desktop.py",
+        "tools/package_preview.py",
+        "tools/pilot_installer.ps1",
+        "tools/test_cloud_races.py"
+      ],
+      "new_path": "test_hosted_adjustment_resolution_postgres.py",
+      "no_old_scope_reuse": true,
+      "public_basis_mean": "Actual f437 canonical is the passive before basis. Only explicitly pinned private GI01 backendR2/clientR2+R3 afterimages alter those product leaves. This is not an actual published716 or execution claim.",
+      "source_scope": "Product afterimages remain unchanged by this test-control author. Root independent product source closure/current canonical and fresh native scope remain separate."
+    },
+    "new_GIRPG_IDs": [
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG01_committed_original_precedes_later_account_and_no_effect_consent",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG02_resolver_wins_key_wait_then_delayed_original_cannot_apply",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG03_writer_commits_under_key_before_waiting_resolver",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG04_rolled_back_and_closed_writer_have_no_phantom_commit",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG05_different_key_same_customer_both_lock_orders",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG06_conflicting_financial_payload_customer_operation_and_version",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG07_concurrent_resolvers_and_lost_reply_replay_one_proof",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG08_live_authority_roles_revocation_and_expiry_while_waiting",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG09_off_and_uninstalled_creation_never_remove_existing_barrier",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG10_pinned_precontract_delayed_writer_cannot_post_after_barrier",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG11_strict_http_headers_json_types_and_compatible_body_bounds",
+      "test_hosted_adjustment_resolution_postgres.PostgreSQLAdjustmentResolutionAcceptance.test_GIRPG12_precommit_wire_audit_insert_failures_and_corruption_roll_back"
+    ],
+    "new_privacy_IDs": [
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_export_decodes_then_redacts_and_retains_original_audit_binding",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_corruption_aborts_export_without_deleting_barrier_or_money",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_other_customer_and_tenant_are_not_selected_or_deleted",
+      "test_hosted_privacy_postgres.PostgreSQLPrivacyAcceptance.test_adjustment_terminal_decoded_cross_customer_json_still_fails_defensive_cleaning"
+    ],
+    "old685_relative_order_exact": true,
+    "units_expected_161_and_12_groups_unchanged": true,
+    "required_export_count": 52,
+    "new_family_delivery": "All16 new PG methods use original postgres-summary.json/postgres-tests.log with complete expected IDs/timing. No new unit group or fabricated family receipt.",
+    "backend_product_handoff": "gi01-atomic-terminal-backend-source-candidate-20261208-r2/HANDOFF.json 6724/753ffc4fc35a34925500e1467aeca5dc13761ff8658fc166c193bd0979356439"
   }
 }

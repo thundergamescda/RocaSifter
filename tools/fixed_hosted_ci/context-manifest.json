@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:fixed-hosted-filtered-copy-manifest:v1",
-  "public_basis_commit": "19e7d36973df84857449ac472788b27bbbe53419",
+  "public_basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
   "files": [
     {
       "path": "browser_smoke.py",
@@ -25,7 +25,7 @@
     {
       "path": "distribution_notices.py",
       "bytes": 7130,
-      "sha256": "1b10bc1d0da1bc9e3517ff68a0caba906e6cd715215b7aeb3eaf30de7b66e091"
+      "sha256": "44fabc5011915c7ab61c2e3c347bea4102bbad9741493f01a78704891b16e686"
     },
     {
       "path": "hosted_labels.py",
@@ -44,8 +44,8 @@
     },
     {
       "path": "hosted/app.py",
-      "bytes": 33301,
-      "sha256": "78387925ec874fc872f75d49c60fcfc804935b89fad542aaee9d4066e41398a4"
+      "bytes": 35493,
+      "sha256": "fc291380eec0e5f08b258a0788a2940bb3c633c717a8c2f2ac58c2a38b85304e"
     },
     {
       "path": "hosted/auth.py",
@@ -144,8 +144,8 @@
     },
     {
       "path": "hosted/ledger.py",
-      "bytes": 10916,
-      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a"
+      "bytes": 31405,
+      "sha256": "e9af1b9688a307ab32f211128a5abec5957e7f301b36d70343d7cc1fc1450230"
     },
     {
       "path": "hosted/manage.py",
@@ -184,8 +184,8 @@
     },
     {
       "path": "hosted/privacy.py",
-      "bytes": 55276,
-      "sha256": "8cb6808175f605d81e0f24c1705fef4c2489c07aec92eaba975fb419646ee3b5"
+      "bytes": 56491,
+      "sha256": "36eeb857cea2761d28895750a0e40c258c94bb9ce0e0e13141444887af982761"
     },
     {
       "path": "hosted/README.md",
@@ -459,8 +459,8 @@
     },
     {
       "path": "roca_to_square.py",
-      "bytes": 39052,
-      "sha256": "53555140c0001297ed5a391fcf88c2b62551e9ade52ef8da7a3ca82b37005d4e"
+      "bytes": 37597,
+      "sha256": "f87711c32cfbbc9fac692eb43420490852bb9f9750a434e17054ad0dec6d82dd"
     },
     {
       "path": "roca_update.py",
@@ -484,13 +484,13 @@
     },
     {
       "path": "station_cloud.py",
-      "bytes": 95694,
-      "sha256": "9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3"
+      "bytes": 108671,
+      "sha256": "6d89c28dfebd7c8ebec24df694b1a2449c73c3067e9d303d364f7ee6305b6f9f"
     },
     {
       "path": "station_desktop.py",
-      "bytes": 5038,
-      "sha256": "886554b87adf5b7af84a11f95b6640fa7941253db6dfe5a4503431ffb4a4808b"
+      "bytes": 5513,
+      "sha256": "53cea18f27ff93cb85ea5b9d791752f3badd528bb051e6935ac04852c8df9bce"
     },
     {
       "path": "station_diagnostics.py",
@@ -599,8 +599,8 @@
     },
     {
       "path": "station_server.py",
-      "bytes": 41478,
-      "sha256": "0df7255ec43ddc107cbc0644654a88936665b497d574fefe4861c7d3f194cd28"
+      "bytes": 42703,
+      "sha256": "3902d71812b8071b410776a7a4592942c00e8e4d9d0130c91ae11f15ca445044"
     },
     {
       "path": "station_service.py",
@@ -629,8 +629,8 @@
     },
     {
       "path": "test_build_environment.py",
-      "bytes": 5588,
-      "sha256": "cb567336ce010a9b7159c5e1add1a53ceac00be7d2dcc5bfb61227e081ffaed1"
+      "bytes": 5875,
+      "sha256": "d79349c735e7ef18e95f90c14447ae3346208658d6de28ff6dd7e9554c71282c"
     },
     {
       "path": "test_catalog_receive.py",
@@ -650,7 +650,7 @@
     {
       "path": "test_distribution_notices.py",
       "bytes": 10044,
-      "sha256": "9ae4e7cc63ea9d31953990039b7529c55c6eee418895216639e9725a770972c1"
+      "sha256": "b855ef887ec1f6fdc73468e72e96d1b2dca049c92bb520612200a34168ab672e"
     },
     {
       "path": "test_hosted_auth_abuse.py",
@@ -784,8 +784,8 @@
     },
     {
       "path": "test_hosted_privacy_postgres.py",
-      "bytes": 53281,
-      "sha256": "87a2837614f3e72ce5220629bf2350d401913ecf6a1aa9f14638f93a58b79979"
+      "bytes": 60681,
+      "sha256": "4075c93d0dcdb9d4123d611a5bee152e7a37c5987768659b975e3d44b1335c5f"
     },
     {
       "path": "test_hosted_privacy.py",
@@ -1020,7 +1020,7 @@
     {
       "path": "test_notice_packaging.py",
       "bytes": 8455,
-      "sha256": "c0d85d61e24871db240404b564b2650b41593dd7d4f8f6423932f20dffc4a2d4"
+      "sha256": "1a9da46e845f6873e7f1878eea3a423755317f5b688ef5ef33a3d55d6f98cbd6"
     },
     {
       "path": "test_owner_enrollment_fixtures.py",
@@ -1029,8 +1029,8 @@
     },
     {
       "path": "test_package_preview.py",
-      "bytes": 25030,
-      "sha256": "1b3af1e8322ebc5ba04ef0d168300a283f7993df9261f00f74adbf2f0d31ab1d"
+      "bytes": 30884,
+      "sha256": "a470d3fd60cfdb942a4847b8ffb2212a8c4eb0c04538b629a7443878ba20e4f6"
     },
     {
       "path": "test_price_variations.py",
@@ -1094,8 +1094,8 @@
     },
     {
       "path": "test_station_cloud.py",
-      "bytes": 46769,
-      "sha256": "ff2f7fbe2d01f0a590aaa2c04ee9ab29a1514eec3af0a55ac3f0f667ad9b6de4"
+      "bytes": 75580,
+      "sha256": "1133cc43bddaf7696d5abbf0af75d0707714c06d91e6a9efd04cacbed382e2bc"
     },
     {
       "path": "test_station_mfa.py",
@@ -1159,8 +1159,8 @@
     },
     {
       "path": "tools/build_desktop.py",
-      "bytes": 6685,
-      "sha256": "85db284457593e92c70e5007b3f61352cec667b14854c3d4441b0de1aec5b7f0"
+      "bytes": 7029,
+      "sha256": "fbf8e3a6daef282d6e008d9a0a138b7b856499dee0a98d2346200db121b08b45"
     },
     {
       "path": "tools/build_operator_manual.py",
@@ -1204,8 +1204,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 625672,
-      "sha256": "8334a59a22e1660f24434e43e01488c0d29a8924f7ec6925fa719e0a782ab186"
+      "bytes": 647677,
+      "sha256": "77809e17d00b8ed1367ebd60c88a70c64b5e01c57608792c13bb6c314ddc6dd9"
     },
     {
       "path": "tools/fixed_hosted_ci/Dockerfile",
@@ -1214,13 +1214,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
-      "bytes": 21799,
-      "sha256": "b38f52c6bff4d8bce9ced94620a51bf3999670ed4cc6b81dffbb1f47c266af91"
+      "bytes": 22615,
+      "sha256": "5586e5b182d5bf23676a0b4bf46cf9a716da0d7c50192a99b1c4f1383cb7dd61"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
       "bytes": 10622,
-      "sha256": "5967bc6e400ebd5898ee8031d15c9f1798ca56be967397da44315050e22aa31e"
+      "sha256": "5ad1fe787940253e4ecdc22c0d029721738ff4a190792ab971813c34b663490d"
     },
     {
       "path": "tools/fixed_hosted_ci/fixed_hosted_requirements.txt",
@@ -1259,23 +1259,23 @@
     },
     {
       "path": "tools/fixed_hosted_ci/public-source-pins.json",
-      "bytes": 168003,
-      "sha256": "0c6182c3fd1b22f49ef8ce50f3580944ad018dc50bf8cfdf6fd0c8d1d776b284"
+      "bytes": 171740,
+      "sha256": "bf2244d13f7e17402051e2cc87884c320121dc3b3e39501532d93c648b06dd80"
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 435495,
-      "sha256": "ed5892bf2b29a0904d79937d86b64d2f156c28df86635b6af408008db3c2846d"
+      "bytes": 443884,
+      "sha256": "707a19fa1f1062828ab51e816b791621e8e28cd0b67be6f2589cfb66054642d4"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
       "bytes": 40936,
-      "sha256": "d50dbc9131db22df26a05b897429086c8957fdf1384c6faf86aa678f777ffaa5"
+      "sha256": "eacfa9e07d2841e7d9f41e6ca1d192a0a942a71793093a618a98b0fac7e13c15"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_ci_preflight.py",
       "bytes": 14634,
-      "sha256": "3f353bd15069fdf6d6d662ade3edd3b9970be1ae4c7da03b77f86c13433feec2"
+      "sha256": "9d20caaf71c2b9ed9a878c360fa01be495ddf31f0f5ab2278cac2d353ec265af"
     },
     {
       "path": "tools/fixed_hosted_ci/tools/fixed_hosted_gunicorn_smoke.py",
@@ -1369,8 +1369,8 @@
     },
     {
       "path": "tools/package_preview.py",
-      "bytes": 22809,
-      "sha256": "a687957ef6f6d908b4a22661eefa721535b984c8d87a218a8453b3c6efb63502"
+      "bytes": 22785,
+      "sha256": "653f48a882d4e5472a1022f59ce1dfb2ce83e2e7bf60fd4eecded0122e44499c"
     },
     {
       "path": "tools/pg_logical_restore_drill.py",
@@ -1379,8 +1379,8 @@
     },
     {
       "path": "tools/pilot_installer.ps1",
-      "bytes": 14101,
-      "sha256": "a1538cae8c6dcce866583b35e96187efb0e36277d804a560677262869d02bed6"
+      "bytes": 17696,
+      "sha256": "82f7db85ef7fc57271ff94b9fde5a8c7c5a7b3082d15f7d7f1aace9257c82679"
     },
     {
       "path": "tools/playwright-1.64.1-seccomp.json",
@@ -1429,8 +1429,8 @@
     },
     {
       "path": "tools/test_cloud_races.py",
-      "bytes": 44533,
-      "sha256": "2f2097b3c63654657609c87a81aa0f5f4d301fed09cc5e5556ad043a2df1c704"
+      "bytes": 69559,
+      "sha256": "7ab9967fd7f980b9bbeabcfc0c3a605ab52eb4534d2e7669741a425d0859572c"
     },
     {
       "path": "tools/test_evidence_guards.py",
@@ -1586,6 +1586,11 @@
       "path": "test_hosted_pos_discovery_postgres.py",
       "bytes": 71427,
       "sha256": "5a3dc730b4fd56f1d68303ff33ca8f348f82ce702d2f87e95feba6f472fff07c"
+    },
+    {
+      "path": "test_hosted_adjustment_resolution_postgres.py",
+      "bytes": 49129,
+      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e"
     }
   ],
   "self_file_excluded": "tools/fixed_hosted_ci/context-manifest.json",

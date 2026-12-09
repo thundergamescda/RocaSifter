@@ -15,6 +15,7 @@ import time
 import uuid
 from psycopg.types.json import Jsonb
 from .security import ServiceError
+from .ledger import is_adjustment_resolution,validate_adjustment_resolution
 
 EXPORT_SCHEMA = 'stock-and-sleeve.hosted-customer-export'
 EXPORT_VERSION = 4
@@ -202,7 +203,8 @@ AUDIT_DETAIL_FIELDS = frozenset(('customer_id','entry_id','credit_entry_id','res
     'policy_reference','export_id','purpose','verification_method','case_reference_sha256','outcome','failure_code',
     'record_counts','content_chain_sha256','start_audit_id','redacted_fields',
     'manifest_hash','physical_intake_id','physical_manifest_hash','semantic_hash','additional_delivery_of',
-    'plan_hash','body_hash','receiving_id','revision','original_plan_sha256'))
+    'plan_hash','body_hash','receiving_id','revision','original_plan_sha256',
+    'request_key','resolution_id','financial_body_hash','original_body_sha256'))
 FORBIDDEN_KEY = re.compile(r'password|passwd|secret|token|credential|session|csrf|mfa|recovery|authorization', re.I)
 
 # Receiving's stored JSON may gain catalog snapshots or provider payloads later.
@@ -551,6 +553,17 @@ class Export:
                         if not rows:break
                         for row in rows:
                             value=dict(row)
+                            if item.name=='idempotency_records' and is_adjustment_resolution(value.get('result')):
+                                if value.get('operation')!='ledger':
+                                    raise ServiceError('Adjustment resolution export evidence is inconsistent.',409)
+                                original=validate_adjustment_resolution(value['result'],tenant=self.actor['tenant_id'],
+                                    customer_id=self.customer,key=value['key'],financial_hash=value['body_hash'])
+                                # Never export an opaque encoding that bypasses
+                                # defensive credential-key/customer cleaning.
+                                # Retained hashes still identify the original,
+                                # not this possibly redacted decoded projection.
+                                value['result']={key:entry for key,entry in value['result'].items() if key!='original_body_b64'}
+                                value['result']['original_payload']=original
                             if item.name=='audit':
                                 details=value.get('details',{})
                                 if not isinstance(details,dict):raise ServiceError('Customer audit evidence is inconsistent.',409)
