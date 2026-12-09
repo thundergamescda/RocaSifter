@@ -12,8 +12,8 @@
   "publication_admitted": false,
   "expected_python": "3.12.16",
   "platform": "linux/amd64",
-  "project_public_basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
-  "project_public_basis_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+  "project_public_basis_commit": "2cfadfa8ebb2109b8a2a3033d2871c7447028ffe",
+  "project_public_basis_tree": "ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc",
   "public_project_sources": [
     {
       "path": "browser_smoke.py",
@@ -97,8 +97,8 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5524,
-      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
+      "bytes": 7090,
+      "sha256": "7270639e7dbdc4739622a162f6d2859e927d61f5b0659f12cd9554d2c7cc4822"
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -702,8 +702,8 @@
     },
     {
       "path": "test_hosted_credit_authority_http_postgres.py",
-      "bytes": 8447,
-      "sha256": "21a3b37cb8685c3e3db8deabbaabfd2422137fd199ad9ea939d62fa0f4cfe3b4"
+      "bytes": 8517,
+      "sha256": "beea0bf2813c0281fc4fb24ddf3e6bceae9272bcc810654bb5a1a63e803f9468"
     },
     {
       "path": "test_hosted_credit_authority_postgres.py",
@@ -1477,8 +1477,8 @@
     },
     {
       "path": "test_hosted_adjustment_resolution_postgres.py",
-      "bytes": 49129,
-      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e"
+      "bytes": 55129,
+      "sha256": "c3fd4588d91c35b972e2c8bf97479cd994930075f6fae668ab93f5459176d8e9"
     }
   ],
   "project_sources": [
@@ -1564,8 +1564,8 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5524,
-      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
+      "bytes": 7090,
+      "sha256": "7270639e7dbdc4739622a162f6d2859e927d61f5b0659f12cd9554d2c7cc4822"
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -2184,8 +2184,8 @@
     },
     {
       "path": "test_hosted_credit_authority_http_postgres.py",
-      "bytes": 8447,
-      "sha256": "21a3b37cb8685c3e3db8deabbaabfd2422137fd199ad9ea939d62fa0f4cfe3b4"
+      "bytes": 8517,
+      "sha256": "beea0bf2813c0281fc4fb24ddf3e6bceae9272bcc810654bb5a1a63e803f9468"
     },
     {
       "path": "test_hosted_credit_authority_postgres.py",
@@ -2974,8 +2974,8 @@
     },
     {
       "path": "test_hosted_adjustment_resolution_postgres.py",
-      "bytes": 49129,
-      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e"
+      "bytes": 55129,
+      "sha256": "c3fd4588d91c35b972e2c8bf97479cd994930075f6fae668ab93f5459176d8e9"
     }
   ],
   "control_sources": [
@@ -3026,13 +3026,13 @@
     },
     {
       "path": "regression-contract.json",
-      "bytes": 443884,
-      "sha256": "707a19fa1f1062828ab51e816b791621e8e28cd0b67be6f2589cfb66054642d4"
+      "bytes": 446151,
+      "sha256": "3433130cfb89391d764eaefd11d2d160995254e817ba396aedc18532074f64dc"
     },
     {
       "path": "public-source-pins.json",
-      "bytes": 171740,
-      "sha256": "bf2244d13f7e17402051e2cc87884c320121dc3b3e39501532d93c648b06dd80"
+      "bytes": 175014,
+      "sha256": "02966654825143f85002327fd79e04b6990b8b5864de87cf0140e9fb5f138667"
     },
     {
       "path": "fixed_hosted_requirements.txt",
@@ -11540,288 +11540,280 @@
     "retained_limits": "All previous source/provider/import/TLS/network/token-read-only/resource/capture/delivery/ownedcleanup constraints remain. No main/deploy/originalproject/installedPC/liveSquare/merchant mutation, newpaidservice, localWindows app/Python/native/parser/compiler/browser/Docker/security-policy workaround, newdata-sale implementation or UI/Windows/hardware/live/tax/legal/Marketplace/ABI/license/security/shipping/customer-ready claim."
   },
   "conditional_ci_authority": {
-    "format": "stock-sleeve:fresh-GI01-backend862-conditional-CI-scope:v1",
-    "issuer": "/root",
-    "status": "CONDITIONAL_EXACT_SOURCE_SCOPE_AND_ACTIVATION_REVIEW_REQUIRED",
-    "expected_parent": "f4375ace24d241f93a9ae34c153e397c97252b05",
-    "expected_parent_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
-    "held_composition": {
-      "selection": {
-        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\COMPLETE_716_LEAF_SELECTION.json",
-        "bytes": 146201,
-        "sha256": "c966405f970df7f920e824224683feef1ecc4ecf8fbdd948f3a9eb0223bfe4ae"
-      },
-      "handoff": {
-        "sha256": "ab3fc8b857cb8b8c8a2e0b363b338c75231dff1198302db64cc9116eb969579b",
-        "bytes": 21523,
-        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\HANDOFF.json"
-      },
-      "source_allowlist": [
-        "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
-        "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
-        "tools/fixed_hosted_ci/tools/fixed_hosted_ci_preflight.py",
-        "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
-        "tools/fixed_hosted_ci/Dockerfile.dockerignore",
-        "tools/fixed_hosted_ci/public-source-pins.json",
-        "tools/fixed_hosted_ci/regression-contract.json",
-        "tools/fixed_hosted_ci/admission.json",
-        "tools/fixed_hosted_ci/context-manifest.json",
-        ".github/workflows/maintained-commerce.yml"
-      ],
-      "counts": {
-        "current_basis": 715,
-        "effective_after": 716,
-        "modified_existing": 19,
-        "added": 1,
-        "unchanged": 696,
-        "deleted": 0,
-        "explanation": "Ten effective product afterimages remain exact from supplied Root map (9mod1add), then10 existing test-control modifications only. This is a private DATA tuple map, no Gitobject/ref/publication.",
-        "public": 293,
-        "foundations": 6,
-        "runtime": 299,
-        "controls": 18,
-        "context_excluding_self": 318,
-        "self_inclusive_COPY": 319,
-        "selected_new_test_path": "test_hosted_adjustment_resolution_postgres.py",
-        "effective_project_repin_count": 18,
-        "effective_shared_GI01_existing_repins": 8,
-        "current_f437_passive_repins": 10,
-        "passive_repin_paths": [
-          "distribution_notices.py",
-          "roca_to_square.py",
-          "station_desktop.py",
-          "test_build_environment.py",
-          "test_distribution_notices.py",
-          "test_notice_packaging.py",
-          "test_package_preview.py",
-          "tools/build_desktop.py",
-          "tools/package_preview.py",
-          "tools/pilot_installer.ps1"
-        ]
-      },
-      "meaning": "Exact10controlpaths on currentRoot10product716,19mod1ADD696same. No portable16/installer4/native-stage/branding composition implied."
+  "format": "stock-sleeve:fresh-GI01-backend862-conditional-CI-scope:v1",
+  "issuer": "/root",
+  "status": "CONDITIONAL_EXACT_SOURCE_SCOPE_AND_ACTIVATION_REVIEW_REQUIRED",
+  "expected_parent": "2cfadfa8ebb2109b8a2a3033d2871c7447028ffe",
+  "expected_parent_tree": "ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc",
+  "held_composition": {
+    "selection": {
+      "file": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/gi01-backend862-r3-held-control-refresh-20261209-r1/COMPLETE_716_LEAF_SELECTION.json",
+      "bytes": 80381,
+      "sha256": "4140171181885e9f4035f238789d9d2a3e081c38d12c047e5cd2d10a17a95fe8"
     },
-    "source_reviews": {
-      "controls": {
-        "sha256": "6b023bca3b35ce8434db210003899019783e8d35c48c9ab48bf3587d5be204d1",
-        "bytes": 8445,
-        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-independent-control-review-20261208-r1\\REVIEW.json"
-      },
-      "old846_role_reference": {
-        "sha256": "b209763854311441399353ade69494fe8317f116a04bc70c15ad06eb93632356",
-        "bytes": 19395,
-        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ROOT_BACKEND846_ECONOMIC_HELPER_CONDITIONAL_CI_SCOPE_20261204_r1.json"
-      },
-      "old_authority": "Consumed473964 scope is role/source reference only, never reused as current permission.",
-      "product_backend_and_client_current716": {
-        "sha256": "34ec72fb88f3e0111912bc6f33e016439c7e5c8068425fa024ed93782b45e22f",
-        "bytes": 3512,
-        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\11\\05\\01a1aa79-80d9-7a23-8d24-f3a2accf49f5\\gi01-current716-independent-data-closure-20261208-r1\\REVIEW.json"
-      }
+    "handoff": {
+      "file": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/gi01-backend862-r3-held-control-refresh-20261209-r1/HANDOFF.json",
+      "bytes": 11733,
+      "sha256": "969f47e7f2cb13d52bba94105934bbb8c67e60b7711fa85e082dca580e7b5994"
     },
-    "native_delta_proposal": {
-      "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\PROPOSED_GI01_NATIVE_PREREQUISITES.json",
-      "bytes": 4174,
-      "sha256": "5358644c5b7052a055dce3b4715fdd8dce25fffdbda111482bd66056cec1a75c"
-    },
-    "execution_scope": {
-      "fresh_jobs": 1,
-      "attempt": 1,
-      "retry_or_old_job_rerun": false,
-      "branch_pattern": "stock-sleeve-maintained-commerce-*",
-      "PG": 701,
-      "PG_modules": 43,
-      "units": 161,
-      "unit_groups": 12,
-      "total": 862,
-      "retained846": "All685 priorPGIDs retain exactrelativeorder and all161unit group objects/12groups unchanged;12newGIRPG and4privacy appended by current frozen orderedcontract. Historical846PASS is not current862 acceptance.",
-      "source_counts": {
-        "self_inclusive_COPY": 319,
-        "runtime": 299,
-        "public": 293,
-        "controls": 18,
-        "foundations": 6,
-        "context": 318
-      },
-      "overlay": {
-        "old17_verbatim_retained": true,
-        "total_literal_transforms": 18,
-        "discovery": 4,
-        "timing": 3,
-        "GI01": 1,
-        "files": 1,
-        "base": 6,
-        "POS": 4
-      },
-      "exports": {
-        "required_files": 52,
-        "actual_host_source": {
-          "bytes": 42472,
-          "sha256": "ab162122959c06e0d1101d7b1b6239794ca93b9207b0b7a1daad37aab5ae4691"
-        },
-        "new_pair": "NONE newPGmodule uses existing aggregatePGsummary/log/timing",
-        "not_protocol_frame_count": true,
-        "plus_harness_summary": true
-      },
-      "managed_platform": "ONE fresh GitHub ubuntu-24.04 x86_64 managedDocker-only initialpushattempt1; existing immutable CPython3.12.16/backend20/658assets/21native, TLS/RECORD/import/source/ownednetwork/nonce-bound base and driver roles unchanged.",
-      "provenance": "Same6unique guards in3entryroles18invocations and complete actualimport/source coverage; no nominal quota.",
-      "GSM": "Same9 hosted.wsgi/Gunicorn27.0.1 cases,2workers2threads/gthread/no-preload. GSM09 idleSIGTERM only; noactive drain claim.",
-      "timeouts": {
-        "test_seconds": 1800,
-        "build_seconds": 600,
-        "workflow_minutes": 35
-      },
-      "network": "Only unchanged official acquisition plus owned managed fixture network/loopback. No application provider/Square/Render/Azure/live merchant HTTP/credentials.",
-      "timing_unit_boundary": "Four retained module-local deterministic inner-test diagnostic fixtures unchanged; caught inner syntheticfailures never waive actual top-levelPG/unit/native failures.",
-      "excluded": [
-        "Portable183/desktop18/1202/Node/Chrome/nativeUI/Windows/localtarget",
-        "Productiondatabase/roles/schema/workerrollout",
-        "Owner/merchant/liveSquare/funding/tax/release"
-      ]
-    },
-    "fresh_native_permissions": {
-      "baseline_rights_source": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-tenant-lock-fixture-source-candidate-20261202-r2\\NATIVE_SCOPE_PREREQUISITES.json",
-        "bytes": 13817,
-        "sha256": "b45311c2832fb54700fb31cf43e630753e45e511feed3f3ec17707caafbb0f5b"
-      },
-      "discovery_rights_and_faults_source": {
-        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-candidate-20261203-r2\\PROPOSED_NATIVE_PREREQUISITES.json",
-        "bytes": 4199,
-        "sha256": "3f04bc05f67475c4e7070307f18aa1f32fbf878b33ebc2649d5a31a93f1c36c7"
-      },
-      "maximum_generated_schema_LOGIN_pairs": 4,
-      "role_names": "ss_pos_app_<32lowerhexUUID>",
-      "fixture_schemas": "ss_test_<32lowerhexUUID>",
-      "classes": [
-        "test_hosted_pos_credit_postgres.PostgreSQLPOSCreditAcceptance",
-        "test_hosted_pos_credit_postgres.PostgreSQLPOSUninstalledCompatibility",
-        "test_hosted_privacy_postgres.PostgreSQLPOSPrivacyAcceptance",
-        "test_hosted_pos_discovery_postgres.PostgreSQLDiscoveryAcceptance"
-      ],
-      "class_case_counts": [
-        52,
-        5,
-        7,
-        16
-      ],
-      "operator": "Already-configured owned disposable-container operator only; establish real CREATEROLE or superuser prerequisite each run or fail without Skip. No escalation/external DB. Four separately generated restricted LOGINs; no owner/SET ROLE fallback.",
-      "sessions": "Four fixture classes sequential, each one operator pool and one genuine worker LOGIN pool, max5 each; at most2worker threads plus main owner/Auth in discovery schedules. Bounded initial/cleanup connections from exact source; no parallel40connection run.",
-      "retained_real_rights": "Exact b453 baseline core/component rights, including real UPDATE(ss_tenants.name) and whole-table DELETE on ss_login_attempts and ss_sessions in each owned schema; no broad ALL/grant-option/owner/economic/tenant-ID rewrite or unrelated-table grant.",
-      "discovery_MFA_only": [
-        {
-          "table": "ss_mfa_challenges",
-          "action": "INSERT",
-          "columns": [
-            "token_hash",
-            "tenant_id",
-            "staff_id",
-            "mfa_version",
-            "password_fingerprint",
-            "client_hash",
-            "expires_at"
-          ]
-        },
-        {
-          "table": "ss_mfa_challenges",
-          "action": "UPDATE",
-          "columns": [
-            "attempts",
-            "used_at",
-            "issued_session_hash",
-            "cancelled_at"
-          ]
-        },
-        {
-          "table": "ss_staff_mfa",
-          "action": "UPDATE",
-          "columns": [
-            "last_totp_step",
-            "updated_at"
-          ]
-        }
-      ],
-      "discovery_component": {
-        "maintenance": "Explicit trusted operator maintenance only in discovery fixture; transaction/rollback/catalog attestation and empty-only uninstall. No automatic startup migration, production install or schema_versions marker reuse.",
-        "DDL_sha256": "e95790cc5ed297fdac5da88a9c237a3becbdcd3b3e14d9729f1e4bbb6bcf9e67",
-        "tables": [
-          "ss_discovery_installation",
-          "ss_discovery_runs",
-          "ss_discovery_pages",
-          "ss_discovery_items",
-          "ss_discovery_dispatches"
-        ],
-        "shared_queue_index": "ss_discovery_jobs_tenant_event_uq",
-        "guard_function": "ss_discovery_guard",
-        "triggers": "Five exact reviewed immutable/monotone guard triggers",
-        "worker_grants": "USAGE schema; SELECT5 component tables; INSERT4 operational tables excluding installation; UPDATE only RUN_MUTABLE12 columns on runs and ITEM_MUTABLE4 on items. No installation rewrite, DDL, DELETE or arbitrary privilege.",
-        "run_update_columns": [
-          "state",
-          "control_revision",
-          "lease_token",
-          "lease_until",
-          "epoch",
-          "cursor_ciphertext",
-          "cursor_issued_at",
-          "scan_attempts",
-          "page_count",
-          "resource_count",
-          "response_bytes",
-          "last_code"
-        ],
-        "item_update_columns": [
-          "latest_hint_sha256",
-          "dirty",
-          "result_state",
-          "result_code"
-        ]
-      },
-      "faults": "Retain all reviewed baseline rollback/entry/audit trigger+function+sequence, temp-shadow, rename/restore, real row/advisory lock races and owned legacy seeds. Add exact discovery installation/empty uninstall, same-session reserved TEMP negatives, rollback-only partial/foreign catalog probes, real global job-ID collision, lost ACK/cursor restart, pre-page cancel/revoke/OAuth-change barrier, actual finance commit then expired-lease/reclaim held-publish race, operator0/max-attempt seeding, and adversarial JSON hint. No fake successful finance/auth/owner/session/queue receipt or sleep-only proof.",
-      "no_production_permission": true,
-      "no_extra_egress": true,
-      "role_flags": "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS; private generated64hex password, no owner membership or SET ROLE fallback.",
-      "cleanup": "Early class cleanup; close both pools; exact generated-name guards; separately commit owned schema drop; independently check actual exact-name role existence then revoke only current DB CONNECT and drop that role. No DROP OWNED/unrelated resource deletion. Cleanup errors are adverse. Outer owned container/network/image/volume/process cleanup must reconcile.",
-      "secret_custody": "New generated passwords/worker conninfo stay process-private. Fixed setup/cleanup error codes must prevent SQL/DSN/password export; original actual logs must be checked. Existing operator sanitizer alone is not proof of new secret custody.",
-      "database": "Only this run's nonce-owned fictional PostgreSQL container and generated ss_test_<32lowerhexUUID> schemas. Expected same180007/TLS bookends must be observed, not assumed from the historical run.",
-      "scope_limit": "The four named schema/LOGIN fixture pairs concern the selected POS/discovery fixture classes. Existing reviewed other PostgreSQL fixture operations remain bounded by pinned source. No production role or schema rights.",
-      "GI01_owned_operator_delta": {
-        "permission": "Within disposable owned CI DB, inherited _CreditAuthorityFixture/_PostgreSQLSettlementFixture and exactss_test_32hex schema create/migrate/drop,12newmethods sequential;existingprivacyfixture4additional methods. Same4restrictedPOS/discoveryLOGIN/schema rights remain unchanged and distinct from additional operatorfixture. No grants/global privilege/productionDDL.",
-        "proposal": {
-          "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\PROPOSED_GI01_NATIVE_PREREQUISITES.json",
-          "bytes": 4174,
-          "sha256": "5358644c5b7052a055dce3b4715fdd8dce25fffdbda111482bd66056cec1a75c"
-        },
-        "cleanup": "Alloriginaltransaction contexts/executors/owned TEMP and schema close/drop plus owned Docker/network/process cleanup required; missing/partial/adverse staysFAIL.",
-        "temporary": "Owned connection SETLOCALpg_catalog absence and CREATE TEMP LIKE INCLUDINGALL/INSERT copies/ONCOMMITDROP exact3core tables, singly/allthree; emptytemporaryrequests hidesrealterminal fornegative. No persistentproduct repair. Original operatorDBrole TEMP privilege required, not a new restricted-rolegrant.",
-        "new_restricted_LOGINs": 0,
-        "new_operator_schemas": 1,
-        "DML_faults": "Only own fictionalstaff/session/MFA/customer/credit/lot/reservation/request/audit rows; exactexpiry2s/pg_sleep to expiry+0.05, requestresult corruption, deliberate audit/insert rollback and module-local wirelimit faults. No OS/globalclock/tenant rewrite.",
-        "locks": "Atmost2 ThreadPoolExecutor workers plus mainfixtureconnection; ownPIDpg_blocking_pids, advisory/row-lock blocking and originalfuture joins. No newOSchild/process/network."
-      }
-    },
-    "activation_allowlist": [
+    "source_allowlist": [
+      "hosted/database.py",
+      "test_hosted_adjustment_resolution_postgres.py",
+      "test_hosted_credit_authority_http_postgres.py",
+      "tools/fixed_hosted_ci/public-source-pins.json",
+      "tools/fixed_hosted_ci/regression-contract.json",
       "tools/fixed_hosted_ci/admission.json",
       "tools/fixed_hosted_ci/context-manifest.json",
       ".github/workflows/maintained-commerce.yml"
     ],
-    "activation_contract": "Exactly3existingpaths admission/context/workflow. Embed THIS complete21fieldscope plus only existingfilename/SHAextras, admission REVIEWED_FOR_DEDICATED_CI; context repins actualadmissionrowonly and remains execution_admittedfalse; workflow removesONLYheldfalse9prefix. Preserve currentf437 soleparent/repo/push/attempt1/timeouts/history/source/callerguards. No newreader/signature/expiry/API/privilege.",
-    "final_canonical_contract": "Verifyactualcompleteuntruncated716 and soleparentf437 against exact19mod1ADD696same selectedmap plus3activationupdates, unused404 and externalonerefmarker BEFORE ONE freshbackend-only initialref. Do not mixothercompartments silently or reuse consumed846scope.",
-    "acceptance_contract": "Require exact701+161 orderedoutcomes/timings/logs allPASS/noerror/failure/skip; current52exports+harness/all3entryroles18guards/9realGSM/TLS/source299context318/18overlay/all20-658-21 source+actualimport/process/secret/privacy/rollback/ownedcleanup evidence. No fixtureSQLtranscript or broadimportABI claim from hashes alone. DefaultOFF and no live release transfer.",
-    "independent_gates": [
-      "Actual product34ec andcontrol6b023b GO pinned.",
-      "Independent THISfreshscope/nativeprerequisite review +exact3pathactivationGO required.",
-      "Rootactual716/soleparentf437/unused404/marker beforeONEnewref.",
-      "Originalactual862/source/native/privacy/finance/rollback/cleanup acceptance; no historicalPASS substitution."
-    ],
-    "authority_acyclicity": "Rootscope references existing frozen held/source/reviews and historical roles, never own/futureactivehash. Final scope review binds externally; admission then embeds actualscope+filenameSHA and context pins admission. No consumed authority reuse/self-GO.",
-    "retained_limits": "DefaultsOFF; post-sale processing cannot prevent/undo ordinary POS discounts or two-till overspend. No automatic debt, future-topup collection, held-lot consumption or unreviewed trade-origin approval. Real deployment roles/old-writer quiescence, provider/Square checkout/reporting, origin funding/tax/legal, owner UX, installer/signing/hardware/two-PC and commercial release gates remain. This conditional scope authorizes only the one managed fixture execution after all stated gates. It admits no publication, production/customer release, local Windows or external provider action.",
-    "execution_granted": true,
-    "publication_granted": false,
-    "acceptance": "UNRUN_NO_CURRENT862_ACCEPTANCE",
-    "customer_or_production_release_admitted": false,
-    "filename": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ROOT_GI01_BACKEND862_CONDITIONAL_CI_SCOPE_20261209_r1.json",
-    "sha256": "be85dd87510acd54ab691038b3e42b803fc16befd1e591d0d5ed3750841de6c4"
+    "counts": {
+      "current_basis": 716,
+      "effective_after": 716,
+      "modified_existing": 8,
+      "added": 0,
+      "unchanged": 708,
+      "deleted": 0,
+      "public": 293,
+      "foundations": 6,
+      "runtime": 299,
+      "controls": 18,
+      "context_excluding_self": 318,
+      "self_inclusive_COPY": 319
+    },
+    "meaning": "Exactly3reviewedR3sourcefiles+5dependentheldmetadata/controlpaths against actualfailed2cfadfa716. All otherproduct/controlsource exact; no installer/portable/branding composition."
   },
+  "source_reviews": {
+    "controls": {
+      "sha256": "6b023bca3b35ce8434db210003899019783e8d35c48c9ab48bf3587d5be204d1",
+      "bytes": 8445,
+      "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-independent-control-review-20261208-r1\\REVIEW.json"
+    },
+    "old846_role_reference": {
+      "sha256": "b209763854311441399353ade69494fe8317f116a04bc70c15ad06eb93632356",
+      "bytes": 19395,
+      "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ROOT_BACKEND846_ECONOMIC_HELPER_CONDITIONAL_CI_SCOPE_20261204_r1.json"
+    },
+    "old_authority": "Consumedbe85 run48263726845 and olderb209 scope are role/source history only, no currentauthorityreuse.",
+    "product_backend_and_client_current716": {
+      "sha256": "34ec72fb88f3e0111912bc6f33e016439c7e5c8068425fa024ed93782b45e22f",
+      "bytes": 3512,
+      "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\11\\05\\01a1aa79-80d9-7a23-8d24-f3a2accf49f5\\gi01-current716-independent-data-closure-20261208-r1\\REVIEW.json"
+    },
+    "r3_product_commit_ack": {
+      "file": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/gi01-backend-r3-commit-ack-independent-review-20261209-r1/REVIEW.json",
+      "bytes": 9986,
+      "sha256": "9e5d7153a33f0f27cb8e5c3db51243a48a55242511e3d5cbcc5236ccace9c7dc"
+    },
+    "held_refresh_review_required": "REQUIRED actual independent narrow969fheld-refresh report before activation. Prior6b023/34ec remain reference history only.",
+    "consumed_scope_reference": {
+      "file": "C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/ROOT_GI01_BACKEND862_CONDITIONAL_CI_SCOPE_20261209_r1.json",
+      "bytes": 17804,
+      "sha256": "be85dd87510acd54ab691038b3e42b803fc16befd1e591d0d5ed3750841de6c4"
+    }
+  },
+  "native_delta_proposal": {
+    "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\PROPOSED_GI01_NATIVE_PREREQUISITES.json",
+    "bytes": 4174,
+    "sha256": "5358644c5b7052a055dce3b4715fdd8dce25fffdbda111482bd66056cec1a75c"
+  },
+  "execution_scope": {
+    "fresh_jobs": 1,
+    "attempt": 1,
+    "retry_or_old_job_rerun": false,
+    "branch_pattern": "stock-sleeve-maintained-commerce-*",
+    "PG": 701,
+    "PG_modules": 43,
+    "units": 161,
+    "unit_groups": 12,
+    "total": 862,
+    "retained846": "All862IDs/modules/groups/order EXACT failed2cfadfa:701PG43modules+161units12groups. GIRPG04 retains originalclose-onlyprefix and adds actual commit-observer/savepoint/INERROR/lateclose assertions. OldHTTP fixture forwards actualresolution_protocol keyword before realAuth.logout/401/no-finance oracle. Actual driver commit acknowledgment required; no testwaiver.",
+    "source_counts": {
+      "self_inclusive_COPY": 319,
+      "runtime": 299,
+      "public": 293,
+      "controls": 18,
+      "foundations": 6,
+      "context": 318
+    },
+    "overlay": {
+      "old17_verbatim_retained": true,
+      "total_literal_transforms": 18,
+      "discovery": 4,
+      "timing": 3,
+      "GI01": 1,
+      "files": 1,
+      "base": 6,
+      "POS": 4
+    },
+    "exports": {
+      "required_files": 52,
+      "actual_host_source": {
+        "bytes": 42472,
+        "sha256": "ab162122959c06e0d1101d7b1b6239794ca93b9207b0b7a1daad37aab5ae4691"
+      },
+      "new_pair": "NONE newPGmodule uses existing aggregatePGsummary/log/timing",
+      "not_protocol_frame_count": true,
+      "plus_harness_summary": true
+    },
+    "managed_platform": "ONE fresh GitHub ubuntu-24.04 x86_64 managedDocker-only initialpushattempt1; existing immutable CPython3.12.16/backend20/658assets/21native, TLS/RECORD/import/source/ownednetwork/nonce-bound base and driver roles unchanged.",
+    "provenance": "Same6unique guards in3entryroles18invocations and complete actualimport/source coverage; no nominal quota.",
+    "GSM": "Same9 hosted.wsgi/Gunicorn27.0.1 cases,2workers2threads/gthread/no-preload. GSM09 idleSIGTERM only; noactive drain claim.",
+    "timeouts": {
+      "test_seconds": 1800,
+      "build_seconds": 600,
+      "workflow_minutes": 35
+    },
+    "network": "Only unchanged official acquisition plus owned managed fixture network/loopback. No application provider/Square/Render/Azure/live merchant HTTP/credentials.",
+    "timing_unit_boundary": "Four retained module-local deterministic inner-test diagnostic fixtures unchanged; caught inner syntheticfailures never waive actual top-levelPG/unit/native failures.",
+    "excluded": [
+      "Portable183/desktop18/1202/Node/Chrome/nativeUI/Windows/localtarget",
+      "Productiondatabase/roles/schema/workerrollout",
+      "Owner/merchant/liveSquare/funding/tax/release"
+    ]
+  },
+  "fresh_native_permissions": {
+    "baseline_rights_source": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-tenant-lock-fixture-source-candidate-20261202-r2\\NATIVE_SCOPE_PREREQUISITES.json",
+      "bytes": 13817,
+      "sha256": "b45311c2832fb54700fb31cf43e630753e45e511feed3f3ec17707caafbb0f5b"
+    },
+    "discovery_rights_and_faults_source": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-candidate-20261203-r2\\PROPOSED_NATIVE_PREREQUISITES.json",
+      "bytes": 4199,
+      "sha256": "3f04bc05f67475c4e7070307f18aa1f32fbf878b33ebc2649d5a31a93f1c36c7"
+    },
+    "maximum_generated_schema_LOGIN_pairs": 4,
+    "role_names": "ss_pos_app_<32lowerhexUUID>",
+    "fixture_schemas": "ss_test_<32lowerhexUUID>",
+    "classes": [
+      "test_hosted_pos_credit_postgres.PostgreSQLPOSCreditAcceptance",
+      "test_hosted_pos_credit_postgres.PostgreSQLPOSUninstalledCompatibility",
+      "test_hosted_privacy_postgres.PostgreSQLPOSPrivacyAcceptance",
+      "test_hosted_pos_discovery_postgres.PostgreSQLDiscoveryAcceptance"
+    ],
+    "class_case_counts": [
+      52,
+      5,
+      7,
+      16
+    ],
+    "operator": "Already-configured owned disposable-container operator only; establish real CREATEROLE or superuser prerequisite each run or fail without Skip. No escalation/external DB. Four separately generated restricted LOGINs; no owner/SET ROLE fallback.",
+    "sessions": "Four fixture classes sequential, each one operator pool and one genuine worker LOGIN pool, max5 each; at most2worker threads plus main owner/Auth in discovery schedules. Bounded initial/cleanup connections from exact source; no parallel40connection run.",
+    "retained_real_rights": "Exact b453 baseline core/component rights, including real UPDATE(ss_tenants.name) and whole-table DELETE on ss_login_attempts and ss_sessions in each owned schema; no broad ALL/grant-option/owner/economic/tenant-ID rewrite or unrelated-table grant.",
+    "discovery_MFA_only": [
+      {
+        "table": "ss_mfa_challenges",
+        "action": "INSERT",
+        "columns": [
+          "token_hash",
+          "tenant_id",
+          "staff_id",
+          "mfa_version",
+          "password_fingerprint",
+          "client_hash",
+          "expires_at"
+        ]
+      },
+      {
+        "table": "ss_mfa_challenges",
+        "action": "UPDATE",
+        "columns": [
+          "attempts",
+          "used_at",
+          "issued_session_hash",
+          "cancelled_at"
+        ]
+      },
+      {
+        "table": "ss_staff_mfa",
+        "action": "UPDATE",
+        "columns": [
+          "last_totp_step",
+          "updated_at"
+        ]
+      }
+    ],
+    "discovery_component": {
+      "maintenance": "Explicit trusted operator maintenance only in discovery fixture; transaction/rollback/catalog attestation and empty-only uninstall. No automatic startup migration, production install or schema_versions marker reuse.",
+      "DDL_sha256": "e95790cc5ed297fdac5da88a9c237a3becbdcd3b3e14d9729f1e4bbb6bcf9e67",
+      "tables": [
+        "ss_discovery_installation",
+        "ss_discovery_runs",
+        "ss_discovery_pages",
+        "ss_discovery_items",
+        "ss_discovery_dispatches"
+      ],
+      "shared_queue_index": "ss_discovery_jobs_tenant_event_uq",
+      "guard_function": "ss_discovery_guard",
+      "triggers": "Five exact reviewed immutable/monotone guard triggers",
+      "worker_grants": "USAGE schema; SELECT5 component tables; INSERT4 operational tables excluding installation; UPDATE only RUN_MUTABLE12 columns on runs and ITEM_MUTABLE4 on items. No installation rewrite, DDL, DELETE or arbitrary privilege.",
+      "run_update_columns": [
+        "state",
+        "control_revision",
+        "lease_token",
+        "lease_until",
+        "epoch",
+        "cursor_ciphertext",
+        "cursor_issued_at",
+        "scan_attempts",
+        "page_count",
+        "resource_count",
+        "response_bytes",
+        "last_code"
+      ],
+      "item_update_columns": [
+        "latest_hint_sha256",
+        "dirty",
+        "result_state",
+        "result_code"
+      ]
+    },
+    "faults": "Retain all reviewed baseline rollback/entry/audit trigger+function+sequence, temp-shadow, rename/restore, real row/advisory lock races and owned legacy seeds. Add exact discovery installation/empty uninstall, same-session reserved TEMP negatives, rollback-only partial/foreign catalog probes, real global job-ID collision, lost ACK/cursor restart, pre-page cancel/revoke/OAuth-change barrier, actual finance commit then expired-lease/reclaim held-publish race, operator0/max-attempt seeding, and adversarial JSON hint. No fake successful finance/auth/owner/session/queue receipt or sleep-only proof.",
+    "no_production_permission": true,
+    "no_extra_egress": true,
+    "role_flags": "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS; private generated64hex password, no owner membership or SET ROLE fallback.",
+    "cleanup": "Early class cleanup; close both pools; exact generated-name guards; separately commit owned schema drop; independently check actual exact-name role existence then revoke only current DB CONNECT and drop that role. No DROP OWNED/unrelated resource deletion. Cleanup errors are adverse. Outer owned container/network/image/volume/process cleanup must reconcile.",
+    "secret_custody": "New generated passwords/worker conninfo stay process-private. Fixed setup/cleanup error codes must prevent SQL/DSN/password export; original actual logs must be checked. Existing operator sanitizer alone is not proof of new secret custody.",
+    "database": "Only this run's nonce-owned fictional PostgreSQL container and generated ss_test_<32lowerhexUUID> schemas. Expected same180007/TLS bookends must be observed, not assumed from the historical run.",
+    "scope_limit": "The four named schema/LOGIN fixture pairs concern the selected POS/discovery fixture classes. Existing reviewed other PostgreSQL fixture operations remain bounded by pinned source. No production role or schema rights.",
+    "GI01_owned_operator_delta": {
+      "permission": "Within disposable owned CI DB, inherited _CreditAuthorityFixture/_PostgreSQLSettlementFixture and exactss_test_32hex schema create/migrate/drop,12newmethods sequential;existingprivacyfixture4additional methods. Same4restrictedPOS/discoveryLOGIN/schema rights remain unchanged and distinct from additional operatorfixture. No grants/global privilege/productionDDL.",
+      "proposal": {
+        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\PROPOSED_GI01_NATIVE_PREREQUISITES.json",
+        "bytes": 4174,
+        "sha256": "5358644c5b7052a055dce3b4715fdd8dce25fffdbda111482bd66056cec1a75c"
+      },
+      "cleanup": "Alloriginaltransaction contexts/executors/owned TEMP and schema close/drop plus owned Docker/network/process cleanup required; missing/partial/adverse staysFAIL.",
+      "temporary": "Owned connection SETLOCALpg_catalog absence and CREATE TEMP LIKE INCLUDINGALL/INSERT copies/ONCOMMITDROP exact3core tables, singly/allthree; emptytemporaryrequests hidesrealterminal fornegative. No persistentproduct repair. Original operatorDBrole TEMP privilege required, not a new restricted-rolegrant.",
+      "new_restricted_LOGINs": 0,
+      "new_operator_schemas": 1,
+      "DML_faults": "Only own fictionalstaff/session/MFA/customer/credit/lot/reservation/request/audit rows; exactexpiry2s/pg_sleep to expiry+0.05, requestresult corruption, deliberate audit/insert rollback and module-local wirelimit faults. No OS/globalclock/tenant rewrite.",
+      "locks": "Atmost2 ThreadPoolExecutor workers plus mainfixtureconnection; ownPIDpg_blocking_pids, advisory/row-lock blocking and originalfuture joins. No newOSchild/process/network."
+    }
+  },
+  "activation_allowlist": [
+    "tools/fixed_hosted_ci/admission.json",
+    "tools/fixed_hosted_ci/context-manifest.json",
+    ".github/workflows/maintained-commerce.yml"
+  ],
+  "activation_contract": "Exactly3existingpaths admission/context/workflow. Embed THIScomplete21fieldscope plusONLYexistingfilename/SHAextras; admissionREVIEWED_FOR_DEDICATED_CI. Contextrepins actualadmissionrowonly and remains execution_admittedfalse. WorkflowremovesONLYheldfalse9prefix; preserves exactparent2cfadfa/repo/push/attempt1/timeouts/history/source/callerguards. No newreader/signature/expiry/API/privilege.",
+  "final_canonical_contract": "Rootactualcompleteuntruncated716/soleparent2cfadfa against reviewed8modified708same0ADD/delete selection and exact3activationupdates, thenunused404+externaloneusemarker BEFORE ONE freshbackend-only initialpushref. No retry/rerun/reassert consumed48263726845/be85, no othercompartment mix.",
+  "acceptance_contract": "Require exact701+161 orderedoutcomes/timings/logs allPASS/noerror/failure/skip; current52exports+harness/all3entryroles18guards/9realGSM/TLS/source299context318/18overlay/all20-658-21 source+actualimport/process/secret/privacy/rollback/ownedcleanup evidence. No fixtureSQLtranscript or broadimportABI claim from hashes alone. DefaultOFF and no live release transfer.",
+  "independent_gates": [
+    "ActualR3product9e5dGO pinned and originalfailed862 preserved.",
+    "Independentheld969frefresh review+THISfreshscope/nativeprerequisite+exact3pathactivationGO required externally.",
+    "Rootactual716/soleparent2cfadfa/unused404/marker beforeONEnewref.",
+    "Originalactual862/18guards/9GSM/source/import/native/privacy/finance/rollback/TLS/cleanup acceptance; historicalPASS or actual860/2FAIL never substitute."
+  ],
+  "authority_acyclicity": "Rootscope references existing frozen held/source/reviews and historical roles, never own/futureactivehash. Final scope review binds externally; admission then embeds actualscope+filenameSHA and context pins admission. No consumed authority reuse/self-GO.",
+  "retained_limits": "DefaultsOFF; post-sale processing cannot prevent/undo ordinary POS discounts or two-till overspend. No automatic debt, future-topup collection, held-lot consumption or unreviewed trade-origin approval. Real deployment roles/old-writer quiescence, provider/Square checkout/reporting, origin funding/tax/legal, owner UX, installer/signing/hardware/two-PC and commercial release gates remain. This conditional scope authorizes only the one managed fixture execution after all stated gates. It admits no publication, production/customer release, local Windows or external provider action.",
+  "execution_granted": true,
+  "publication_granted": false,
+  "acceptance": "UNRUN_CORRECTED862_NO_RUNTIME_OR_CUSTOMER_RELEASE_ACCEPTANCE",
+  "customer_or_production_release_admitted": false,
+  "filename": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ROOT_GI01_BACKEND862_R3_COMMIT_ACK_CONDITIONAL_CI_SCOPE_20261209_r1.json",
+  "sha256": "e1512b08c24376d14809de248ec7a747e940c7d3368ed705e9237889b8643e16"
+},
   "project_public_basis_mean": "Actual f437 canonical is the passive before basis. Only explicitly pinned private GI01 backendR2/clientR2+R3 afterimages alter those product leaves. This is not an actual published716 or execution claim.",
   "coherent_source_selection": {
     "before_body_basis": "800a58f39d04e684f1b48e077996f95030293ae1",
@@ -13481,5 +13473,289 @@
     "native_permission_proposal_file": "PROPOSED_GI01_NATIVE_PREREQUISITES.json",
     "no_production_DDL": true,
     "no_creation_resolution": true
-  }
+  },
+  "consumed_BACKEND862_48263726845_authority": {
+    "format": "stock-sleeve:fresh-GI01-backend862-conditional-CI-scope:v1",
+    "issuer": "/root",
+    "status": "CONDITIONAL_EXACT_SOURCE_SCOPE_AND_ACTIVATION_REVIEW_REQUIRED",
+    "expected_parent": "f4375ace24d241f93a9ae34c153e397c97252b05",
+    "expected_parent_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+    "held_composition": {
+      "selection": {
+        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\COMPLETE_716_LEAF_SELECTION.json",
+        "bytes": 146201,
+        "sha256": "c966405f970df7f920e824224683feef1ecc4ecf8fbdd948f3a9eb0223bfe4ae"
+      },
+      "handoff": {
+        "sha256": "ab3fc8b857cb8b8c8a2e0b363b338c75231dff1198302db64cc9116eb969579b",
+        "bytes": 21523,
+        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\HANDOFF.json"
+      },
+      "source_allowlist": [
+        "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
+        "tools/fixed_hosted_ci/fixed_hosted_ci_context.py",
+        "tools/fixed_hosted_ci/tools/fixed_hosted_ci_preflight.py",
+        "tools/fixed_hosted_ci/fixed_hosted_ci_entry.py",
+        "tools/fixed_hosted_ci/Dockerfile.dockerignore",
+        "tools/fixed_hosted_ci/public-source-pins.json",
+        "tools/fixed_hosted_ci/regression-contract.json",
+        "tools/fixed_hosted_ci/admission.json",
+        "tools/fixed_hosted_ci/context-manifest.json",
+        ".github/workflows/maintained-commerce.yml"
+      ],
+      "counts": {
+        "current_basis": 715,
+        "effective_after": 716,
+        "modified_existing": 19,
+        "added": 1,
+        "unchanged": 696,
+        "deleted": 0,
+        "explanation": "Ten effective product afterimages remain exact from supplied Root map (9mod1add), then10 existing test-control modifications only. This is a private DATA tuple map, no Gitobject/ref/publication.",
+        "public": 293,
+        "foundations": 6,
+        "runtime": 299,
+        "controls": 18,
+        "context_excluding_self": 318,
+        "self_inclusive_COPY": 319,
+        "selected_new_test_path": "test_hosted_adjustment_resolution_postgres.py",
+        "effective_project_repin_count": 18,
+        "effective_shared_GI01_existing_repins": 8,
+        "current_f437_passive_repins": 10,
+        "passive_repin_paths": [
+          "distribution_notices.py",
+          "roca_to_square.py",
+          "station_desktop.py",
+          "test_build_environment.py",
+          "test_distribution_notices.py",
+          "test_notice_packaging.py",
+          "test_package_preview.py",
+          "tools/build_desktop.py",
+          "tools/package_preview.py",
+          "tools/pilot_installer.ps1"
+        ]
+      },
+      "meaning": "Exact10controlpaths on currentRoot10product716,19mod1ADD696same. No portable16/installer4/native-stage/branding composition implied."
+    },
+    "source_reviews": {
+      "controls": {
+        "sha256": "6b023bca3b35ce8434db210003899019783e8d35c48c9ab48bf3587d5be204d1",
+        "bytes": 8445,
+        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-independent-control-review-20261208-r1\\REVIEW.json"
+      },
+      "old846_role_reference": {
+        "sha256": "b209763854311441399353ade69494fe8317f116a04bc70c15ad06eb93632356",
+        "bytes": 19395,
+        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ROOT_BACKEND846_ECONOMIC_HELPER_CONDITIONAL_CI_SCOPE_20261204_r1.json"
+      },
+      "old_authority": "Consumed473964 scope is role/source reference only, never reused as current permission.",
+      "product_backend_and_client_current716": {
+        "sha256": "34ec72fb88f3e0111912bc6f33e016439c7e5c8068425fa024ed93782b45e22f",
+        "bytes": 3512,
+        "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\11\\05\\01a1aa79-80d9-7a23-8d24-f3a2accf49f5\\gi01-current716-independent-data-closure-20261208-r1\\REVIEW.json"
+      }
+    },
+    "native_delta_proposal": {
+      "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\PROPOSED_GI01_NATIVE_PREREQUISITES.json",
+      "bytes": 4174,
+      "sha256": "5358644c5b7052a055dce3b4715fdd8dce25fffdbda111482bd66056cec1a75c"
+    },
+    "execution_scope": {
+      "fresh_jobs": 1,
+      "attempt": 1,
+      "retry_or_old_job_rerun": false,
+      "branch_pattern": "stock-sleeve-maintained-commerce-*",
+      "PG": 701,
+      "PG_modules": 43,
+      "units": 161,
+      "unit_groups": 12,
+      "total": 862,
+      "retained846": "All685 priorPGIDs retain exactrelativeorder and all161unit group objects/12groups unchanged;12newGIRPG and4privacy appended by current frozen orderedcontract. Historical846PASS is not current862 acceptance.",
+      "source_counts": {
+        "self_inclusive_COPY": 319,
+        "runtime": 299,
+        "public": 293,
+        "controls": 18,
+        "foundations": 6,
+        "context": 318
+      },
+      "overlay": {
+        "old17_verbatim_retained": true,
+        "total_literal_transforms": 18,
+        "discovery": 4,
+        "timing": 3,
+        "GI01": 1,
+        "files": 1,
+        "base": 6,
+        "POS": 4
+      },
+      "exports": {
+        "required_files": 52,
+        "actual_host_source": {
+          "bytes": 42472,
+          "sha256": "ab162122959c06e0d1101d7b1b6239794ca93b9207b0b7a1daad37aab5ae4691"
+        },
+        "new_pair": "NONE newPGmodule uses existing aggregatePGsummary/log/timing",
+        "not_protocol_frame_count": true,
+        "plus_harness_summary": true
+      },
+      "managed_platform": "ONE fresh GitHub ubuntu-24.04 x86_64 managedDocker-only initialpushattempt1; existing immutable CPython3.12.16/backend20/658assets/21native, TLS/RECORD/import/source/ownednetwork/nonce-bound base and driver roles unchanged.",
+      "provenance": "Same6unique guards in3entryroles18invocations and complete actualimport/source coverage; no nominal quota.",
+      "GSM": "Same9 hosted.wsgi/Gunicorn27.0.1 cases,2workers2threads/gthread/no-preload. GSM09 idleSIGTERM only; noactive drain claim.",
+      "timeouts": {
+        "test_seconds": 1800,
+        "build_seconds": 600,
+        "workflow_minutes": 35
+      },
+      "network": "Only unchanged official acquisition plus owned managed fixture network/loopback. No application provider/Square/Render/Azure/live merchant HTTP/credentials.",
+      "timing_unit_boundary": "Four retained module-local deterministic inner-test diagnostic fixtures unchanged; caught inner syntheticfailures never waive actual top-levelPG/unit/native failures.",
+      "excluded": [
+        "Portable183/desktop18/1202/Node/Chrome/nativeUI/Windows/localtarget",
+        "Productiondatabase/roles/schema/workerrollout",
+        "Owner/merchant/liveSquare/funding/tax/release"
+      ]
+    },
+    "fresh_native_permissions": {
+      "baseline_rights_source": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos-tenant-lock-fixture-source-candidate-20261202-r2\\NATIVE_SCOPE_PREREQUISITES.json",
+        "bytes": 13817,
+        "sha256": "b45311c2832fb54700fb31cf43e630753e45e511feed3f3ec17707caafbb0f5b"
+      },
+      "discovery_rights_and_faults_source": {
+        "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\pos23-discovery-source-candidate-20261203-r2\\PROPOSED_NATIVE_PREREQUISITES.json",
+        "bytes": 4199,
+        "sha256": "3f04bc05f67475c4e7070307f18aa1f32fbf878b33ebc2649d5a31a93f1c36c7"
+      },
+      "maximum_generated_schema_LOGIN_pairs": 4,
+      "role_names": "ss_pos_app_<32lowerhexUUID>",
+      "fixture_schemas": "ss_test_<32lowerhexUUID>",
+      "classes": [
+        "test_hosted_pos_credit_postgres.PostgreSQLPOSCreditAcceptance",
+        "test_hosted_pos_credit_postgres.PostgreSQLPOSUninstalledCompatibility",
+        "test_hosted_privacy_postgres.PostgreSQLPOSPrivacyAcceptance",
+        "test_hosted_pos_discovery_postgres.PostgreSQLDiscoveryAcceptance"
+      ],
+      "class_case_counts": [
+        52,
+        5,
+        7,
+        16
+      ],
+      "operator": "Already-configured owned disposable-container operator only; establish real CREATEROLE or superuser prerequisite each run or fail without Skip. No escalation/external DB. Four separately generated restricted LOGINs; no owner/SET ROLE fallback.",
+      "sessions": "Four fixture classes sequential, each one operator pool and one genuine worker LOGIN pool, max5 each; at most2worker threads plus main owner/Auth in discovery schedules. Bounded initial/cleanup connections from exact source; no parallel40connection run.",
+      "retained_real_rights": "Exact b453 baseline core/component rights, including real UPDATE(ss_tenants.name) and whole-table DELETE on ss_login_attempts and ss_sessions in each owned schema; no broad ALL/grant-option/owner/economic/tenant-ID rewrite or unrelated-table grant.",
+      "discovery_MFA_only": [
+        {
+          "table": "ss_mfa_challenges",
+          "action": "INSERT",
+          "columns": [
+            "token_hash",
+            "tenant_id",
+            "staff_id",
+            "mfa_version",
+            "password_fingerprint",
+            "client_hash",
+            "expires_at"
+          ]
+        },
+        {
+          "table": "ss_mfa_challenges",
+          "action": "UPDATE",
+          "columns": [
+            "attempts",
+            "used_at",
+            "issued_session_hash",
+            "cancelled_at"
+          ]
+        },
+        {
+          "table": "ss_staff_mfa",
+          "action": "UPDATE",
+          "columns": [
+            "last_totp_step",
+            "updated_at"
+          ]
+        }
+      ],
+      "discovery_component": {
+        "maintenance": "Explicit trusted operator maintenance only in discovery fixture; transaction/rollback/catalog attestation and empty-only uninstall. No automatic startup migration, production install or schema_versions marker reuse.",
+        "DDL_sha256": "e95790cc5ed297fdac5da88a9c237a3becbdcd3b3e14d9729f1e4bbb6bcf9e67",
+        "tables": [
+          "ss_discovery_installation",
+          "ss_discovery_runs",
+          "ss_discovery_pages",
+          "ss_discovery_items",
+          "ss_discovery_dispatches"
+        ],
+        "shared_queue_index": "ss_discovery_jobs_tenant_event_uq",
+        "guard_function": "ss_discovery_guard",
+        "triggers": "Five exact reviewed immutable/monotone guard triggers",
+        "worker_grants": "USAGE schema; SELECT5 component tables; INSERT4 operational tables excluding installation; UPDATE only RUN_MUTABLE12 columns on runs and ITEM_MUTABLE4 on items. No installation rewrite, DDL, DELETE or arbitrary privilege.",
+        "run_update_columns": [
+          "state",
+          "control_revision",
+          "lease_token",
+          "lease_until",
+          "epoch",
+          "cursor_ciphertext",
+          "cursor_issued_at",
+          "scan_attempts",
+          "page_count",
+          "resource_count",
+          "response_bytes",
+          "last_code"
+        ],
+        "item_update_columns": [
+          "latest_hint_sha256",
+          "dirty",
+          "result_state",
+          "result_code"
+        ]
+      },
+      "faults": "Retain all reviewed baseline rollback/entry/audit trigger+function+sequence, temp-shadow, rename/restore, real row/advisory lock races and owned legacy seeds. Add exact discovery installation/empty uninstall, same-session reserved TEMP negatives, rollback-only partial/foreign catalog probes, real global job-ID collision, lost ACK/cursor restart, pre-page cancel/revoke/OAuth-change barrier, actual finance commit then expired-lease/reclaim held-publish race, operator0/max-attempt seeding, and adversarial JSON hint. No fake successful finance/auth/owner/session/queue receipt or sleep-only proof.",
+      "no_production_permission": true,
+      "no_extra_egress": true,
+      "role_flags": "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS; private generated64hex password, no owner membership or SET ROLE fallback.",
+      "cleanup": "Early class cleanup; close both pools; exact generated-name guards; separately commit owned schema drop; independently check actual exact-name role existence then revoke only current DB CONNECT and drop that role. No DROP OWNED/unrelated resource deletion. Cleanup errors are adverse. Outer owned container/network/image/volume/process cleanup must reconcile.",
+      "secret_custody": "New generated passwords/worker conninfo stay process-private. Fixed setup/cleanup error codes must prevent SQL/DSN/password export; original actual logs must be checked. Existing operator sanitizer alone is not proof of new secret custody.",
+      "database": "Only this run's nonce-owned fictional PostgreSQL container and generated ss_test_<32lowerhexUUID> schemas. Expected same180007/TLS bookends must be observed, not assumed from the historical run.",
+      "scope_limit": "The four named schema/LOGIN fixture pairs concern the selected POS/discovery fixture classes. Existing reviewed other PostgreSQL fixture operations remain bounded by pinned source. No production role or schema rights.",
+      "GI01_owned_operator_delta": {
+        "permission": "Within disposable owned CI DB, inherited _CreditAuthorityFixture/_PostgreSQLSettlementFixture and exactss_test_32hex schema create/migrate/drop,12newmethods sequential;existingprivacyfixture4additional methods. Same4restrictedPOS/discoveryLOGIN/schema rights remain unchanged and distinct from additional operatorfixture. No grants/global privilege/productionDDL.",
+        "proposal": {
+          "file": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-held-source-candidate-20261208-r1\\PROPOSED_GI01_NATIVE_PREREQUISITES.json",
+          "bytes": 4174,
+          "sha256": "5358644c5b7052a055dce3b4715fdd8dce25fffdbda111482bd66056cec1a75c"
+        },
+        "cleanup": "Alloriginaltransaction contexts/executors/owned TEMP and schema close/drop plus owned Docker/network/process cleanup required; missing/partial/adverse staysFAIL.",
+        "temporary": "Owned connection SETLOCALpg_catalog absence and CREATE TEMP LIKE INCLUDINGALL/INSERT copies/ONCOMMITDROP exact3core tables, singly/allthree; emptytemporaryrequests hidesrealterminal fornegative. No persistentproduct repair. Original operatorDBrole TEMP privilege required, not a new restricted-rolegrant.",
+        "new_restricted_LOGINs": 0,
+        "new_operator_schemas": 1,
+        "DML_faults": "Only own fictionalstaff/session/MFA/customer/credit/lot/reservation/request/audit rows; exactexpiry2s/pg_sleep to expiry+0.05, requestresult corruption, deliberate audit/insert rollback and module-local wirelimit faults. No OS/globalclock/tenant rewrite.",
+        "locks": "Atmost2 ThreadPoolExecutor workers plus mainfixtureconnection; ownPIDpg_blocking_pids, advisory/row-lock blocking and originalfuture joins. No newOSchild/process/network."
+      }
+    },
+    "activation_allowlist": [
+      "tools/fixed_hosted_ci/admission.json",
+      "tools/fixed_hosted_ci/context-manifest.json",
+      ".github/workflows/maintained-commerce.yml"
+    ],
+    "activation_contract": "Exactly3existingpaths admission/context/workflow. Embed THIS complete21fieldscope plus only existingfilename/SHAextras, admission REVIEWED_FOR_DEDICATED_CI; context repins actualadmissionrowonly and remains execution_admittedfalse; workflow removesONLYheldfalse9prefix. Preserve currentf437 soleparent/repo/push/attempt1/timeouts/history/source/callerguards. No newreader/signature/expiry/API/privilege.",
+    "final_canonical_contract": "Verifyactualcompleteuntruncated716 and soleparentf437 against exact19mod1ADD696same selectedmap plus3activationupdates, unused404 and externalonerefmarker BEFORE ONE freshbackend-only initialref. Do not mixothercompartments silently or reuse consumed846scope.",
+    "acceptance_contract": "Require exact701+161 orderedoutcomes/timings/logs allPASS/noerror/failure/skip; current52exports+harness/all3entryroles18guards/9realGSM/TLS/source299context318/18overlay/all20-658-21 source+actualimport/process/secret/privacy/rollback/ownedcleanup evidence. No fixtureSQLtranscript or broadimportABI claim from hashes alone. DefaultOFF and no live release transfer.",
+    "independent_gates": [
+      "Actual product34ec andcontrol6b023b GO pinned.",
+      "Independent THISfreshscope/nativeprerequisite review +exact3pathactivationGO required.",
+      "Rootactual716/soleparentf437/unused404/marker beforeONEnewref.",
+      "Originalactual862/source/native/privacy/finance/rollback/cleanup acceptance; no historicalPASS substitution."
+    ],
+    "authority_acyclicity": "Rootscope references existing frozen held/source/reviews and historical roles, never own/futureactivehash. Final scope review binds externally; admission then embeds actualscope+filenameSHA and context pins admission. No consumed authority reuse/self-GO.",
+    "retained_limits": "DefaultsOFF; post-sale processing cannot prevent/undo ordinary POS discounts or two-till overspend. No automatic debt, future-topup collection, held-lot consumption or unreviewed trade-origin approval. Real deployment roles/old-writer quiescence, provider/Square checkout/reporting, origin funding/tax/legal, owner UX, installer/signing/hardware/two-PC and commercial release gates remain. This conditional scope authorizes only the one managed fixture execution after all stated gates. It admits no publication, production/customer release, local Windows or external provider action.",
+    "execution_granted": true,
+    "publication_granted": false,
+    "acceptance": "UNRUN_NO_CURRENT862_ACCEPTANCE",
+    "customer_or_production_release_admitted": false,
+    "filename": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ROOT_GI01_BACKEND862_CONDITIONAL_CI_SCOPE_20261209_r1.json",
+    "sha256": "be85dd87510acd54ab691038b3e42b803fc16befd1e591d0d5ed3750841de6c4"
+  },
+  "current_2cfadfa_GI01_R3_corrected_862": {"status":"HELD_SOURCE_ONLY_REQUIRES_NEW_CONTROL_REVIEW_AND_FRESH_ROOT_SCOPE","basis_commit":"2cfadfa8ebb2109b8a2a3033d2871c7447028ffe","basis_tree":"ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc","source_handoff":{"file":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-atomic-terminal-backend-source-candidate-20261209-r3\\HANDOFF.json","bytes":11409,"sha256":"0e478d158e92b98e08f9e6f425a24bc2edff6b19e463c2b43d2f1b97bdcd8296","git_blob":"e89ede21030191a1926ed02b3dec0c67184ba6c6"},"actual_source_review":{"file":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend-r3-commit-ack-independent-review-20261209-r1\\REVIEW.json","bytes":9986,"sha256":"9e5d7153a33f0f27cb8e5c3db51243a48a55242511e3d5cbcc5236ccace9c7dc","git_blob":"8ed8d299b2a44dd22c22f8c5bc1705b5c5489304"},"source_repin_paths":["hosted/database.py","test_hosted_adjustment_resolution_postgres.py","test_hosted_credit_authority_http_postgres.py"],"PG":701,"PG_modules":43,"units":161,"unit_groups":12,"total":862,"public":293,"runtime":299,"foundations":6,"controls":18,"context":318,"self_inclusive_COPY":319,"overlay_transforms":18,"required_exports":52,"case_IDs_order_roles_graph_exports_overlay":"EXACTLY_RETAINED","failed_predecessor_run":48263726845,"failed_predecessor":"FAILED; no previous runtime acceptance transferred","fresh_scope":null,"required_control_review":"PENDING_INDEPENDENT_REVIEW","execution_granted":false,"history_semantics":"Earlier f437 and older selection/delta/scope blocks are retained history. Current active file pins/basis and this R3 block govern only this held source selection."}
 }

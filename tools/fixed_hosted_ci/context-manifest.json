@@ -1,6 +1,6 @@
 {
   "format": "stock-and-sleeve:fixed-hosted-filtered-copy-manifest:v1",
-  "public_basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
+  "public_basis_commit": "2cfadfa8ebb2109b8a2a3033d2871c7447028ffe",
   "files": [
     {
       "path": "browser_smoke.py",
@@ -84,8 +84,8 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5524,
-      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
+      "bytes": 7090,
+      "sha256": "7270639e7dbdc4739622a162f6d2859e927d61f5b0659f12cd9554d2c7cc4822"
     },
     {
       "path": "hosted/intake_label_context.py",
@@ -704,8 +704,8 @@
     },
     {
       "path": "test_hosted_credit_authority_http_postgres.py",
-      "bytes": 8447,
-      "sha256": "21a3b37cb8685c3e3db8deabbaabfd2422137fd199ad9ea939d62fa0f4cfe3b4"
+      "bytes": 8517,
+      "sha256": "beea0bf2813c0281fc4fb24ddf3e6bceae9272bcc810654bb5a1a63e803f9468"
     },
     {
       "path": "test_hosted_credit_authority_postgres.py",
@@ -1204,8 +1204,8 @@
     },
     {
       "path": "tools/fixed_hosted_ci/admission.json",
-      "bytes": 647677,
-      "sha256": "77809e17d00b8ed1367ebd60c88a70c64b5e01c57608792c13bb6c314ddc6dd9"
+      "bytes": 667420,
+      "sha256": "25645b7dffebbdcecd9fef577d293e69e3c7b695eb003d92dc3f94873d209ecc"
     },
     {
       "path": "tools/fixed_hosted_ci/Dockerfile",
@@ -1259,13 +1259,13 @@
     },
     {
       "path": "tools/fixed_hosted_ci/public-source-pins.json",
-      "bytes": 171740,
-      "sha256": "bf2244d13f7e17402051e2cc87884c320121dc3b3e39501532d93c648b06dd80"
+      "bytes": 175014,
+      "sha256": "02966654825143f85002327fd79e04b6990b8b5864de87cf0140e9fb5f138667"
     },
     {
       "path": "tools/fixed_hosted_ci/regression-contract.json",
-      "bytes": 443884,
-      "sha256": "707a19fa1f1062828ab51e816b791621e8e28cd0b67be6f2589cfb66054642d4"
+      "bytes": 446151,
+      "sha256": "3433130cfb89391d764eaefd11d2d160995254e817ba396aedc18532074f64dc"
     },
     {
       "path": "tools/fixed_hosted_ci/runtime-overlay/hosted_ci_evidence.py",
@@ -1589,8 +1589,8 @@
     },
     {
       "path": "test_hosted_adjustment_resolution_postgres.py",
-      "bytes": 49129,
-      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e"
+      "bytes": 55129,
+      "sha256": "c3fd4588d91c35b972e2c8bf97479cd994930075f6fae668ab93f5459176d8e9"
     }
   ],
   "self_file_excluded": "tools/fixed_hosted_ci/context-manifest.json",

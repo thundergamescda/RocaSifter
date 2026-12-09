@@ -2,44 +2,7 @@
   "format": "stock-and-sleeve:coherent-selected-public279-source-pins:v1",
   "status": "SOURCE_ONLY_GI01_862_REQUIRES_INDEPENDENT_REVIEW",
   "source_count": 293,
-  "selection": {
-    "basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
-    "basis_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
-    "public_count": 293,
-    "runtime_count": 299,
-    "private_selected_delta_paths": [
-      "hosted/ledger.py",
-      "hosted/app.py",
-      "hosted/privacy.py",
-      "test_hosted_privacy_postgres.py",
-      "test_hosted_adjustment_resolution_postgres.py",
-      "station_cloud.py",
-      "station_server.py",
-      "test_station_cloud.py",
-      "tools/test_cloud_races.py"
-    ],
-    "new_paths": [
-      "test_hosted_adjustment_resolution_postgres.py"
-    ],
-    "fresh_native_acceptance": "UNRUN",
-    "actual_basis_map": {
-      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\current-f437-canonical-gi01-source-composition-20261208-r1\\ROOT_CURRENT_716_SELECTION_AND_BASIS_ERRATUM.json",
-      "bytes": 111512,
-      "sha256": "6d0ebfaec0db58eae4619dde6c37be26efd2bdab235ad71443420d2418d0c98e"
-    },
-    "current_existing_repins": 18,
-    "current_passive_repins": 10,
-    "effective_shared_overlay_repins": 8,
-    "new_case_source": {
-      "path": "test_hosted_adjustment_resolution_postgres.py",
-      "bytes": 49129,
-      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
-      "git_blob": "455fefce271469f8607d7abd5fac7b4899c5c6a6",
-      "source_origin": "effective_GI01_backend_R2_new",
-      "historical_sha256": null,
-      "historical_byte_exact": false
-    }
-  },
+  "selection": {"basis_commit":"2cfadfa8ebb2109b8a2a3033d2871c7447028ffe","basis_tree":"ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc","public_count":293,"runtime_count":299,"private_selected_delta_paths":["hosted/database.py","test_hosted_adjustment_resolution_postgres.py","test_hosted_credit_authority_http_postgres.py"],"new_paths":[],"fresh_native_acceptance":"UNRUN_CORRECTED_R3","actual_basis_map":{"path":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend862-actual-canonical-one-ref-gate-20261209-r1\\ACTUAL_TREE.json","bytes":236907,"sha256":"7d184b47c78f28f645d777636d1feadf5a543b064ce4088abdc9e4f087ef4388"},"current_existing_repins":3,"current_passive_repins":0,"effective_shared_overlay_repins":3,"new_case_source":{"path":"test_hosted_adjustment_resolution_postgres.py","bytes":55129,"sha256":"c3fd4588d91c35b972e2c8bf97479cd994930075f6fae668ab93f5459176d8e9","git_blob":"e6c898808967485286f658f6db30ca9085bb2aba","source_origin":"GI01_BACKEND_R3_COMMIT_ACK_AND_HTTP_FIXTURE","historical_sha256":null,"historical_byte_exact":false}},
   "origins": {
     "backend8e6d": {
       "commit": "8e6dd14e2075bc73d93c6d290f0917a91844a35b",
@@ -248,10 +211,10 @@
     },
     {
       "path": "hosted/database.py",
-      "bytes": 5524,
-      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7",
-      "git_blob": "4f986e52c41599dbfc68fd92880b758056d61d0e",
-      "source_origin": "POS_PRODUCT_R4",
+      "bytes": 7090,
+      "sha256": "7270639e7dbdc4739622a162f6d2859e927d61f5b0659f12cd9554d2c7cc4822",
+      "git_blob": "6011e891ba4634372e43eb35fe4c8f107e1f4c8c",
+      "source_origin": "GI01_BACKEND_R3_COMMIT_ACK_AND_HTTP_FIXTURE",
       "historical_sha256": "b5dba9204f6fcd770f8097bd50442889e2ed0d768691266c36d7330d39f09073",
       "historical_byte_exact": false,
       "previous_public_pin": {
@@ -1434,12 +1397,12 @@
     },
     {
       "path": "test_hosted_credit_authority_http_postgres.py",
-      "bytes": 8447,
-      "sha256": "21a3b37cb8685c3e3db8deabbaabfd2422137fd199ad9ea939d62fa0f4cfe3b4",
-      "git_blob": "80a2dfe7e315e2470d3253714309aa776ce95588",
-      "source_origin": "backend8e6d",
+      "bytes": 8517,
+      "sha256": "beea0bf2813c0281fc4fb24ddf3e6bceae9272bcc810654bb5a1a63e803f9468",
+      "git_blob": "017a6cf3c571c62ac5f4eb74e5380499819365bd",
+      "source_origin": "GI01_BACKEND_R3_COMMIT_ACK_AND_HTTP_FIXTURE",
       "historical_sha256": "21a3b37cb8685c3e3db8deabbaabfd2422137fd199ad9ea939d62fa0f4cfe3b4",
-      "historical_byte_exact": true
+      "historical_byte_exact": false
     },
     {
       "path": "test_hosted_credit_authority_postgres.py",
@@ -2880,10 +2843,10 @@
     },
     {
       "path": "test_hosted_adjustment_resolution_postgres.py",
-      "bytes": 49129,
-      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
-      "git_blob": "455fefce271469f8607d7abd5fac7b4899c5c6a6",
-      "source_origin": "effective_GI01_backend_R2_new",
+      "bytes": 55129,
+      "sha256": "c3fd4588d91c35b972e2c8bf97479cd994930075f6fae668ab93f5459176d8e9",
+      "git_blob": "e6c898808967485286f658f6db30ca9085bb2aba",
+      "source_origin": "GI01_BACKEND_R3_COMMIT_ACK_AND_HTTP_FIXTURE",
       "historical_sha256": null,
       "historical_byte_exact": false
     }
@@ -3034,7 +2997,7 @@
       "classification": "Reviewed scanner79 private15-derived integration fixture selection, not a backend605PG/132unit body change; source-onlyUNRUN."
     }
   ],
-  "scope": "Exact292 raw public bytes from current19e/8b6 except the one independently reviewed economic-helper fixture. All291 other rows exact; runtime298 retains6foundation additions and one unchanged17-transform evidence overlay. Earlier selection/authority objects are historical; this held selection conveys no runtime acceptance.",
+  "scope": "Exact293 public/299 runtime source selection on actual2cfadfa/ddb1 except exactlythree reviewed R3 backend source repins. Counts, six foundations and one18-transform overlay unchanged. Earlier delta/selection/scope blocks are history; this HELD source carries no execution authority.",
   "historical_279_manifest_reference": {
     "basis_commit": "800a58f39d04e684f1b48e077996f95030293ae1",
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
@@ -3637,5 +3600,44 @@
     "no_old_scope_reuse": true,
     "public_basis_mean": "Actual f437 canonical is the passive before basis. Only explicitly pinned private GI01 backendR2/clientR2+R3 afterimages alter those product leaves. This is not an actual published716 or execution claim.",
     "source_scope": "Product afterimages remain unchanged by this test-control author. Root independent product source closure/current canonical and fresh native scope remain separate."
-  }
+  },
+  "historical_before_GI01_R3_active_selection": {"selection":{
+    "basis_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
+    "basis_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+    "public_count": 293,
+    "runtime_count": 299,
+    "private_selected_delta_paths": [
+      "hosted/ledger.py",
+      "hosted/app.py",
+      "hosted/privacy.py",
+      "test_hosted_privacy_postgres.py",
+      "test_hosted_adjustment_resolution_postgres.py",
+      "station_cloud.py",
+      "station_server.py",
+      "test_station_cloud.py",
+      "tools/test_cloud_races.py"
+    ],
+    "new_paths": [
+      "test_hosted_adjustment_resolution_postgres.py"
+    ],
+    "fresh_native_acceptance": "UNRUN",
+    "actual_basis_map": {
+      "path": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\current-f437-canonical-gi01-source-composition-20261208-r1\\ROOT_CURRENT_716_SELECTION_AND_BASIS_ERRATUM.json",
+      "bytes": 111512,
+      "sha256": "6d0ebfaec0db58eae4619dde6c37be26efd2bdab235ad71443420d2418d0c98e"
+    },
+    "current_existing_repins": 18,
+    "current_passive_repins": 10,
+    "effective_shared_overlay_repins": 8,
+    "new_case_source": {
+      "path": "test_hosted_adjustment_resolution_postgres.py",
+      "bytes": 49129,
+      "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
+      "git_blob": "455fefce271469f8607d7abd5fac7b4899c5c6a6",
+      "source_origin": "effective_GI01_backend_R2_new",
+      "historical_sha256": null,
+      "historical_byte_exact": false
+    }
+  },"scope":"Exact292 raw public bytes from current19e/8b6 except the one independently reviewed economic-helper fixture. All291 other rows exact; runtime298 retains6foundation additions and one unchanged17-transform evidence overlay. Earlier selection/authority objects are historical; this held selection conveys no runtime acceptance."},
+  "current_2cfadfa_GI01_R3_corrected_862": {"status":"HELD_SOURCE_ONLY_REQUIRES_NEW_CONTROL_REVIEW_AND_FRESH_ROOT_SCOPE","basis_commit":"2cfadfa8ebb2109b8a2a3033d2871c7447028ffe","basis_tree":"ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc","source_handoff":{"file":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-atomic-terminal-backend-source-candidate-20261209-r3\\HANDOFF.json","bytes":11409,"sha256":"0e478d158e92b98e08f9e6f425a24bc2edff6b19e463c2b43d2f1b97bdcd8296","git_blob":"e89ede21030191a1926ed02b3dec0c67184ba6c6"},"actual_source_review":{"file":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend-r3-commit-ack-independent-review-20261209-r1\\REVIEW.json","bytes":9986,"sha256":"9e5d7153a33f0f27cb8e5c3db51243a48a55242511e3d5cbcc5236ccace9c7dc","git_blob":"8ed8d299b2a44dd22c22f8c5bc1705b5c5489304"},"source_repin_paths":["hosted/database.py","test_hosted_adjustment_resolution_postgres.py","test_hosted_credit_authority_http_postgres.py"],"PG":701,"PG_modules":43,"units":161,"unit_groups":12,"total":862,"public":293,"runtime":299,"foundations":6,"controls":18,"context":318,"self_inclusive_COPY":319,"overlay_transforms":18,"required_exports":52,"case_IDs_order_roles_graph_exports_overlay":"EXACTLY_RETAINED","failed_predecessor_run":48263726845,"failed_predecessor":"FAILED; no previous runtime acceptance transferred","fresh_scope":null,"required_control_review":"PENDING_INDEPENDENT_REVIEW","execution_granted":false,"history_semantics":"Earlier f437 and older selection/delta/scope blocks are retained history. Current active file pins/basis and this R3 block govern only this held source selection."}
 }

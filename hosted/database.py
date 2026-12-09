@@ -4,8 +4,9 @@ from pathlib import Path
 import os
 import re
 import threading
-from psycopg import ProgrammingError
+from psycopg import OperationalError, ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
+from psycopg.pq import ConnStatus, TransactionStatus
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
@@ -93,8 +94,29 @@ class Database:
 
     @contextmanager
     def transaction(self):
+        """Return normally only after this context's real commit/release.
+
+        Psycopg may silently skip exit work on a closed connection, and marks
+        a transaction COMMITTED before sending its command. Check both sides
+        of the library exit, not just its status field. A nested success means
+        a released savepoint; durability still belongs to its outer commit.
+        The pool owns this connection exclusively for the context's lifetime.
+        """
         with self.pool.connection() as db:
-            with db.transaction():yield db
+            with db.transaction() as transaction:
+                # With no explicit savepoint name, the public property is empty
+                # for the main transaction and populated for nested contexts.
+                nested=bool(transaction.savepoint_name)
+                yield db
+                # Do not let a close/BAD connection skip COMMIT, or let a
+                # swallowed SQL error turn COMMIT into an acknowledged ROLLBACK.
+                if (db.closed or db.info.status!=ConnStatus.OK or
+                        db.info.transaction_status!=TransactionStatus.INTRANS):
+                    raise OperationalError('Database transaction could not be confirmed before commit.')
+            expected=TransactionStatus.INTRANS if nested else TransactionStatus.IDLE
+            if (transaction.status!=transaction.Status.COMMITTED or db.closed or
+                    db.info.status!=ConnStatus.OK or db.info.transaction_status!=expected):
+                raise OperationalError('Database transaction commit or savepoint release was not confirmed.')
 
     def migrate(self):
         statement = _core_migration_sql()

@@ -21,6 +21,7 @@ from unittest.mock import patch
 import uuid
 
 from psycopg import Error as PostgreSQLError, sql
+from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
 from hosted.app import create_app
@@ -370,6 +371,97 @@ class PostgreSQLAdjustmentResolutionAcceptance(_CreditAuthorityFixture):
                 self.assertEqual(self._financial(), before)
                 self.assertEqual(len([row for row in self._records(body['request_key'])[1]
                     if row['details']['request_key'] == body['request_key']]), 1)
+
+        # Positive commit evidence comes from a different already-owned
+        # connection, with its first query only after the real writer returns.
+        current = self.ledger.account(self.actors['owner'], self.customer)['customer']['version']
+        positive = self._original('girpg04-confirmed-commit', version=current, amount_cents=3)
+        writer_pids = []
+        real_finish = self.ledger._finish
+        def observed_finish(*args, **kwargs):
+            writer_pids.append(args[0].info.backend_pid)
+            return real_finish(*args, **kwargs)
+        with self.database.pool.connection() as observer:
+            with patch.object(self.ledger, '_finish', side_effect=observed_finish):
+                result = self.ledger.adjust(self.actors['owner'], self.customer, positive)
+            self.assertEqual(len(writer_pids), 1)
+            self.assertNotEqual(observer.info.backend_pid, writer_pids[0])
+            durable = observer.execute('''SELECT q.result,e.amount_cents,e.source_key FROM ss_requests q
+                JOIN ss_credit_entries e ON e.tenant_id=q.tenant_id AND e.id::text=q.result->>'entry_id'
+                WHERE q.tenant_id=%s AND q.key=%s''', (self.tenant, positive['request_key'])).fetchone()
+            self.assertEqual(durable, {'result': result, 'amount_cents': 3,
+                                      'source_key': 'request:' + positive['request_key']})
+
+        # The narrow lease seam supplies the same exclusively owned real
+        # connection, so Database.transaction itself creates real savepoints.
+        # No SQL result, command completion or transaction status is fabricated.
+        pool = self.database.pool
+        entity = str(uuid.uuid4())
+        with self.database.transaction() as outer:
+            audit(outer, self.tenant, self.actors['owner']['staff_id'],
+                  'gi01-transaction-outer-fixture', entity)
+            @contextmanager
+            def same_owned_connection():
+                yield outer
+            with patch.object(pool, 'connection', side_effect=same_owned_connection):
+                with self.database.transaction() as inner:
+                    self.assertIs(inner, outer)
+                    audit(inner, self.tenant, self.actors['owner']['staff_id'],
+                          'gi01-transaction-savepoint-fixture', entity)
+                self.assertEqual(outer.info.transaction_status, TransactionStatus.INTRANS)
+                with self.assertRaises(_InjectedRollback):
+                    with self.database.transaction() as inner:
+                        audit(inner, self.tenant, self.actors['owner']['staff_id'],
+                              'gi01-transaction-rolled-back-fixture', entity)
+                        raise _InjectedRollback('Deliberate real savepoint rollback.')
+                self.assertEqual(outer.info.transaction_status, TransactionStatus.INTRANS)
+        with self.database.transaction() as observer:
+            actions = observer.execute('SELECT action FROM ss_audit WHERE tenant_id=%s AND entity_id=%s ORDER BY action',
+                                       (self.tenant, entity)).fetchall()
+        self.assertEqual(actions, [{'action': 'gi01-transaction-outer-fixture'},
+                                   {'action': 'gi01-transaction-savepoint-fixture'}])
+
+        # A caught real SQL error leaves INERROR. A superficially successful
+        # COMMIT would actually roll back; the producer must refuse success.
+        errored_entity = str(uuid.uuid4())
+        with self.assertRaises(PostgreSQLError) as unconfirmed:
+            with self.database.transaction() as db:
+                audit(db, self.tenant, self.actors['owner']['staff_id'],
+                      'gi01-transaction-sql-error-fixture', errored_entity)
+                with self.assertRaises(PostgreSQLError):
+                    db.execute('SELECT 1/0')
+                self.assertEqual(db.info.transaction_status, TransactionStatus.INERROR)
+        self.assertEqual(str(unconfirmed.exception), 'Database transaction could not be confirmed before commit.')
+        with self.database.transaction() as observer:
+            self.assertIsNone(observer.execute('SELECT 1 FROM ss_audit WHERE tenant_id=%s AND entity_id=%s',
+                                              (self.tenant, errored_entity)).fetchone())
+
+        # Close AFTER the producer's pre-exit check but BEFORE the real library
+        # exit. Psycopg then skips COMMIT without raising; the post-exit guard
+        # must reject the skipped acknowledgement. Keep the actual close only.
+        closed_entity = str(uuid.uuid4())
+        with pool.connection() as closing:
+            original_transaction = closing.transaction
+            @contextmanager
+            def close_before_library_exit():
+                with original_transaction() as transaction:
+                    yield transaction
+                    closing.close()
+            @contextmanager
+            def same_closing_connection():
+                yield closing
+            with patch.object(pool, 'connection', side_effect=same_closing_connection), \
+                    patch.object(closing, 'transaction', side_effect=close_before_library_exit):
+                with self.assertRaises(PostgreSQLError) as unconfirmed:
+                    with self.database.transaction() as db:
+                        audit(db, self.tenant, self.actors['owner']['staff_id'],
+                              'gi01-transaction-postcheck-close-fixture', closed_entity)
+                self.assertEqual(str(unconfirmed.exception),
+                                 'Database transaction commit or savepoint release was not confirmed.')
+                self.assertTrue(closing.closed)
+        with self.database.transaction() as observer:
+            self.assertIsNone(observer.execute('SELECT 1 FROM ss_audit WHERE tenant_id=%s AND entity_id=%s',
+                                              (self.tenant, closed_entity)).fetchone())
 
     def test_GIRPG05_different_key_same_customer_both_lock_orders(self):
         for resolver_first in (False, True):

@@ -115,12 +115,12 @@ class PostgreSQLCreditAuthorityHTTPAcceptance(credit_fixture._CreditAuthorityFix
         original_adjust = ledger.adjust
         before = self._financial_rows()
         revocations = []
-        def revoke_before_adjust(actor, customer_id, data):
+        def revoke_before_adjust(actor, customer_id, data, *, resolution_protocol=None):
             self.assertTrue(actor.get('session_hash') == digest(token),
                             'Race must target the session actually resolved by this HTTP request.')
             app.extensions['ss_auth'].logout(token)
             revocations.append(True)
-            return original_adjust(actor, customer_id, data)
+            return original_adjust(actor, customer_id, data, resolution_protocol=resolution_protocol)
         with patch.object(ledger, 'adjust', side_effect=revoke_before_adjust):
             response = self._post_credit(client, csrf, self._body('http-resolve-logout-race'))
         self.assertEqual(len(revocations), 1)

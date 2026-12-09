@@ -2,14 +2,14 @@
   "format": "stock-and-sleeve:fixed-driver-commerce-regression-contract:v1",
   "recorded_utc": "2026-11-23T19:23:35.5974813Z",
   "status": "SOURCE_ONLY_GI01_862_REQUIRES_INDEPENDENT_REVIEW",
-  "current_public_commit": "f4375ace24d241f93a9ae34c153e397c97252b05",
-  "current_public_tree": "0020aab50c97e1af281a86a2acfc7b7122df1525",
+  "current_public_commit": "2cfadfa8ebb2109b8a2a3033d2871c7447028ffe",
+  "current_public_tree": "ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc",
   "public_copied_selection_count": 293,
   "public_source_pins": {
     "path": "tools/fixed_hosted_ci/public-source-pins.json",
-    "bytes": 171740,
-    "sha256": "bf2244d13f7e17402051e2cc87884c320121dc3b3e39501532d93c648b06dd80",
-    "git_blob_sha1": "c5a2067516104ca86b435cdb373756d7a90faedf"
+    "bytes": 175014,
+    "sha256": "02966654825143f85002327fd79e04b6990b8b5864de87cf0140e9fb5f138667",
+    "git_blob_sha1": "bbd5c979136ebd50ee0a060ba387a1a60f976bbb"
   },
   "historical_backend_commit": "426c7089d4cf89d48c652c0e51612110272c3265",
   "historical_run": "44791269200",
@@ -26,8 +26,8 @@
       {
         "module": "test_hosted_adjustment_resolution_postgres",
         "path": "test_hosted_adjustment_resolution_postgres.py",
-        "bytes": 49129,
-        "sha256": "41bb279f430f122c77d8cba596c12e2790cd5ef3d428b91e2fa62addc6df919e",
+        "bytes": 55129,
+        "sha256": "c3fd4588d91c35b972e2c8bf97479cd994930075f6fae668ab93f5459176d8e9",
         "historical_byte_exact": false
       },
       {
@@ -75,9 +75,9 @@
       {
         "module": "test_hosted_credit_authority_http_postgres",
         "path": "test_hosted_credit_authority_http_postgres.py",
-        "bytes": 8447,
-        "sha256": "21a3b37cb8685c3e3db8deabbaabfd2422137fd199ad9ea939d62fa0f4cfe3b4",
-        "historical_byte_exact": true
+        "bytes": 8517,
+        "sha256": "beea0bf2813c0281fc4fb24ddf3e6bceae9272bcc810654bb5a1a63e803f9468",
+        "historical_byte_exact": false
       },
       {
         "module": "test_hosted_credit_authority_postgres",
@@ -2736,7 +2736,7 @@
     "bytes": 107300,
     "sha256": "ecc5c1b823d10a9199b49565a6ab6cddbb15c43853d6171cde9eb62e0079bdce"
   },
-  "current_public_fields_mean": "Actual f437 canonical is the passive before basis. Only explicitly pinned private GI01 backendR2/clientR2+R3 afterimages alter those product leaves. This is not an actual published716 or execution claim.",
+  "current_public_fields_mean": "Actual2cfadfa/ddb1 is the before basis; active public manifest and two PG module definitions bind exact reviewed R3 corrections. All expected701/161 IDs and group/module order remain unchanged. Earlier provenance blocks are retained history, not current runtime or authority.",
   "historical_required_new_execution": [
     "Reviewed exact21 dependency installation and complete wheel/installed RECORD ownership +native/base symbol proof before first foreign import.",
     "Separate6 provenance guard IDs; do not add them to549/99 or substitute for old assertions.",
@@ -4184,5 +4184,12 @@
     "required_export_count": 52,
     "new_family_delivery": "All16 new PG methods use original postgres-summary.json/postgres-tests.log with complete expected IDs/timing. No new unit group or fabricated family receipt.",
     "backend_product_handoff": "gi01-atomic-terminal-backend-source-candidate-20261208-r2/HANDOFF.json 6724/753ffc4fc35a34925500e1467aeca5dc13761ff8658fc166c193bd0979356439"
-  }
+  },
+  "historical_before_GI01_R3_active_source_binding": {"current_public_commit":"f4375ace24d241f93a9ae34c153e397c97252b05","current_public_tree":"0020aab50c97e1af281a86a2acfc7b7122df1525","public_source_pins":{
+    "path": "tools/fixed_hosted_ci/public-source-pins.json",
+    "bytes": 171740,
+    "sha256": "bf2244d13f7e17402051e2cc87884c320121dc3b3e39501532d93c648b06dd80",
+    "git_blob_sha1": "c5a2067516104ca86b435cdb373756d7a90faedf"
+  }},
+  "current_2cfadfa_GI01_R3_corrected_862": {"status":"HELD_SOURCE_ONLY_REQUIRES_NEW_CONTROL_REVIEW_AND_FRESH_ROOT_SCOPE","basis_commit":"2cfadfa8ebb2109b8a2a3033d2871c7447028ffe","basis_tree":"ddb1d8ae2c6d388088be23c94185c1ef8b9ab6fc","source_handoff":{"file":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-atomic-terminal-backend-source-candidate-20261209-r3\\HANDOFF.json","bytes":11409,"sha256":"0e478d158e92b98e08f9e6f425a24bc2edff6b19e463c2b43d2f1b97bdcd8296","git_blob":"e89ede21030191a1926ed02b3dec0c67184ba6c6"},"actual_source_review":{"file":"C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\gi01-backend-r3-commit-ack-independent-review-20261209-r1\\REVIEW.json","bytes":9986,"sha256":"9e5d7153a33f0f27cb8e5c3db51243a48a55242511e3d5cbcc5236ccace9c7dc","git_blob":"8ed8d299b2a44dd22c22f8c5bc1705b5c5489304"},"source_repin_paths":["hosted/database.py","test_hosted_adjustment_resolution_postgres.py","test_hosted_credit_authority_http_postgres.py"],"PG":701,"PG_modules":43,"units":161,"unit_groups":12,"total":862,"public":293,"runtime":299,"foundations":6,"controls":18,"context":318,"self_inclusive_COPY":319,"overlay_transforms":18,"required_exports":52,"case_IDs_order_roles_graph_exports_overlay":"EXACTLY_RETAINED","failed_predecessor_run":48263726845,"failed_predecessor":"FAILED; no previous runtime acceptance transferred","fresh_scope":null,"required_control_review":"PENDING_INDEPENDENT_REVIEW","execution_granted":false,"history_semantics":"Earlier f437 and older selection/delta/scope blocks are retained history. Current active file pins/basis and this R3 block govern only this held source selection."}
 }
