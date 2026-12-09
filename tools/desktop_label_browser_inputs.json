@@ -58,11 +58,7 @@
       "bytes": 39352,
       "sha256": "17f8cc66e493c28b0ceb198063cd5000a4e6c1519e834e0211d934423f9f38d9"
     },
-    {
-      "path": "test_station_cloud.py",
-      "bytes": 46769,
-      "sha256": "ff2f7fbe2d01f0a590aaa2c04ee9ab29a1514eec3af0a55ac3f0f667ad9b6de4"
-    },
+    {"path":"test_station_cloud.py","bytes":75580,"sha256":"1133cc43bddaf7696d5abbf0af75d0707714c06d91e6a9efd04cacbed382e2bc"},
     {
       "path": "test_shared_trade.py",
       "bytes": 38532,
@@ -103,11 +99,7 @@
       "bytes": 93886,
       "sha256": "5b107691d7ca8275abaa1e76f7c17fd86a4dca219950140b13611c9d8703146f"
     },
-    {
-      "path": "station_server.py",
-      "bytes": 41478,
-      "sha256": "0df7255ec43ddc107cbc0644654a88936665b497d574fefe4861c7d3f194cd28"
-    },
+    {"path":"station_server.py","bytes":42703,"sha256":"3902d71812b8071b410776a7a4592942c00e8e4d9d0130c91ae11f15ca445044"},
     {
       "path": "station_recovery_review.py",
       "bytes": 9085,
@@ -123,11 +115,7 @@
       "bytes": 20173,
       "sha256": "9234db71fa290720efac5a852765cc06c9d3a8680fffd1a127f126c819f46c52"
     },
-    {
-      "path": "cloud.js",
-      "bytes": 36590,
-      "sha256": "ef94fd4fbe7d5ea32f356f9be6a8f6a4448f0065841422e1a42c726fd1348f63"
-    },
+    {"path":"cloud.js","bytes":46470,"sha256":"98e6eae0c79e6d74aa5fadb9ea1dec5273217e9d2fd3d2438bc956c057a0089d"},
     {
       "path": "station_receiving_registry.py",
       "bytes": 24114,
@@ -293,11 +281,7 @@
       "bytes": 28632,
       "sha256": "170cd802c5814be3addf2f45515cc86c0dda7b8596ac14c3d1cea469ebb8cf55"
     },
-    {
-      "path": "roca_to_square.py",
-      "bytes": 39052,
-      "sha256": "53555140c0001297ed5a391fcf88c2b62551e9ade52ef8da7a3ca82b37005d4e"
-    },
+    {"path":"roca_to_square.py","bytes":37597,"sha256":"f87711c32cfbbc9fac692eb43420490852bb9f9750a434e17054ad0dec6d82dd"},
     {
       "path": "roca_edition.json",
       "bytes": 34,
@@ -348,21 +332,13 @@
       "bytes": 24379,
       "sha256": "5227b7a21ec6278bff6ab7051c36de2d368bf499d784efc9ebfd92c5ec524247"
     },
-    {
-      "path": "hosted/ledger.py",
-      "bytes": 10916,
-      "sha256": "93854f685376cd468f29fba9a9d672f815d775b1857a59029e473676d404849a"
-    },
+    {"path":"hosted/ledger.py","bytes":31405,"sha256":"e9af1b9688a307ab32f211128a5abec5957e7f301b36d70343d7cc1fc1450230"},
     {
       "path": "hosted/intake.py",
       "bytes": 13404,
       "sha256": "e70f83bae5bc40f48ac56a258d6e2197da8587a25c4cabd414f59e7498eb9313"
     },
-    {
-      "path": "hosted/database.py",
-      "bytes": 5524,
-      "sha256": "646a524b0d4de217ff372a06eacdd62f899f5c86207ffaa5274a4c1426b0e4e7"
-    },
+    {"path":"hosted/database.py","bytes":7090,"sha256":"7270639e7dbdc4739622a162f6d2859e927d61f5b0659f12cd9554d2c7cc4822"},
     {
       "path": "hosted/credit_lots.py",
       "bytes": 21071,
@@ -393,11 +369,7 @@
       "bytes": 3786,
       "sha256": "726e6f202438e655582bd54992358a335cab38906a0b32056eeb2c6dd28351e5"
     },
-    {
-      "path": "station_cloud.py",
-      "bytes": 95694,
-      "sha256": "9decc6372c288e002b799911e6d2d1a30c08483e149331f531447077c8907fb3"
-    },
+    {"path":"station_cloud.py","bytes":108671,"sha256":"6d89c28dfebd7c8ebec24df694b1a2449c73c3067e9d303d364f7ee6305b6f9f"},
     {
       "path": "station_receiving_reference_fences.py",
       "bytes": 21568,
@@ -549,9 +521,45 @@
       "sha256": "32fb08602a0412e1f82e47db4345625a040645e05cc83ae8ceb81146c4baf3ba"
     }
   ],
-  "parent_binding_sha256": "4d89311a0b2467cc81890015be370a68859409d9d0ce1510adb780f41db48aad",
+  "parent_binding_sha256": "89ce9c52be49baae2e4a7e7b7fc681b7d9c003b9fbd5e41d30ecb1cea5c4c040",
   "status": "SOURCE-ONLY UNRUN; SEPARATE TRUSTED GITHUB VM FUNCTIONAL PLATFORM, NODE API SCOPE AND OUTER LAUNCHER ADMISSION REQUIRED; NO NATIVE-IMAGE ACCEPTANCE",
-  "source_provenance": {
+  "source_provenance": {"functional_commit":"a71beddb200465e0947808579a7e89c1029e57d0","functional_tree":"ac1dcff8a13aacd0b8121b8f3ee94cff287ccef4","parent_binding_sha256_mean":"Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.","canonical_tree_capsule":{"path":"C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/windows-native187-actual-canonical-one-ref-gate-20261209-r1/ACTUAL_API_CAPTURES.json","pin":{"bytes":523210,"sha256":"89ce9c52be49baae2e4a7e7b7fc681b7d9c003b9fbd5e41d30ecb1cea5c4c040","git_blob_sha1":"cb04655a9925de05b04b8c0363819e53685437de"}},"current_canonical_rows":109,"private_source_rows":0,"private_source_package":null,"private_source_review":null,"reviewed_product_source_package":{"physical":"C:/Users/todds/.codex/visualizations/2026/10/27/01a17f46-0aa0-7df2-9858-32ae278f23b5/Planning/current-auth-shared-credit-source-composition-20261209-r1/HANDOFF.json","bytes":6565,"sha256":"1cf9e55a8b5ab5673859a4ca22684b7aca642432fa8a21000e71ff2e73048063","git_blob_sha1":"a72d2d16690c4667c30a078a7b74cdf256849b41"},"reviewed_product_source_review":null,"unchanged_fixture_R2":{
+      "path": "tools/desktop_label_browser_fixture.py",
+      "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current-e4b-owned-dispatch-held9-source-candidate-20261207-r1\\source\\tools\\desktop_label_browser_fixture.py",
+      "bytes": 117247,
+      "sha256": "d17b6502b36aab1bb354b6db8dfc8f6cda5d80308ed06da3fbb5ce0e0e3ad7c1",
+      "git_blob_sha1": "22e0ffb861887ec57ad58a98da826bdfbb4ae73d",
+      "mode": "100644",
+      "type": "blob"
+    },"prior_observer_R2_references_history_only":[
+      {
+        "path": "tools/desktop_label_browser_fixture.py",
+        "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current-e4b-owned-dispatch-held9-source-candidate-20261207-r1\\source\\tools\\desktop_label_browser_fixture.py",
+        "bytes": 117247,
+        "sha256": "d17b6502b36aab1bb354b6db8dfc8f6cda5d80308ed06da3fbb5ce0e0e3ad7c1",
+        "git_blob_sha1": "22e0ffb861887ec57ad58a98da826bdfbb4ae73d",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "tools/desktop_label_browser_ci.py",
+        "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current-e4b-owned-dispatch-held9-source-candidate-20261207-r1\\source\\tools\\desktop_label_browser_ci.py",
+        "bytes": 98344,
+        "sha256": "e3b7d8901d94e8b0d15ca0041a384d37250e4eb70534cdc04cb7940e6504f3c6",
+        "git_blob_sha1": "f1d1df1b1927bfcf1f2afe2e9799f713fa93e0f5",
+        "mode": "100644",
+        "type": "blob"
+      },
+      {
+        "path": "tools/desktop_label_platform_host.py",
+        "physical": "C:\\Users\\todds\\.codex\\visualizations\\2026\\10\\27\\01a17f46-0aa0-7df2-9858-32ae278f23b5\\Planning\\ui16-current-e4b-owned-dispatch-held9-source-candidate-20261207-r1\\source\\tools\\desktop_label_platform_host.py",
+        "bytes": 58634,
+        "sha256": "b036aa9896f5b08947abc68cf0f5b2462f685f7281c8975c6cafcde71ff9d211",
+        "git_blob_sha1": "e4e8e58b94d31770455caa839ad1d84670a1d20c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    ],"external_sources":"Selected probe HOST and report/finite-code-only runtime helper are outside109; staticHOST/platform pin their exact after-images. Original observer spans outside exact probe17ops are retained.","prior_input_provenance_history_only":{
     "functional_commit": "2f3da7ee7e0928adee692b6e0d4e1b308f35687d",
     "functional_tree": "4aee179cf27b44b9128b70faf42d75ee3e4d36be",
     "parent_binding_sha256_mean": "Referenced immutable actual canonical tree capsule SHA; provenance only, not an executable parent guard.",
@@ -775,5 +783,5 @@
     "no_WORK_checkpoint_created_or_written": true,
     "external_parent_condition": "Root must verify actual complete695 selection and soleparent2f3da7ee7e0928adee692b6e0d4e1b308f35687d before a later one fresh initial UI-only ref. Existing workflow/preparer implements no fixed-parent literal.",
     "review": "HELD12 source WIP. Product3 sourceGO is retained. New CI/HOST/helper source and71-operation composition need independent review, then fresh exact four-API viewport scope and separate Root activation. No consumed authority reused."
-  }
+  },"no_WORK_checkpoint_created_or_written":true,"external_parent_condition":"Root must verify actualcurrent complete726 and soleparenta71beddb beforeanyfuturefreshUI-only initialref. Existingworkflow/preparer doesnot enforce afixedparentliteral. PendingWindows4paths aredisjoint; laterofficialparentcapsulesmayrequire adata-onlyfulltree/basisrebase.","review":"HELD currenta71 UI16/P3metadataonly. All109paths retained,7currentrowrepins,16IDs andall38canonicalcaptures(original32+6P3). ZERO1cf proof is sourcepresenceDATAonly; priorbrowser2831/source GOs are reusedboundaries, not currentUIacceptance. FreshpreciseNode/auth-admission/API scope,currentmetadatareview andseparateactivation REQUIRED. ConsumedUIauthority isexternallypreserved, not reused."}
 }

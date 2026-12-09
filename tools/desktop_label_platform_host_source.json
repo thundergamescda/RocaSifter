@@ -32,21 +32,9 @@
       "bytes": 358622,
       "sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96"
     },
-    {
-      "path": "tools/desktop_label_browser_inputs.json",
-      "bytes": 34818,
-      "sha256": "d72483a2bcfdb9f32cbb026529f2328129eec46bcc44b886322de9d0e3d4efa4"
-    },
-    {
-      "path": "tools/desktop_label_browser_admission.json",
-      "bytes": 1600,
-      "sha256": "19073536da63e576c808fc41ac53d72f32852ecde3670178e613ca4dd6220401"
-    },
-    {
-      "path": "tools/desktop_label_browser_platform.json",
-      "bytes": 1909,
-      "sha256": "9a7d6b313fca801dc275e2a2034d537891cb4789d8c41b5105a1952a0a1681ac"
-    },
+    {"path":"tools/desktop_label_browser_inputs.json","bytes":38996,"sha256":"1bc764d77ca79f170ca5467e467cbe8e2b043997931b84b9fa611bdf52c2617d"},
+    {"path":"tools/desktop_label_browser_admission.json","bytes":1600,"sha256":"dce46c565cb70734d07b3a84f264de1064218c983f13007208482be3687f3025"},
+    {"path":"tools/desktop_label_browser_platform.json","bytes":1876,"sha256":"644b6e625fec0a728ec7d8598a9081ec39db64334a0e4d37691cbd0a8c210fbd"},
     {
       "path": "tools/desktop_label_platform_host.py",
       "bytes": 62237,
