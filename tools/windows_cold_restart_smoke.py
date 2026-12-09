@@ -598,7 +598,7 @@ finally { $TaskOut.Dispose() }
 if ($TaskRecord.successful) { exit 0 } else { exit 1 }
 '''
 
-MANAGED_SAFE_CODES = frozenset(["ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED","ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED","ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED","ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED","ACTUAL_INSTALLED_CHROME_PIN_REQUIRED","ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED","ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED","AUTH_CONTEXT_HTTP200_REQUIRED","BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED","BROWSER_BIRTH_REQUIRED","CANONICAL_COLD_CONTROL_PATHS_REQUIRED","CANONICAL_PRODUCTION_CHROME_REQUIRED","CANONICAL_PROGRAMFILES_REQUIRED","CLOSED_MANAGED_COLD_INPUT_REQUIRED","CLOSED_OS_PROVIDER_METADATA_REQUIRED","COLD_RESTART_CONTROL_FAILED","COLD_START_RUNTIME_MUST_BE_ABSENT","DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED","EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED","EMPTY_PROFILE_WATCH_DISABLED_REQUIRED","EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED","EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED","FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED","GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED","GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED","GENUINE_RUNTIME_READY_DEADLINE","GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED","GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED","GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED","LOCAL_SETUP_HTTP200_REQUIRED","LOOPBACK_RESPONSE_BOUND","LOOPBACK_RESPONSE_LENGTH_REQUIRED","MANAGED_COLD_CONTROL_FAILED","MANAGED_COLD_INPUT_PIN_REQUIRED","MANAGED_COLD_JSON_BOUND","NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED","NORMAL_APP_EXITED_BEFORE_READINESS","NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN","NO_PRIOR_RUNTIME_ALLOWED","OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS","OBSERVED_OWNED_BROWSER_DID_NOT_EXIT","ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED","ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED","ORIGINAL_APP_PROCESS_REQUIRED","ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO","OS_PROVIDER_IMAGE_BOOKENDS_CHANGED","OWNED_BROWSER_MEMBERS_BOUND","OWNED_DATA_PRESERVED","OWNED_DEDICATED_CHROME_WINDOW_REQUIRED","OWNED_PROCESS_FAMILY_BOUND","OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED","OWNED_WINDOW_CLOSE_REQUEST_FAILED","OWNED_WINDOW_IDENTITY_CHANGED","OWN_LISTENER_MUST_CLOSE","OWN_RUNTIME_PROCESS_MUST_EXIT","OWN_RUNTIME_RECORD_REMOVAL_REQUIRED","PREINSTALLED_PRODUCTION_CHROME_REQUIRED","PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED","PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES","PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED","PROGRAM_BOOKENDS_CHANGED","PROVIDER_IMAGE_LENGTH_REQUIRED","QUIESCENT_READ_ONLY_DATABASE_CHANGED","QUIESCENT_SQLITE_IMAGE_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED","REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED","ROCA_STATION_PORT","RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED","RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED","RUNTIME_CLOSED_SCHEMA_REQUIRED","RUNTIME_PID_COMPILED_IMAGE_REQUIRED","RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP","SAFE_RECEIPT_BOUND","SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART","SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED","SIGN_IN_REQUIRED","SS_MANAGED_COLD_INPUT","SS_MANAGED_COLD_INPUT_SHA256","TWO_GENUINE_NORMAL_STARTS_MUST_PASS","WINDOWS_AUTHENTICODE_DEFAULTS"])
+MANAGED_SAFE_CODES = frozenset(["ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED","ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED","ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED","ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED","ACTUAL_INSTALLED_CHROME_PIN_REQUIRED","ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED","ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED","AUTH_CONTEXT_HTTP200_REQUIRED","BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED","BROWSER_BIRTH_REQUIRED","CANONICAL_COLD_CONTROL_PATHS_REQUIRED","CANONICAL_PRODUCTION_CHROME_REQUIRED","CANONICAL_PROGRAMFILES_REQUIRED","CLOSED_MANAGED_COLD_INPUT_REQUIRED","CLOSED_OS_PROVIDER_METADATA_REQUIRED","COLD_RESTART_CONTROL_FAILED","COLD_START_RUNTIME_MUST_BE_ABSENT","DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED","EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED","EMPTY_PROFILE_WATCH_DISABLED_REQUIRED","EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED","EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED","FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED","GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED","GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED","GENUINE_RUNTIME_READY_DEADLINE","GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED","GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED","GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED","LOCAL_SETUP_HTTP200_REQUIRED","LOOPBACK_RESPONSE_BOUND","LOOPBACK_RESPONSE_LENGTH_REQUIRED","MANAGED_COLD_CONTROL_FAILED","MANAGED_COLD_INPUT_PIN_REQUIRED","MANAGED_COLD_JSON_BOUND","NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED","NORMAL_APP_EXITED_BEFORE_READINESS","NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN","NO_PRIOR_RUNTIME_ALLOWED","OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS","OBSERVED_OWNED_BROWSER_DID_NOT_EXIT","ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED","ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED","ORIGINAL_APP_PROCESS_REQUIRED","ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO","OS_PROVIDER_IMAGE_BOOKENDS_CHANGED","OWNED_BROWSER_MEMBERS_BOUND","OWNED_DATA_PRESERVED","OWNED_DEDICATED_CHROME_WINDOW_REQUIRED","OWNED_PROCESS_FAMILY_BOUND","OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED","OWNED_WINDOW_CLOSE_REQUEST_FAILED","OWNED_WINDOW_IDENTITY_CHANGED","OWN_LISTENER_MUST_CLOSE","OWN_RUNTIME_PROCESS_MUST_EXIT","OWN_RUNTIME_RECORD_REMOVAL_REQUIRED","PREINSTALLED_PRODUCTION_CHROME_REQUIRED","PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED","PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES","PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED","PROGRAM_BOOKENDS_CHANGED","PROVIDER_IMAGE_LENGTH_REQUIRED","QUIESCENT_READ_ONLY_DATABASE_CHANGED","QUIESCENT_SQLITE_IMAGE_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED","REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED","ROCA_STATION_PORT","RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED","RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED","RUNTIME_CLOSED_SCHEMA_REQUIRED","RUNTIME_PID_COMPILED_IMAGE_REQUIRED","RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP","SAFE_RECEIPT_BOUND","SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART","SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED","SIGN_IN_REQUIRED","SS_MANAGED_COLD_INPUT","SS_MANAGED_COLD_INPUT_SHA256","TWO_GENUINE_NORMAL_STARTS_MUST_PASS","WINDOWS_AUTHENTICODE_DEFAULTS"]) | frozenset(["OS_POWERSHELL_SYMLINK_REJECTED","OS_POWERSHELL_REPARSE_REJECTED","OS_POWERSHELL_REGULAR_FILE_REQUIRED","OS_POWERSHELL_POSITIVE_LINK_COUNT_REQUIRED","OS_POWERSHELL_EXE_READ_BOUND","OS_POWERSHELL_READ_BOOKENDS_CHANGED","OS_POWERSHELL_EXE_STRUCTURE_REQUIRED","OS_POWERSHELL_CHILD_BOOKENDS_CHANGED","OS_POWERSHELL_CANONICAL_PATH_REQUIRED","SUCCESS_REQUIRES_STOCK_OS_PROVIDER","CLOSED_STOCK_OS_PROVIDER_REQUIRED","SAFE_STOCK_OS_PROVIDER_PROJECTION_REQUIRED"])
 
 
 
@@ -608,7 +608,7 @@ CONTROL_STAGES = frozenset((
     'ENTRY', 'INPUT_DESCRIPTOR', 'CONTROL_SOURCE', 'CONTROL_PATHS',
     'CLOSED_ENVIRONMENT', 'PROFILE_HOME_DIRECTORIES', 'PROGRAMFILES_DIRECTORIES',
     'APP_CONTEXT', 'CHROME_DISCOVERY', 'CHROME_IMAGE_STAT', 'CHROME_IMAGE_READ',
-    'CHROME_IMAGE_LENGTH', 'OS_POWERSHELL_PATH', 'PROVIDER_SCRIPT_WRITE',
+    'CHROME_IMAGE_LENGTH', 'OS_POWERSHELL_PATH', 'OS_POWERSHELL_POSTCHECK', 'PROVIDER_SCRIPT_WRITE',
     'METADATA_PROCESS', 'METADATA_WAIT', 'METADATA_READ',
     'PROVIDER_IMAGE_POSTCHECK', 'PROVIDER_RECEIPT_WRITE', 'NORMAL_APP_CYCLES',
     'PROVIDER_FINAL_BOOKENDS', 'RESULT_ASSERTIONS', 'RESTORE_CONTEXT',
@@ -744,6 +744,127 @@ def _write_private_json(path, value, bound):
         os.fsync(stream.fileno())
 
 
+
+# A trusted stock OS executable is not a private work file. This reader is
+# confined to the fixed PowerShell image under the SystemRoot produced by the
+# source-bound parent's real GetWindowsDirectoryW/build environment. It is never
+# used for Chrome, program/profile data or arbitrary caller-supplied file paths.
+# The fresh managed-OS role is provenance, not a signature/ACL or alias-race proof.
+OS_POWERSHELL_MAX_BYTES = 16 * 1024 * 1024
+OS_POWERSHELL_ROLE = 'trusted-managed-windows-stock-powershell'
+OS_POWERSHELL_FIELDS = frozenset((
+    'format', 'role', 'bytes', 'sha256', 'link_count', 'multi_link_policy',
+    'read_bookends_verified', 'pe_structure_checked',
+    'original_child_bookends_verified', 'signature_or_acl_checked',
+    'adversarial_path_trust_claim'))
+
+
+def validate_stock_os_file_info(info):
+    require(not provision.stat.S_ISLNK(info.st_mode), 'OS_POWERSHELL_SYMLINK_REJECTED')
+    require(not getattr(info, 'st_file_attributes', 0) & 0x400,
+            'OS_POWERSHELL_REPARSE_REJECTED')
+    require(provision.stat.S_ISREG(info.st_mode), 'OS_POWERSHELL_REGULAR_FILE_REQUIRED')
+    require(type(info.st_nlink) is int and 0 < info.st_nlink <= 0xffffffff,
+            'OS_POWERSHELL_POSITIVE_LINK_COUNT_REQUIRED')
+    require(type(info.st_size) is int and 64 <= info.st_size <= OS_POWERSHELL_MAX_BYTES,
+            'OS_POWERSHELL_EXE_READ_BOUND')
+
+
+def validate_stock_os_read_bookends(before, opened, finished, after, count):
+    for info in (before, opened, finished, after):
+        validate_stock_os_file_info(info)
+    fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+    common = ('st_dev', 'st_ino', 'st_nlink', 'st_size', 'st_mtime_ns', 'st_birthtime_ns')
+    # Full seven fields inside each API; the same reviewed Windows common
+    # identity/birth fields cross path/descriptor APIs. Do not normalize metadata.
+    require(type(count) is int and count == before.st_size
+        and all(getattr(before, key) == getattr(after, key) for key in fields)
+        and all(getattr(opened, key) == getattr(finished, key) for key in fields)
+        and all(getattr(before, key) == getattr(info, key)
+                for key in common for info in (opened, finished, after)),
+        'OS_POWERSHELL_READ_BOOKENDS_CHANGED')
+
+
+def validate_stock_os_exe_structure(raw):
+    # Structural executable data check only. No unobserved GUI subsystem,
+    # architecture, signature, publisher or authenticity requirement is invented.
+    require(type(raw) is bytes and 64 <= len(raw) <= OS_POWERSHELL_MAX_BYTES
+        and raw[:2] == b'MZ', 'OS_POWERSHELL_EXE_STRUCTURE_REQUIRED')
+    offset = int.from_bytes(raw[0x3c:0x40], 'little')
+    require(64 <= offset <= 1024 * 1024 and offset + 24 <= len(raw)
+        and raw[offset:offset + 4] == b'PE\x00\x00',
+        'OS_POWERSHELL_EXE_STRUCTURE_REQUIRED')
+    optional_bytes = int.from_bytes(raw[offset + 20:offset + 22], 'little')
+    flags = int.from_bytes(raw[offset + 22:offset + 24], 'little')
+    require(optional_bytes >= 2 and offset + 24 + optional_bytes <= len(raw)
+        and flags & 0x0002 and not flags & 0x2000
+        and int.from_bytes(raw[offset + 24:offset + 26], 'little') in (0x10b, 0x20b),
+        'OS_POWERSHELL_EXE_STRUCTURE_REQUIRED')
+    return True
+
+
+def validate_stock_os_child_bookends(before, after):
+    require(type(before) is dict and type(after) is dict
+        and set(before) == set(after) == {'bytes', 'sha256', 'path_stamp', 'link_count'}
+        and before == after, 'OS_POWERSHELL_CHILD_BOOKENDS_CHANGED')
+
+
+def read_stock_os_powershell(environment):
+    # This is the only path admitted to the OS reader. Parent controls and pins
+    # the closed environment; no alternate binary, PATH lookup or fallback exists.
+    system = provision._lexical(environment['SystemRoot'])
+    powershell = system / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    provision._ancestors(powershell.parent)  # unchanged private directory checks
+    require(system == system.resolve(strict=True)
+        and powershell == powershell.resolve(strict=True),
+        'OS_POWERSHELL_CANONICAL_PATH_REQUIRED')
+    before = powershell.lstat()
+    validate_stock_os_file_info(before)
+    with powershell.open('rb') as stream:
+        opened = os.fstat(stream.fileno())
+        raw = stream.read(OS_POWERSHELL_MAX_BYTES + 1)
+        finished = os.fstat(stream.fileno())
+    after = powershell.lstat()
+    validate_stock_os_read_bookends(before, opened, finished, after, len(raw))
+    validate_stock_os_exe_structure(raw)
+    fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+              'st_mtime_ns', 'st_ctime_ns', 'st_birthtime_ns')
+    pin = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(),
+           'path_stamp': tuple(getattr(after, key) for key in fields), 'link_count': after.st_nlink}
+    return powershell, pin  # private path/stamp; only the fixed projection is exported
+
+
+def stock_os_provider_projection(pin):
+    return {'format': 'stock-and-sleeve:stock-os-powershell-provider:v1',
+        'role': OS_POWERSHELL_ROLE, 'bytes': pin['bytes'], 'sha256': pin['sha256'],
+        'link_count': pin['link_count'], 'multi_link_policy': 'positive-stable-os-role-only',
+        'read_bookends_verified': True, 'pe_structure_checked': True,
+        'original_child_bookends_verified': False, 'signature_or_acl_checked': False,
+        'adversarial_path_trust_claim': False}
+
+
+def validate_stock_os_provider(value, successful):
+    require(type(successful) is bool, 'SAFE_STOCK_OS_PROVIDER_PROJECTION_REQUIRED')
+    if value is None:
+        require(not successful, 'SUCCESS_REQUIRES_STOCK_OS_PROVIDER')
+        return None
+    require(type(value) is dict and set(value) == OS_POWERSHELL_FIELDS,
+            'CLOSED_STOCK_OS_PROVIDER_REQUIRED')
+    fixed = {'format': 'stock-and-sleeve:stock-os-powershell-provider:v1',
+        'role': OS_POWERSHELL_ROLE, 'multi_link_policy': 'positive-stable-os-role-only',
+        'read_bookends_verified': True, 'pe_structure_checked': True,
+        'signature_or_acl_checked': False, 'adversarial_path_trust_claim': False}
+    require(all(type(value[key]) is type(expected) and value[key] == expected
+                for key, expected in fixed.items())
+        and type(value['bytes']) is int and 64 <= value['bytes'] <= OS_POWERSHELL_MAX_BYTES
+        and type(value['sha256']) is str and re.fullmatch('[a-f0-9]{64}', value['sha256'])
+        and type(value['link_count']) is int and 0 < value['link_count'] <= 0xffffffff
+        and type(value['original_child_bookends_verified']) is bool
+        and (not successful or value['original_child_bookends_verified']),
+        'SAFE_STOCK_OS_PROVIDER_PROJECTION_REQUIRED')
+    return dict(value)
+
+
 def _provider_metadata(chrome, environment, control, output, report, state):
     state['last_entered_stage'] = 'CHROME_IMAGE_STAT'
     before = _provider_stamp(chrome)
@@ -754,10 +875,8 @@ def _provider_metadata(chrome, environment, control, output, report, state):
     require(len(raw) == before[4], 'PROVIDER_IMAGE_LENGTH_REQUIRED')
     del raw
     state['last_entered_stage'] = 'OS_POWERSHELL_PATH'
-    powershell = provision._lexical(environment['SystemRoot']) / (
-        'System32/WindowsPowerShell/v1.0/powershell.exe')
-    provision._ancestors(powershell.parent)
-    provision._normal(powershell)
+    powershell, os_pin = read_stock_os_powershell(environment)
+    report['os_powershell_provider'] = stock_os_provider_projection(os_pin)
     state['last_entered_stage'] = 'PROVIDER_SCRIPT_WRITE'
     script = control / 'chrome-provider-metadata.ps1'
     # Fixed reviewed source, not a shell command assembled from user paths.
@@ -793,6 +912,11 @@ def _provider_metadata(chrome, environment, control, output, report, state):
         except subprocess.TimeoutExpired:
             pass
     row['finished'] = time.monotonic()
+    state['last_entered_stage'] = 'OS_POWERSHELL_POSTCHECK'
+    after_powershell, after_pin = read_stock_os_powershell(environment)
+    require(after_powershell == powershell, 'OS_POWERSHELL_CANONICAL_PATH_REQUIRED')
+    validate_stock_os_child_bookends(os_pin, after_pin)
+    report['os_powershell_provider']['original_child_bookends_verified'] = True
     require(row['wait_completed'] and not row['timeout'] and row['returncode'] == 0,
             'ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO')
     state['last_entered_stage'] = 'METADATA_READ'
@@ -814,6 +938,7 @@ def managed_main():
     report = {'format': 'stock-and-sleeve:managed-normal-cold-control:v1',
         'successful': False, 'safe_code': 'MANAGED_COLD_CONTROL_FAILED',
         'metadata_process': None, 'provider': None, 'normal': None, 'diagnostic': None,
+        'os_powershell_provider': None,
         'complete_process_census': False, 'owned_work_preserved': True,
         'private_URL_token_or_payload_exported': False}
     output = None

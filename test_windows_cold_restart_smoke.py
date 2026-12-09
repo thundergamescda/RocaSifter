@@ -165,5 +165,88 @@ class ColdRestartControlValidationTests(unittest.TestCase):
             cold.validate_control_diagnostic(value, True)
 
 
+    def test_stock_os_role_allows_stable_multilink_without_relaxing_private_guards(self):
+        import stat
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        def info(**changes):
+            values = dict(st_mode=stat.S_IFREG | 0o555, st_nlink=2, st_size=512,
+                st_file_attributes=0, st_dev=1, st_ino=2, st_mtime_ns=100,
+                st_ctime_ns=200, st_birthtime_ns=300)
+            return SimpleNamespace(**dict(values, **changes))
+
+        before, after = info(), info()
+        # Windows descriptor mode/ctime differ legitimately across APIs, but
+        # each API's own bookends and all common identity fields must stay exact.
+        opened = info(st_mode=stat.S_IFREG | 0o444, st_ctime_ns=900)
+        finished = info(st_mode=stat.S_IFREG | 0o444, st_ctime_ns=900)
+        cold.validate_stock_os_file_info(before)
+        cold.validate_stock_os_read_bookends(before, opened, finished, after, 512)
+        cold.validate_stock_os_read_bookends(info(st_nlink=1), info(st_nlink=1),
+                                            info(st_nlink=1), info(st_nlink=1), 512)
+        # Only synthetic stat data is supplied: no OS image/file/process success.
+        with patch.object(Path, 'lstat', return_value=before):
+            with self.assertRaises(cold.provision.FrozenCLISmokeError) as rejected:
+                cold.provision._normal(Path('fictional-private-work-file.txt'))
+            self.assertEqual(rejected.exception.code, 'NORMAL_OWNED_PATH_REQUIRED')
+        for changed in (info(st_mode=stat.S_IFDIR | 0o555),
+                info(st_mode=stat.S_IFLNK | 0o777), info(st_file_attributes=0x400),
+                info(st_nlink=0), info(st_nlink=True), info(st_size=63)):
+            with self.subTest(mode=changed.st_mode):
+                with self.assertRaises(cold.ColdRestartSmokeError):
+                    cold.validate_stock_os_file_info(changed)
+        for first, second, third, last, count in (
+                (before, opened, finished, info(st_mtime_ns=101), 512),
+                (before, opened, info(st_ctime_ns=901), after, 512),
+                (before, opened, finished, info(st_nlink=3), 512),
+                (before, info(st_ino=9), finished, after, 512),
+                (before, opened, finished, info(st_birthtime_ns=301), 512),
+                (before, opened, finished, info(st_mode=stat.S_IFREG | 0o444), 512),
+                (before, opened, finished, after, 511)):
+            with self.subTest(read_count=count):
+                with self.assertRaises(cold.ColdRestartSmokeError):
+                    cold.validate_stock_os_read_bookends(first, second, third, last, count)
+
+        raw = bytearray(512)
+        raw[:2] = b'MZ'
+        raw[0x3c:0x40] = (128).to_bytes(4, 'little')
+        raw[128:132] = b'PE\x00\x00'
+        raw[132:134] = (0x8664).to_bytes(2, 'little')
+        raw[148:150] = (240).to_bytes(2, 'little')
+        raw[150:152] = (2).to_bytes(2, 'little')
+        raw[152:154] = (0x20b).to_bytes(2, 'little')
+        raw[220:222] = (3).to_bytes(2, 'little')
+        self.assertTrue(cold.validate_stock_os_exe_structure(bytes(raw)))
+        # Neither Chrome's GUI-subsystem predicate nor unobserved architecture
+        # metadata is reused to manufacture stock-OS acceptance.
+        for offset, value in ((0, b'ZZ'), (0x3c, (999999).to_bytes(4, 'little')),
+                (128, b'BAD!'), (148, (1000).to_bytes(2, 'little')),
+                (150, (0x2002).to_bytes(2, 'little')), (152, b'\x00\x00')):
+            changed = bytearray(raw)
+            changed[offset:offset + len(value)] = value
+            with self.subTest(header_offset=offset):
+                with self.assertRaises(cold.ColdRestartSmokeError):
+                    cold.validate_stock_os_exe_structure(bytes(changed))
+        pin = {'bytes': 512, 'sha256': 'd' * 64, 'path_stamp': (1, 2, 3), 'link_count': 2}
+        cold.validate_stock_os_child_bookends(pin, dict(pin))
+        for changed in (dict(pin, sha256='e' * 64), dict(pin, bytes=513),
+                dict(pin, path_stamp=(1, 2, 4)), dict(pin, link_count=3)):
+            with self.assertRaises(cold.ColdRestartSmokeError):
+                cold.validate_stock_os_child_bookends(pin, changed)
+        projected = cold.stock_os_provider_projection(pin)
+        cold.validate_stock_os_provider(projected, False)
+        with self.assertRaises(cold.ColdRestartSmokeError):
+            cold.validate_stock_os_provider(projected, True)
+        complete = dict(projected, original_child_bookends_verified=True)
+        cold.validate_stock_os_provider(complete, True)
+        for changed in (dict(complete, link_count=0), dict(complete, link_count=True),
+                dict(complete, signature_or_acl_checked=True),
+                dict(complete, role='fictional-unapproved-path'),
+                dict(complete, private_path='FICTIONAL_PRIVATE_DO_NOT_EXPORT')):
+            with self.assertRaises(cold.ColdRestartSmokeError):
+                cold.validate_stock_os_provider(changed, True)
+
+
 if __name__ == '__main__':
     unittest.main()
