@@ -482,3 +482,233 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 process.terminate.assert_not_called()
                 process.kill.assert_not_called()
                 smoke.validate_public_receipt(receipt)
+
+    def test_staging_phases_are_exact_last_entered_enums_and_unknown_is_adverse(self):
+        value = smoke._new_receipt()
+        seen = []
+        for phase in sorted(smoke.STAGING_STAGES):
+            smoke._phase(lambda name: (seen.append(name), smoke._stage(value, name)), phase)
+            self.assertEqual(value['stage'], phase)
+            smoke.validate_public_receipt(value)
+        self.assertEqual(len(seen), 16)
+        before = deepcopy(value)
+        for unknown in ('STAGING/private/path', 'STAGING_UNKNOWN', None, 1):
+            with self.subTest(unknown=unknown), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke._stage(value, unknown)
+            self.assertEqual(value, before)
+        value['stage'] = 'STAGING_UNKNOWN'
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(value)
+
+    def test_diagnostic_classes_use_exact_identity_not_name_or_subclass(self):
+        import ctypes
+        import sys
+        import zipfile
+        from types import ModuleType
+        from unittest.mock import patch
+        for error, label in ((ValueError('PRIVATE'), 'ValueError'),
+                (TypeError('PRIVATE'), 'TypeError'), (KeyError('PRIVATE'), 'KeyError'),
+                (zipfile.BadZipFile('PRIVATE'), 'BadZipFile'),
+                (ctypes.ArgumentError('PRIVATE'), 'ArgumentError')):
+            self.assertEqual(smoke._exception_class(error), label)
+        FakeNamed = type('ValueError', (Exception,), {})
+        Derived = type('DerivedValueError', (ValueError,), {})
+        for error in (FakeNamed('PRIVATE'), Derived('PRIVATE'), Exception('PRIVATE')):
+            self.assertEqual(smoke._exception_class(error), 'UnexpectedError')
+        module = ModuleType('station_installer')
+        module.InstallerError = type('ActualBoundInstallerError', (RuntimeError,), {})
+        with patch.dict(sys.modules, {'station_installer': module}):
+            self.assertEqual(smoke._exception_class(module.InstallerError('PRIVATE')), 'InstallerError')
+            Spoof = type('InstallerError', (RuntimeError,), {})
+            Child = type('ChildInstallerError', (module.InstallerError,), {})
+            self.assertEqual(smoke._exception_class(Spoof('PRIVATE')), 'UnexpectedError')
+            self.assertEqual(smoke._exception_class(Child('PRIVATE')), 'UnexpectedError')
+        calls = []
+        class SpoofMeta(type):
+            def __hash__(cls):
+                calls.append('hash')
+                return hash(ValueError)
+            def __eq__(cls, other):
+                calls.append('eq')
+                return True
+        class RaisingMeta(type):
+            def __hash__(cls):
+                calls.append('raising-hash')
+                raise RuntimeError('PRIVATE HASH')
+            def __eq__(cls, other):
+                calls.append('raising-eq')
+                raise RuntimeError('PRIVATE EQUALITY')
+        for metaclass in (SpoofMeta, RaisingMeta):
+            Hostile = metaclass('ValueError', (Exception,), {})
+            error = Hostile('PRIVATE')
+            calls.clear()
+            self.assertEqual(smoke._exception_class(error), 'UnexpectedError')
+            self.assertEqual(calls, [])
+            receipt = smoke._new_receipt()
+            smoke._failure(receipt, error)
+            self.assertEqual((receipt['safe_code'], receipt['primary_class']),
+                             ('NATIVE_CONTROL_UNEXPECTED', 'UnexpectedError'))
+            self.assertEqual(calls, [])
+            self.assertNotIn('PRIVATE', json.dumps(receipt))
+
+    def test_diagnostic_failure_keeps_primary_without_messages_or_private_attributes(self):
+        value = smoke._new_receipt()
+        smoke._stage(value, 'STAGING_COMPILED_SOURCE_ROWS')
+        error = ValueError('C:\\PRIVATE\\token?merchant=secret')
+        error.private_path = 'PRIVATE_USER'
+        smoke._failure(value, error)
+        primary = deepcopy(value)
+        smoke._failure(value, KeyError('PRIVATE_SECONDARY'), secondary=True)
+        self.assertEqual(value['primary_class'], 'ValueError')
+        self.assertEqual(value['safe_code'], 'NATIVE_CONTROL_UNEXPECTED')
+        self.assertEqual(value['stage'], primary['stage'])
+        self.assertEqual(value['installer'], primary['installer'])
+        self.assertEqual(value['secondary_codes'], ['NATIVE_CONTROL_UNEXPECTED'])
+        exported = json.dumps(value)
+        for private in ('PRIVATE', 'merchant', 'secret', 'private_path'):
+            self.assertNotIn(private, exported)
+        Derived = type('NativeInstallerSmokeError', (smoke.NativeInstallerSmokeError,), {})
+        other = smoke._new_receipt()
+        smoke._failure(other, Derived('PRIVATE_CODE'))
+        self.assertEqual((other['safe_code'], other['primary_class']),
+                         ('NATIVE_CONTROL_UNEXPECTED', 'UnexpectedError'))
+        smoke.validate_public_receipt(value)
+
+    def staging_metadata(self):
+        inputs = {'station_desktop.py': 'a' * 64, 'station_installer.py': 'b' * 64}
+        build_id = hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        files = {'StockAndSleeve.exe': 'c' * 64, '_internal/desktop_build.json': 'd' * 64,
+                 '_internal/assets/stock-and-sleeve.ico': 'e' * 64}
+        manifest = {'bytes': 123, 'sha256': 'f' * 64, 'files': files}
+        rows = [{'name': name, 'bytes': 123 if name == 'ProgramSHA256.json' else 7, 'mode': 0}
+                for name in sorted(smoke.TOP_FILES | {'StockAndSleeve/' + name for name in files})]
+        return {'format': smoke.STAGING_METADATA_FORMAT, 'archive': {'bytes': 1024, 'sha256': '0' * 64},
+            'central_directory': rows, 'package': {'schema': 2, 'kind': 'shared-native', 'version': '0.9.0', 'build_id': build_id},
+            'native_entry': {'format': 'stock-and-sleeve.native-install-entry.v1',
+                'entry_mode': 'prompt-on-verified-distribution', 'build_id': build_id,
+                'program_manifest_sha256': manifest['sha256'], 'record_schema': 2, 'launcher_kind': 'direct-exe-v2'},
+            'program_sha256': manifest, 'compiled_manifest': {'format_version': 1, 'channel': 'private-pilot',
+                'build_id': build_id, 'native_installer_protocol': 'stock-and-sleeve.native-install-entry.v1', 'input_sha256': inputs}}
+
+    def test_staging_metadata_has_closed_canonical_projection_and_expected_joins(self):
+        value = self.staging_metadata()
+        before = deepcopy(value)
+        self.assertIs(smoke.validate_staging_artifact_metadata(value,
+            archive_sha256=value['archive']['sha256'], program_hashes=value['program_sha256']['files'],
+            build_id=value['package']['build_id'], input_hashes=value['compiled_manifest']['input_sha256']), value)
+        raw = smoke.encode_staging_artifact_metadata(value)
+        self.assertEqual(json.loads(raw), value)
+        self.assertEqual(raw, json.dumps(value, sort_keys=True, separators=(',', ':'),
+            ensure_ascii=True, allow_nan=False).encode('ascii'))
+        self.assertEqual(value, before)
+        self.assertLessEqual(len(raw), 2 * 1024 * 1024)
+
+    def test_staging_metadata_rejects_private_and_extra_fields_without_projection(self):
+        original = self.staging_metadata()
+        for section in (None, 'archive', 'package', 'native_entry', 'program_sha256', 'compiled_manifest'):
+            value = deepcopy(original)
+            (value if section is None else value[section])['private_path'] = 'C:\\PRIVATE\\secret'
+            with self.subTest(section=section), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.encode_staging_artifact_metadata(value)
+        value = deepcopy(original)
+        value['central_directory'][0]['private_message'] = 'SECRET'
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.encode_staging_artifact_metadata(value)
+        self.assertEqual(original, self.staging_metadata())
+
+    def test_staging_metadata_rejects_unsafe_names_modes_aliases_and_size_drift(self):
+        for name in ('/absolute', 'C:/private', '../private', 'a/../private', 'a\\private',
+                'a//private', 'a/%USER%', 'a/secret\n', 'NUL.txt'):
+            value = self.staging_metadata()
+            value['central_directory'][0]['name'] = name
+            with self.subTest(name=name), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_staging_artifact_metadata(value)
+        for field, replacement in (('bytes', 512 * 1024 * 1024 + 1), ('bytes', True), ('mode', 0o120777)):
+            value = self.staging_metadata()
+            value['central_directory'][0][field] = replacement
+            with self.subTest(field=field), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_staging_artifact_metadata(value)
+        value = self.staging_metadata()
+        value['central_directory'].append(deepcopy(value['central_directory'][0]))
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_staging_artifact_metadata(value)
+        value = self.staging_metadata()
+        value['program_sha256']['bytes'] += 1
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_staging_artifact_metadata(value)
+
+    def test_staging_metadata_rejects_hash_build_scope_and_output_bound_drift(self):
+        from unittest.mock import patch
+        value = self.staging_metadata()
+        for expected in ({'archive_sha256': '9' * 64}, {'program_hashes': {}},
+                {'build_id': '8' * 64}, {'input_hashes': {'other.py': '7' * 64}}):
+            with self.subTest(expected=expected), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_staging_artifact_metadata(value, **expected)
+        for section, field in (('native_entry', 'program_manifest_sha256'), ('compiled_manifest', 'build_id')):
+            changed = deepcopy(value)
+            changed[section][field] = '6' * 64
+            with self.subTest(section=section), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_staging_artifact_metadata(changed)
+        changed = deepcopy(value)
+        changed['compiled_manifest']['input_sha256']['station_desktop.py'] = '5' * 64
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_staging_artifact_metadata(changed)
+        with patch.object(smoke, 'STAGING_METADATA_LIMIT', 1), self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.encode_staging_artifact_metadata(value)
+
+    def test_staging_collector_reads_only_metadata_and_joins_current_source(self):
+        import zipfile
+        project, program = self.root / 'source', self.root / 'program'
+        project.mkdir(); program.mkdir()
+        input_raw = b'INERT SOURCE ONLY\n'
+        (project / 'station_desktop.py').write_bytes(input_raw)
+        inputs = {'station_desktop.py': hashlib.sha256(input_raw).hexdigest()}
+        build_id = hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        compiled = {'format_version': 1, 'channel': 'private-pilot', 'build_id': build_id,
+            'native_installer_protocol': 'stock-and-sleeve.native-install-entry.v1', 'input_sha256': inputs,
+            'reviewed_build_environment': {'PRIVATE_IGNORED_FIELD': 'MUST_NOT_EXPORT'}}
+        compiled_raw = json.dumps(compiled).encode()
+        (program / '_internal').mkdir()
+        (program / '_internal/desktop_build.json').write_bytes(compiled_raw)
+        files = {'StockAndSleeve.exe': b'INERT NOT EXECUTABLE', '_internal/desktop_build.json': compiled_raw,
+                 '_internal/assets/stock-and-sleeve.ico': b'INERT ICON'}
+        hashes = {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()}
+        manifest = json.dumps(hashes).encode()
+        metadata = {'schema': 2, 'kind': 'shared-native', 'version': '0.9.0', 'build_id': build_id}
+        entry = {'format': 'stock-and-sleeve.native-install-entry.v1', 'entry_mode': 'prompt-on-verified-distribution',
+            'build_id': build_id, 'program_manifest_sha256': hashlib.sha256(manifest).hexdigest(),
+            'record_schema': 2, 'launcher_kind': 'direct-exe-v2'}
+        archive = self.root / 'inert.zip'
+        with zipfile.ZipFile(archive, 'x') as bundle:
+            for name, raw in files.items():
+                bundle.writestr('StockAndSleeve/' + name, raw)
+            for name, raw in {'ProgramSHA256.json': manifest, 'EvidenceSHA256.json': b'{}',
+                    'package.json': json.dumps(metadata).encode(), 'NativeInstall.json': json.dumps(entry).encode(),
+                    'READ ME FIRST.txt': b'INERT'}.items():
+                bundle.writestr(name, raw)
+        archive_sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+        read_names = []
+        def read(path, bound):
+            read_names.append(Path(path).name)
+            raw = Path(path).read_bytes()
+            self.assertLessEqual(len(raw), bound)
+            return raw
+        provision = SimpleNamespace(_read=read, _json=json.loads)
+        installer = SimpleNamespace(_manifest=json.loads, _package=json.loads,
+            _entry=lambda raw, metadata, manifest: json.loads(raw),
+            _relative=lambda name, payload=False: smoke._metadata_relative(name))
+        value = smoke.collect_staging_artifact_metadata(archive, archive_sha, hashes, build_id,
+                                                       project, program, provision, installer)
+        self.assertEqual(value['program_sha256']['files'], hashes)
+        self.assertEqual(value['compiled_manifest']['input_sha256'], inputs)
+        self.assertNotIn('PRIVATE_IGNORED_FIELD', smoke.encode_staging_artifact_metadata(value).decode())
+        self.assertEqual(read_names, ['inert.zip', 'desktop_build.json', 'station_desktop.py', 'inert.zip'])
+        before = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (project / 'station_desktop.py').write_bytes(b'CHANGED')
+        with self.assertRaisesRegex(smoke.NativeInstallerSmokeError, 'STAGING_METADATA_CURRENT_SOURCE_JOIN_REQUIRED'):
+            smoke.collect_staging_artifact_metadata(archive, archive_sha, hashes, build_id,
+                                                   project, program, provision, installer)
+        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), before)
+        with self.assertRaisesRegex(smoke.NativeInstallerSmokeError, 'STAGING_METADATA_ARCHIVE_PIN_REQUIRED'):
+            smoke.collect_staging_artifact_metadata(archive, '0' * 64, hashes, build_id,
+                                                   project, program, provision, installer)

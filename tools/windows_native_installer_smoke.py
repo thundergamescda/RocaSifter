@@ -55,6 +55,24 @@ INPUT_KEYS = frozenset(('format', 'control_sha256', 'project_root', 'archive',
     'chrome_sha256', 'provider_receipt', 'provider_receipt_sha256'))
 TOP_FILES = frozenset(('ProgramSHA256.json', 'EvidenceSHA256.json', 'package.json',
                        'NativeInstall.json', 'READ ME FIRST.txt'))
+STAGING_STAGES = frozenset((
+    'STAGING_ARCHIVE_PATH', 'STAGING_ARCHIVE_PIN', 'STAGING_ZIP_TABLE',
+    'STAGING_PACKAGE_METADATA', 'STAGING_ENTRY_EVIDENCE', 'STAGING_MEMBER_COPY',
+    'STAGING_ARCHIVE_BOOKEND', 'STAGING_PROGRAM_VERIFY', 'STAGING_COMPILED_METADATA',
+    'STAGING_COMPILED_SOURCE_ROWS', 'STAGING_COMPILED_ROLE_BIND',
+    'STAGING_WORKING_DIRECTORY', 'STAGING_PROVIDER_SELECTION',
+    'STAGING_WIN32_LIBRARIES', 'STAGING_WIN32_FUNCTIONS', 'STAGING_WIN32_STRUCTURES'))
+PUBLIC_STAGES = STAGING_STAGES | frozenset(('INPUT', 'STAGING', 'INSTALLER_WINDOW',
+    'PRECONSENT', 'CONSENT_INSTALL', 'INSTALLER_CLOSE', 'SHORTCUT_INSPECTION',
+    'DESKTOP_LINK', 'OWNED_BROWSER', 'STOP_LINK', 'COMPLETE', 'CANCELLED', 'ENTRY'))
+PRIMARY_CLASSES = frozenset(('NativeInstallerSmokeError', 'FrozenCLISmokeError',
+    'InstallerError', 'ColdRestartSmokeError', 'OSError', 'TimeoutExpired',
+    'ProcessLookupError', 'AccessDenied', 'NoSuchProcess', 'AttributeError',
+    'TypeError', 'KeyError', 'ValueError', 'RuntimeError', 'ImportError',
+    'FileNotFoundError', 'PermissionError', 'NotADirectoryError', 'IsADirectoryError',
+    'BadZipFile', 'LargeZipFile', 'ArgumentError', 'UnexpectedError'))
+STAGING_METADATA_FORMAT = 'stock-and-sleeve:native-staging-artifact-metadata:v1'
+STAGING_METADATA_LIMIT = 2 * 1024 * 1024
 
 
 class NativeInstallerSmokeError(RuntimeError):
@@ -70,6 +88,49 @@ def require(value, code):
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def _stage(receipt, value):
+    # Fixed last-entered regions only; never a failed-conjunct assertion.
+    require(type(value) is str and value in STAGING_STAGES, 'CLOSED_STAGING_PHASE_REQUIRED')
+    receipt['stage'] = value
+
+
+def _phase(callback, value):
+    require(type(value) is str and value in STAGING_STAGES, 'CLOSED_STAGING_PHASE_REQUIRED')
+    if callback is not None:
+        callback(value)
+
+
+def _exception_class(error):
+    # Exact objects only: subclasses, name spoofs and unknown types are opaque.
+    types = [(NativeInstallerSmokeError, 'NativeInstallerSmokeError'),
+        (OSError, 'OSError'), (subprocess.TimeoutExpired, 'TimeoutExpired'),
+        (ProcessLookupError, 'ProcessLookupError'), (AttributeError, 'AttributeError'),
+        (TypeError, 'TypeError'), (KeyError, 'KeyError'), (ValueError, 'ValueError'),
+        (RuntimeError, 'RuntimeError'), (ImportError, 'ImportError'),
+        (FileNotFoundError, 'FileNotFoundError'), (PermissionError, 'PermissionError'),
+        (NotADirectoryError, 'NotADirectoryError'), (IsADirectoryError, 'IsADirectoryError'),
+        (zipfile.BadZipFile, 'BadZipFile'), (zipfile.LargeZipFile, 'LargeZipFile'),
+        (ctypes.ArgumentError, 'ArgumentError')]
+    # These modules are already imported by the real entry. Do not import a
+    # module while processing a failure, and do not trust a type's name/module.
+    for module_name, attribute, label in (
+            ('tools.windows_frozen_cli_smoke', 'FrozenCLISmokeError', 'FrozenCLISmokeError'),
+            ('station_installer', 'InstallerError', 'InstallerError'),
+            ('tools.windows_cold_restart_smoke', 'ColdRestartSmokeError', 'ColdRestartSmokeError'),
+            ('psutil', 'AccessDenied', 'AccessDenied'), ('psutil', 'NoSuchProcess', 'NoSuchProcess')):
+        module = sys.modules.get(module_name)
+        candidate = getattr(module, attribute, None) if module is not None else None
+        if isinstance(candidate, type):
+            types.append((candidate, label))
+    actual = type(error)
+    # An incoming exception's metaclass must never participate in hashing or
+    # equality. Even hostile __hash__/__eq__ implementations stay uncalled.
+    for known_class, label in types:
+        if actual is known_class:
+            return label
+    return 'UnexpectedError'
 
 
 def _number(value):
@@ -227,11 +288,13 @@ def validate_shortcut(value, record, folders, location, mode):
 
 class _Win32:
     """Lazy fixed Windows API role. No global process/window title export."""
-    def __init__(self, ps, provision, cold):
+    def __init__(self, ps, provision, cold, phase=None):
         self.ps, self.provision, self.cold = ps, provision, cold
+        _phase(phase, 'STAGING_WIN32_LIBRARIES')
         self.user = ctypes.WinDLL('user32', use_last_error=True, winmode=0x800)
         self.kernel = ctypes.WinDLL('kernel32', use_last_error=True, winmode=0x800)
         self.shell = ctypes.WinDLL('shell32', use_last_error=True, winmode=0x800)
+        _phase(phase, 'STAGING_WIN32_FUNCTIONS')
         self.callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         for name, args, result in (
             ('EnumWindows', [self.callback_type, wintypes.LPARAM], wintypes.BOOL),
@@ -258,6 +321,7 @@ class _Win32:
         self.kernel.GetExitCodeProcess.restype = wintypes.BOOL
         self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         self.kernel.CloseHandle.restype = wintypes.BOOL
+        _phase(phase, 'STAGING_WIN32_STRUCTURES')
         class GUI(ctypes.Structure):
             _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD),
                 ('hwndActive', wintypes.HWND), ('hwndFocus', wintypes.HWND),
@@ -463,12 +527,15 @@ def _paths_absent(paths):
     return all(not os.path.lexists(path) for path in paths)
 
 
-def _extract(archive, expected_sha, expected_hashes, build_id, target, provision, installer):
+def _extract(archive, expected_sha, expected_hashes, build_id, target, provision, installer, phase=None):
+    _phase(phase, 'STAGING_ARCHIVE_PATH')
     require(not os.path.lexists(target), 'FRESH_CONTROL_STAGING_REQUIRED')
     provision._ancestors(target.parent)
+    _phase(phase, 'STAGING_ARCHIVE_PIN')
     require(digest(provision._read(archive, 2 * 1024 * 1024 * 1024)) == expected_sha,
             'NATIVE_ARCHIVE_PIN_REQUIRED')
     with zipfile.ZipFile(archive) as package:
+        _phase(phase, 'STAGING_ZIP_TABLE')
         infos = package.infolist()
         require(1 <= len(infos) <= 8192 and len({x.filename.casefold() for x in infos}) == len(infos)
             and all(not x.is_dir() and not x.flag_bits & 1
@@ -481,12 +548,14 @@ def _extract(archive, expected_sha, expected_hashes, build_id, target, provision
             and sizes.get('EvidenceSHA256.json', 2 * 1024 * 1024 + 1) <= 2 * 1024 * 1024
             and sizes.get('READ ME FIRST.txt', 1024 * 1024 + 1) <= 1024 * 1024,
             'NATIVE_METADATA_PRE_READ_BOUNDS_REQUIRED')
+        _phase(phase, 'STAGING_PACKAGE_METADATA')
         manifest_raw = package.read('ProgramSHA256.json')
         hashes = installer._manifest(manifest_raw)
         metadata_raw = package.read('package.json')
         metadata = installer._package(metadata_raw)
         require(hashes == expected_hashes and metadata['schema'] == 2 and metadata['kind'] == 'shared-native'
             and metadata['build_id'] == build_id, 'NATIVE_PACKAGE_INPUT_BINDING_REQUIRED')
+        _phase(phase, 'STAGING_ENTRY_EVIDENCE')
         installer._entry(package.read('NativeInstall.json'), metadata, manifest_raw)
         evidence = provision._json(package.read('EvidenceSHA256.json'))
         require(type(evidence) is dict and len(evidence) <= 128, 'BOUNDED_NATIVE_EVIDENCE_REQUIRED')
@@ -496,6 +565,7 @@ def _extract(archive, expected_sha, expected_hashes, build_id, target, provision
             require(type(hashed) is str and HASH.fullmatch(hashed), 'EVIDENCE_HASH_REQUIRED')
             expected.add('Test results/' + name)
         require({x.filename for x in infos} == expected, 'CLOSED_NATIVE_ARCHIVE_FILES_REQUIRED')
+        _phase(phase, 'STAGING_MEMBER_COPY')
         for info in infos:
             name = info.filename
             require('\\' not in name and '%' not in name and ':' not in name
@@ -511,18 +581,22 @@ def _extract(archive, expected_sha, expected_hashes, build_id, target, provision
             with destination.open('xb') as stream:
                 stream.write(raw); stream.flush(); os.fsync(stream.fileno())
             require(provision._read(destination, 512 * 1024 * 1024) == raw, 'STAGED_NATIVE_READBACK_REQUIRED')
+    _phase(phase, 'STAGING_ARCHIVE_BOOKEND')
     require(digest(provision._read(archive, 2 * 1024 * 1024 * 1024)) == expected_sha,
             'NATIVE_ARCHIVE_BOOKEND_REQUIRED')
+    _phase(phase, 'STAGING_PROGRAM_VERIFY')
     installer._verify_program(target / 'StockAndSleeve', hashes, build_id)
     return metadata, metadata_raw, manifest_raw
 
 
-def _compiled_source_binding(stage, project, build_id, provision, installer):
+def _compiled_source_binding(stage, project, build_id, provision, installer, phase=None):
+    _phase(phase, 'STAGING_COMPILED_METADATA')
     build = provision._json(provision._read(stage / 'StockAndSleeve/_internal/desktop_build.json', 2 * 1024 * 1024))
     inputs = build.get('input_sha256')
     require(build.get('native_installer_protocol') == 'stock-and-sleeve.native-install-entry.v1'
         and build.get('build_id') == build_id and type(inputs) is dict and 1 <= len(inputs) <= 4096,
         'COMPILED_NATIVE_ENTRY_MANIFEST_REQUIRED')
+    _phase(phase, 'STAGING_COMPILED_SOURCE_ROWS')
     total = 0
     for name, expected in inputs.items():
         installer._relative(name, payload=False)
@@ -531,9 +605,173 @@ def _compiled_source_binding(stage, project, build_id, provision, installer):
         total += len(raw)
         require(total <= 2 * 1024 * 1024 * 1024 and digest(raw) == expected,
                 'ACTUAL_COMPILED_INPUT_SOURCE_JOIN_REQUIRED')
+    _phase(phase, 'STAGING_COMPILED_ROLE_BIND')
     require(all(inputs.get(name) == HELPER_PINS[name]
         for name in ('station_desktop.py', 'station_installer.py', 'station_windows_shell.py')),
         'COMPILED_ENTRY_TRANSACTION_AND_SHELL_REVISION_REQUIRED')
+
+
+def _metadata_relative(name):
+    require(type(name) is str and 0 < len(name) <= 512 and '\\' not in name
+        and ':' not in name and '%' not in name and not PurePosixPath(name).is_absolute()
+        and PurePosixPath(name).as_posix() == name, 'STAGING_METADATA_RELATIVE_NAME_REQUIRED')
+    for part in name.split('/'):
+        require(part not in ('', '.', '..') and not part.endswith(('.', ' '))
+            and re.search(r'[\x00-\x1f\x7f<>"|?*]', part) is None
+            and re.fullmatch(r'(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?', part, re.I) is None,
+            'STAGING_METADATA_RELATIVE_NAME_REQUIRED')
+    return name
+
+
+def _metadata_hashes(value, limit):
+    require(type(value) is dict and 1 <= len(value) <= limit, 'STAGING_METADATA_HASH_MAP_REQUIRED')
+    folded = set()
+    for name, hashed in value.items():
+        _metadata_relative(name)
+        require(name.casefold() not in folded and type(hashed) is str and HASH.fullmatch(hashed),
+                'STAGING_METADATA_HASH_REQUIRED')
+        folded.add(name.casefold())
+
+
+def validate_staging_artifact_metadata(value, *, archive_sha256=None,
+        program_hashes=None, build_id=None, input_hashes=None):
+    require(type(value) is dict and set(value) == {'format', 'archive', 'central_directory',
+        'package', 'native_entry', 'program_sha256', 'compiled_manifest'},
+        'CLOSED_STAGING_ARTIFACT_METADATA_REQUIRED')
+    require(value['format'] == STAGING_METADATA_FORMAT, 'STAGING_METADATA_FORMAT_REQUIRED')
+    archive = value['archive']
+    require(type(archive) is dict and set(archive) == {'bytes', 'sha256'}
+        and type(archive['bytes']) is int and 0 < archive['bytes'] <= 2 * 1024 * 1024 * 1024
+        and type(archive['sha256']) is str and HASH.fullmatch(archive['sha256']),
+        'STAGING_METADATA_ARCHIVE_REQUIRED')
+    rows = value['central_directory']
+    require(type(rows) is list and 1 <= len(rows) <= 8192, 'STAGING_METADATA_DIRECTORY_BOUND')
+    names, total = set(), 0
+    for row in rows:
+        require(type(row) is dict and set(row) == {'name', 'bytes', 'mode'},
+                'CLOSED_STAGING_DIRECTORY_ROW_REQUIRED')
+        _metadata_relative(row['name'])
+        require(row['name'].casefold() not in names and type(row['bytes']) is int
+            and 0 <= row['bytes'] <= 512 * 1024 * 1024 and type(row['mode']) is int
+            and 0 <= row['mode'] <= 65535 and stat.S_IFMT(row['mode']) in (0, stat.S_IFREG),
+            'STAGING_METADATA_DIRECTORY_ROW_REQUIRED')
+        names.add(row['name'].casefold())
+        total += row['bytes']
+    require(total <= 2 * 1024 * 1024 * 1024, 'STAGING_METADATA_TOTAL_BOUND')
+    package, entry, program, compiled = (value[key] for key in
+        ('package', 'native_entry', 'program_sha256', 'compiled_manifest'))
+    require(type(package) is dict and set(package) == {'schema', 'kind', 'version', 'build_id'}
+        and type(package['schema']) is int and package['schema'] == 2 and package['kind'] == 'shared-native'
+        and type(package['version']) is str and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+)?', package['version'])
+        and len(package['version']) <= 40 and type(package['build_id']) is str and HASH.fullmatch(package['build_id']),
+        'STAGING_METADATA_PACKAGE_REQUIRED')
+    require(type(program) is dict and set(program) == {'bytes', 'sha256', 'files'}
+        and type(program['bytes']) is int and 0 < program['bytes'] <= 2 * 1024 * 1024
+        and type(program['sha256']) is str and HASH.fullmatch(program['sha256']),
+        'STAGING_METADATA_PROGRAM_MANIFEST_REQUIRED')
+    _metadata_hashes(program['files'], 4096)
+    require({'StockAndSleeve.exe', '_internal/desktop_build.json', '_internal/assets/stock-and-sleeve.ico'} <= set(program['files'])
+        and all(name == 'StockAndSleeve.exe' or name.startswith('_internal/') for name in program['files']),
+        'STAGING_METADATA_PROGRAM_NAMESPACE_REQUIRED')
+    require(type(entry) is dict and set(entry) == {'format', 'entry_mode', 'build_id',
+        'program_manifest_sha256', 'record_schema', 'launcher_kind'}
+        and entry == {'format': 'stock-and-sleeve.native-install-entry.v1',
+            'entry_mode': 'prompt-on-verified-distribution', 'build_id': package['build_id'],
+            'program_manifest_sha256': program['sha256'], 'record_schema': 2, 'launcher_kind': 'direct-exe-v2'}
+        and type(entry['record_schema']) is int, 'STAGING_METADATA_ENTRY_REQUIRED')
+    require(type(compiled) is dict and set(compiled) == {'format_version', 'channel', 'build_id',
+        'native_installer_protocol', 'input_sha256'} and type(compiled['format_version']) is int
+        and compiled['format_version'] == 1 and compiled['channel'] == 'private-pilot'
+        and compiled['build_id'] == package['build_id']
+        and compiled['native_installer_protocol'] == 'stock-and-sleeve.native-install-entry.v1',
+        'STAGING_METADATA_COMPILED_FORMAT_REQUIRED')
+    _metadata_hashes(compiled['input_sha256'], 4096)
+    require(digest(json.dumps(compiled['input_sha256'], sort_keys=True,
+        separators=(',', ':')).encode('utf-8')) == package['build_id'], 'STAGING_METADATA_BUILD_ID_JOIN_REQUIRED')
+    actual_names = {row['name'] for row in rows}
+    require(TOP_FILES <= actual_names and {'StockAndSleeve/' + name for name in program['files']} <= actual_names
+        and all(name in TOP_FILES or name.startswith('StockAndSleeve/') and name.removeprefix('StockAndSleeve/') in program['files']
+            or name.startswith('Test results/') for name in actual_names), 'STAGING_METADATA_DIRECTORY_JOIN_REQUIRED')
+    require(next(row['bytes'] for row in rows if row['name'] == 'ProgramSHA256.json') == program['bytes'],
+            'STAGING_METADATA_MANIFEST_SIZE_JOIN_REQUIRED')
+    require((archive_sha256 is None or archive['sha256'] == archive_sha256)
+        and (program_hashes is None or program['files'] == program_hashes)
+        and (build_id is None or package['build_id'] == build_id)
+        and (input_hashes is None or compiled['input_sha256'] == input_hashes),
+        'STAGING_METADATA_EXPECTED_BINDING_REQUIRED')
+    return value
+
+
+def encode_staging_artifact_metadata(value):
+    validate_staging_artifact_metadata(value)
+    raw = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('ascii')
+    require(0 < len(raw) <= STAGING_METADATA_LIMIT, 'STAGING_METADATA_EXPORT_BOUND')
+    return raw
+
+
+def collect_staging_artifact_metadata(archive, expected_sha, expected_hashes, build_id,
+        project, program, provision, installer):
+    # DATA only. No extraction, executable body export, native launch or private
+    # installation/runtime state. The already verified program copy supplies
+    # only its compiled metadata, joined byte-for-byte to the archive member.
+    archive_raw = provision._read(archive, 2 * 1024 * 1024 * 1024)
+    require(digest(archive_raw) == expected_sha, 'STAGING_METADATA_ARCHIVE_PIN_REQUIRED')
+    archive_bytes = len(archive_raw)
+    del archive_raw
+    with zipfile.ZipFile(archive) as package:
+        infos = package.infolist()
+        require(1 <= len(infos) <= 8192 and len({item.filename.casefold() for item in infos}) == len(infos)
+            and all(not item.is_dir() and not item.flag_bits & 1
+                and stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG)
+                and 0 <= item.file_size <= 512 * 1024 * 1024 for item in infos)
+            and sum(item.file_size for item in infos) <= 2 * 1024 * 1024 * 1024,
+            'STAGING_METADATA_DIRECTORY_PREFLIGHT_REQUIRED')
+        table = {item.filename: item for item in infos}
+        for name in table:
+            _metadata_relative(name)
+        limits = {'ProgramSHA256.json': 2 * 1024 * 1024, 'EvidenceSHA256.json': 2 * 1024 * 1024,
+            'package.json': 4096, 'NativeInstall.json': 4096, 'StockAndSleeve/_internal/desktop_build.json': 2 * 1024 * 1024}
+        require(all(name in table and table[name].file_size <= bound for name, bound in limits.items()),
+                'STAGING_METADATA_PRE_READ_BOUNDS_REQUIRED')
+        manifest_raw = package.read('ProgramSHA256.json')
+        hashes = installer._manifest(manifest_raw)
+        metadata = installer._package(package.read('package.json'))
+        entry = installer._entry(package.read('NativeInstall.json'), metadata, manifest_raw)
+        evidence = provision._json(package.read('EvidenceSHA256.json'))
+        require(type(evidence) is dict and len(evidence) <= 128, 'STAGING_METADATA_EVIDENCE_BOUND')
+        for name, hashed in evidence.items():
+            installer._relative(name, payload=False)
+            _metadata_relative(name)
+            require(type(hashed) is str and HASH.fullmatch(hashed), 'STAGING_METADATA_EVIDENCE_HASH_REQUIRED')
+        require(set(table) == set(TOP_FILES) | {'StockAndSleeve/' + name for name in hashes}
+            | {'Test results/' + name for name in evidence}, 'STAGING_METADATA_EXACT_DIRECTORY_REQUIRED')
+        compiled_raw = package.read('StockAndSleeve/_internal/desktop_build.json')
+        require(digest(compiled_raw) == hashes['_internal/desktop_build.json']
+            and provision._read(program / '_internal/desktop_build.json', 2 * 1024 * 1024) == compiled_raw,
+            'STAGING_METADATA_COMPILED_BYTES_JOIN_REQUIRED')
+        build = provision._json(compiled_raw)
+        require(type(build) is dict and all(name in build for name in ('format_version', 'channel', 'build_id',
+            'native_installer_protocol', 'input_sha256')), 'STAGING_METADATA_COMPILED_FIELDS_REQUIRED')
+        selected = {name: build[name] for name in ('format_version', 'channel', 'build_id',
+            'native_installer_protocol', 'input_sha256')}
+        _metadata_hashes(selected['input_sha256'], 4096)
+        total = 0
+        for name, expected in selected['input_sha256'].items():
+            installer._relative(name, payload=False)
+            raw = provision._read(project.joinpath(*name.split('/')), 64 * 1024 * 1024)
+            total += len(raw)
+            require(total <= 2 * 1024 * 1024 * 1024 and digest(raw) == expected,
+                    'STAGING_METADATA_CURRENT_SOURCE_JOIN_REQUIRED')
+        value = {'format': STAGING_METADATA_FORMAT, 'archive': {'bytes': archive_bytes, 'sha256': expected_sha},
+            'central_directory': [{'name': item.filename, 'bytes': item.file_size, 'mode': item.external_attr >> 16} for item in infos],
+            'package': metadata, 'native_entry': entry,
+            'program_sha256': {'bytes': len(manifest_raw), 'sha256': digest(manifest_raw), 'files': hashes},
+            'compiled_manifest': selected}
+    require(digest(provision._read(archive, 2 * 1024 * 1024 * 1024)) == expected_sha,
+            'STAGING_METADATA_ARCHIVE_BOOKEND_REQUIRED')
+    validate_staging_artifact_metadata(value, archive_sha256=expected_sha, program_hashes=expected_hashes, build_id=build_id)
+    encode_staging_artifact_metadata(value)
+    return value
 
 
 def _inspect_four(shell, record, folders):
@@ -600,9 +838,9 @@ def validate_public_receipt(value, require_pass=False):
         and type(value['secondary_codes']) is list and len(value['secondary_codes']) <= 8
         and all(type(x) is str and re.fullmatch('[A-Z0-9_]{1,96}', x) for x in value['secondary_codes'])
         and type(value['safe_code']) is str and re.fullmatch('[A-Z0-9_]{1,96}', value['safe_code'])
-        and type(value['stage']) is str and re.fullmatch('[A-Z0-9_]{1,48}', value['stage'])
-        and value['primary_class'] in (None, 'NativeInstallerSmokeError', 'OSError', 'TimeoutExpired',
-            'ProcessLookupError', 'AccessDenied', 'NoSuchProcess', 'UnexpectedError'),
+        and type(value['stage']) is str and value['stage'] in PUBLIC_STAGES
+        and (value['primary_class'] is None or type(value['primary_class']) is str
+             and value['primary_class'] in PRIMARY_CLASSES),
         'SAFE_PUBLIC_PROJECTION_REQUIRED')
     for section in ('installer', 'installation', 'links', 'runtime', 'stop', 'cleanup', 'limits'):
         for key, default in shape[section].items():
@@ -674,15 +912,13 @@ def validate_public_receipt(value, require_pass=False):
 
 
 def _failure(receipt, error, secondary=False):
-    code = error.code if isinstance(error, NativeInstallerSmokeError) else 'NATIVE_CONTROL_UNEXPECTED'
+    code = error.code if type(error) is NativeInstallerSmokeError else 'NATIVE_CONTROL_UNEXPECTED'
     if secondary:
         if len(receipt['secondary_codes']) < 8:
             receipt['secondary_codes'].append(code)
         return
     receipt['safe_code'] = code
-    name = type(error).__name__
-    receipt['primary_class'] = name if name in ('NativeInstallerSmokeError', 'OSError', 'TimeoutExpired',
-        'ProcessLookupError', 'AccessDenied', 'NoSuchProcess') else 'UnexpectedError'
+    receipt['primary_class'] = _exception_class(error)
 
 
 def _close_owned_handles(ui, handles, receipt):
@@ -771,14 +1007,18 @@ def run(value, output):
         cold.validate_provider_metadata(provision._json(provider_raw), len(chrome_raw), digest(chrome_raw))
         stage = output / 'staged-native-download'
         receipt['stage'] = 'STAGING'
+        phase = lambda value: _stage(receipt, value)
+        _stage(receipt, 'STAGING_ARCHIVE_PATH')
         metadata, metadata_raw, manifest_raw = _extract(provision._lexical(value['archive']), value['archive_sha256'],
-            value['program_hashes'], value['build_id'], stage, provision, installer)
-        _compiled_source_binding(stage, project, value['build_id'], provision, installer)
+            value['program_hashes'], value['build_id'], stage, provision, installer, phase)
+        _compiled_source_binding(stage, project, value['build_id'], provision, installer, phase)
         executable = stage / 'StockAndSleeve/StockAndSleeve.exe'
         image_sha = value['program_hashes']['StockAndSleeve.exe']
+        _stage(receipt, 'STAGING_WORKING_DIRECTORY')
         os.chdir(executable.parent)
+        _stage(receipt, 'STAGING_PROVIDER_SELECTION')
         require(cold._production_chrome(value['standard_program_directories']) == chrome, 'PRODUCTION_PROVIDER_SELECTION_REQUIRED')
-        ui = _Win32(ps, provision, cold)
+        ui = _Win32(ps, provision, cold, phase)
         receipt['stage'] = 'INSTALLER_WINDOW'
         process = _start_installer(executable, environment, receipt)
         birth = _observe_installer(process, executable, receipt, ps, cold)
