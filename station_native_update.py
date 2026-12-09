@@ -367,7 +367,10 @@ def _capability(origin):
         and all(type(value['gate_identity'][key]) is int and 0 < value['gate_identity'][key] < 2 ** 128
                 for key in ('dev', 'ino')) and _encoded(value, 4096) == raw, 'NU_CAPABILITY')
     gate = profile / 'station_data/update.lock'
-    info = _installer()._normal(gate, directory=False)
+    try:
+        info = _installer()._normal(gate, directory=False)
+    except (OSError, _installer().InstallerError):
+        _fail('NU_GATE_CHANGED')
     # Classification has no admission authority. In particular it must not open
     # or read the byte range held by another process (or the original caller).
     _require(info.st_size == 1 and (info.st_dev, info.st_ino)

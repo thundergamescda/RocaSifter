@@ -1083,6 +1083,10 @@ def run_install_wizard(package_root, *, running_executable):
     name = tk.StringVar(value='My shop')
     entry = ttk.Entry(frame, textvariable=name)
     entry.pack(fill='x')
+    # Standard Windows text interop for this existing nonsecret name only.
+    # The original StringVar, editing, validation and consent handlers remain
+    # authoritative; an unavailable native mirror never substitutes a value.
+    native_name_text = shell.mirror_installer_workspace_name(entry, name)
     consent = tk.BooleanVar(value=False)
     check = ttk.Checkbutton(frame, variable=consent,
         text='Create a separate new workspace and add Desktop and Start menu shortcuts.', underline=0)

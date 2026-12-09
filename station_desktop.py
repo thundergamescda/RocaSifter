@@ -335,13 +335,18 @@ def _native_update_ui(startup):
         action['value'] = value
         root.quit()
 
+    update_buttons = []
     for row, (label, value) in enumerate((
             ('Choose offline update', 'update'),
             ('Recover interrupted update', 'recover'),
             ('Roll back an unstarted update', 'rollback'),
             ('Not now', 'cancel')), start=1):
-        ttk.Button(frame, text=label, command=lambda selected=value: select(selected)).grid(
-            row=row, column=0, sticky='ew', pady=3)
+        button = ttk.Button(frame, text=label, command=lambda selected=value: select(selected))
+        button.grid(row=row, column=0, sticky='ew', pady=3)
+        update_buttons.append(button)
+    import station_windows_shell as shell
+    native_button_text = shell.mirror_update_action_buttons(tuple(update_buttons))
+    update_buttons[0].focus_set()
     root.protocol('WM_DELETE_WINDOW', lambda: select('cancel'))
     try:
         root.mainloop()

@@ -407,5 +407,441 @@ class NativeBoundaryWithoutNativeCalls(unittest.TestCase):
                 self.assertEqual(freed, [ctypes.addressof(buffer)])
 
 
+# Inert toolkit/SDK doubles below exercise the product mirror's actual gates.
+# They do not prove TkChild native text interoperability on Windows.
+class _TextWidget:
+    def __init__(self, hwnd=101, *, text='', textvariable='PY_VAR_OWNED'):
+        self.hwnd, self.text, self.textvariable = hwnd, text, textvariable
+        self.exists, self.mapped = True, True
+        self.bindings = []
+
+    def winfo_exists(self):
+        return self.exists
+
+    def winfo_ismapped(self):
+        return self.mapped
+
+    def winfo_id(self):
+        return self.hwnd
+
+    def bind(self, event, callback, add=None):
+        token = 'binding-' + str(len(self.bindings))
+        self.bindings.append((event, callback, add, token))
+        return token
+
+    def cget(self, key):
+        return {'text': self.text, 'textvariable': self.textvariable}[key]
+
+
+class _TextVariable:
+    def __init__(self, value='Native QA 012345abcdef'):
+        self.value, self.traces, self.removed = value, {}, []
+
+    def __str__(self):
+        return 'PY_VAR_OWNED'
+
+    def get(self):
+        return self.value
+
+    def trace_add(self, mode, callback):
+        token = 'trace-' + str(len(self.traces))
+        self.traces[token] = (mode, callback)
+        return token
+
+    def trace_remove(self, mode, token):
+        self.removed.append((mode, token))
+        del self.traces[token]
+
+    def set(self, value):
+        self.value = value
+        for mode, callback in tuple(self.traces.values()):
+            callback('PY_VAR_OWNED', '', mode)
+
+
+class _TextAPI:
+    def __init__(self, pid=4242, tid=987):
+        self.identity = (pid, tid)
+        self.values, self.events, self.write_results = {}, [], []
+        self.window_valid, self.window_visible = True, True
+        self.CloseHandle = mock.Mock(side_effect=AssertionError('borrowed HWND must not close'))
+        self.DestroyWindow = mock.Mock(side_effect=AssertionError('borrowed HWND must not destroy'))
+
+    def valid(self, hwnd):
+        self.events.append(('valid', hwnd))
+        return self.window_valid
+
+    def visible(self, hwnd):
+        self.events.append(('visible', hwnd))
+        return self.window_visible
+
+    def owner(self, hwnd):
+        self.events.append(('owner', hwnd))
+        return self.identity
+
+    def write(self, hwnd, text):
+        self.events.append(('write', hwnd, text))
+        result = self.write_results.pop(0) if self.write_results else True
+        if result:
+            self.values[hwnd] = text
+        return result
+
+    def read(self, hwnd, limit):
+        self.events.append(('read', hwnd, limit))
+        return self.values.get(hwnd, '')
+
+
+class OwnedWidgetTextMirrorTests(unittest.TestCase):
+    def context(self):
+        # Process/native-thread/main-thread identities are controlled data only.
+        stack = __import__('contextlib').ExitStack()
+        stack.enter_context(mock.patch.object(shell.os, 'getpid', return_value=4242))
+        stack.enter_context(mock.patch.object(shell.threading, 'get_native_id', return_value=987))
+        main = object()
+        stack.enter_context(mock.patch.object(shell.threading, 'current_thread', return_value=main))
+        stack.enter_context(mock.patch.object(shell.threading, 'main_thread', return_value=main))
+        return stack
+
+    def mirror(self, widget=None, variable=None, api=None, limit=512):
+        widget = widget or _TextWidget()
+        variable = variable or _TextVariable()
+        api = api or _TextAPI()
+        factory = mock.Mock(return_value=api)
+        mirror = shell._WidgetTextMirror(widget, variable.get, limit=limit, api_factory=factory)
+        return mirror, widget, variable, api, factory
+
+    def test_unmapped_widget_defers_all_native_effects_then_reflects_exact_unicode_and_empty(self):
+        with self.context():
+            mirror, widget, variable, api, factory = self.mirror()
+            widget.mapped = False
+            self.assertFalse(mirror.refresh())
+            factory.assert_not_called()
+            self.assertEqual(api.events, [])
+            widget.mapped = True
+            for value in ('Native QA 012345abcdef', '', 'Shop & Sleeve 日本語', '😀'*256):
+                variable.value = value
+                self.assertTrue(mirror.refresh())
+                self.assertTrue(mirror.current)
+                self.assertIsNone(mirror.code)
+                self.assertEqual(api.values[101], value)
+                self.assertEqual(variable.value, value)
+            factory.assert_called_once_with()
+            self.assertEqual([row for row in api.events if row[0] == 'write'],
+                             [('write', 101, value) for value in
+                              ('Native QA 012345abcdef', '', 'Shop & Sleeve 日本語', '😀'*256)])
+
+    def test_process_native_thread_and_main_thread_drift_refuse_before_any_native_call(self):
+        with self.context():
+            for target, value in ((shell.os, 4243), (shell.threading, 988),
+                                  (shell.threading, object())):
+                mirror, widget, variable, api, factory = self.mirror()
+                name = ('getpid' if target is shell.os else
+                        'get_native_id' if type(value) is int else 'current_thread')
+                with self.subTest(name=name), mock.patch.object(target, name, return_value=value):
+                    self.assertFalse(mirror.refresh())
+                self.assertFalse(mirror.current)
+                self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                factory.assert_not_called()
+                self.assertEqual(api.events, [])
+
+    def test_foreign_pid_tid_invisible_invalid_and_zero_hwnd_have_no_write(self):
+        with self.context():
+            for change in ('pid', 'tid', 'invalid', 'hidden', 'zero', 'destroyed'):
+                mirror, widget, variable, api, factory = self.mirror()
+                if change == 'pid':
+                    api.identity = (9999, 987)
+                elif change == 'tid':
+                    api.identity = (4242, 999)
+                elif change == 'invalid':
+                    api.window_valid = False
+                elif change == 'hidden':
+                    api.window_visible = False
+                elif change == 'zero':
+                    widget.hwnd = 0
+                else:
+                    widget.exists = False
+                with self.subTest(change=change):
+                    self.assertFalse(mirror.refresh())
+                    self.assertFalse(mirror.current)
+                    self.assertFalse(any(row[0] == 'write' for row in api.events))
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+
+    def test_owner_hwnd_and_source_bookends_prevent_stale_current_or_foreign_clear(self):
+        with self.context():
+            mirror, widget, variable, api, factory = self.mirror()
+            api.owner = mock.Mock(side_effect=[(4242, 987), (9999, 987), (9999, 987)])
+            self.assertFalse(mirror.refresh())
+            self.assertFalse(any(row[0] == 'write' for row in api.events))
+            mirror, widget, variable, api, factory = self.mirror()
+            original_write = api.write
+            def change_owner(hwnd, text):
+                result = original_write(hwnd, text)
+                api.identity = (9999, 987)
+                return result
+            api.write = change_owner
+            self.assertFalse(mirror.refresh())
+            self.assertEqual([row for row in api.events if row[0] == 'write'],
+                             [('write', 101, variable.value)])
+            self.assertFalse(mirror.current)  # No empty write to the now-foreign HWND.
+            mirror, widget, variable, api, factory = self.mirror()
+            original_write = api.write
+            def change_hwnd(hwnd, text):
+                result = original_write(hwnd, text)
+                widget.hwnd = 202
+                return result
+            api.write = change_hwnd
+            self.assertFalse(mirror.refresh())
+            self.assertEqual([row for row in api.events if row[0] == 'write'],
+                             [('write', 101, variable.value)])
+            mirror, widget, variable, api, factory = self.mirror()
+            original_read = api.read
+            def change_source(hwnd, limit):
+                result = original_read(hwnd, limit)
+                variable.value = 'newer value'
+                return result
+            api.read = change_source
+            self.assertFalse(mirror.refresh())
+            self.assertFalse(mirror.current)
+            self.assertEqual(variable.value, 'newer value')
+            self.assertEqual(api.values[101], '')
+            self.assertEqual([row for row in api.events if row[0] == 'write'][-1],
+                             ('write', 101, ''))
+
+    def test_invalid_or_oversized_edit_clears_only_owned_caption_without_rewriting_input(self):
+        with self.context():
+            for value in ('a\0b', 'line\nnext', '\tname', '\x7f', '\ud800',
+                          'x'*513, '😀'*257, None, 42, True):
+                mirror, widget, variable, api, factory = self.mirror()
+                self.assertTrue(mirror.refresh())
+                variable.value = value
+                with self.subTest(kind=type(value).__name__):
+                    self.assertFalse(mirror.refresh())
+                    self.assertFalse(mirror.current)
+                    self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                    self.assertEqual(variable.value, value)
+                    self.assertEqual(api.values[101], '')
+            mirror, widget, variable, api, factory = self.mirror()
+            self.assertTrue(mirror.refresh())
+            previous = api.values[101]
+            api.write_results = [False]
+            variable.value = 'bad\0edit'
+            self.assertFalse(mirror.refresh())
+            self.assertEqual(api.values[101], previous)  # Failed clear remains adverse.
+            self.assertFalse(mirror.current)
+            self.assertEqual(variable.value, 'bad\0edit')
+
+    def test_write_read_callback_and_factory_faults_remain_finite_and_never_claim_current(self):
+        with self.context():
+            for fault in ('write', 'readback', 'read', 'source', 'factory', 'clear'):
+                mirror, widget, variable, api, factory = self.mirror()
+                api.values[101] = 'stale caption'
+                if fault == 'write':
+                    api.write_results = [False, True]
+                elif fault == 'readback':
+                    api.read = mock.Mock(side_effect=['wrong caption', ''])
+                elif fault == 'read':
+                    api.read = mock.Mock(side_effect=OSError('PRIVATE C:\\secret token'))
+                elif fault == 'source':
+                    mirror.value_source = mock.Mock(side_effect=ValueError('PRIVATE secret'))
+                elif fault == 'factory':
+                    factory.side_effect = RuntimeError('PRIVATE provider detail')
+                else:
+                    api.write_results = [False, False]
+                with self.subTest(fault=fault):
+                    self.assertFalse(mirror._callback('name', '', 'write'))
+                    self.assertFalse(mirror.current)
+                    self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                    self.assertNotIn('PRIVATE', mirror.code)
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+            mirror, widget, variable, api, factory = self.mirror()
+            self.assertTrue(mirror.refresh())
+            widget.hwnd = 202
+            before = list(api.events)
+            self.assertFalse(mirror.refresh())
+            self.assertEqual(api.events, before)  # Previously borrowed HWND never retargeted.
+
+    def test_attach_tracks_actual_map_destroy_and_variable_tokens_close_never_closes_hwnd(self):
+        with self.context():
+            mirror, widget, variable, api, factory = self.mirror()
+            self.assertIs(mirror.attach(variable), mirror)
+            self.assertEqual([row[0] for row in widget.bindings], ['<Map>', '<Destroy>'])
+            self.assertTrue(all(row[2] == '+' for row in widget.bindings))
+            self.assertNotIn('<Configure>', [row[0] for row in widget.bindings])
+            self.assertEqual(mirror.trace[1], 'trace-0')
+            variable.set('next exact input')
+            self.assertEqual(api.values[101], 'next exact input')
+            self.assertTrue(mirror.current)
+            destroy = next(row[1] for row in widget.bindings if row[0] == '<Destroy>')
+            destroy(object())
+            self.assertTrue(mirror.closed)
+            self.assertFalse(mirror.current)
+            self.assertIsNone(mirror.trace)
+            self.assertEqual(variable.removed, [('write', 'trace-0')])
+            events = list(api.events)
+            variable.set('after close')
+            self.assertFalse(mirror._callback())
+            mirror.close()
+            self.assertEqual(api.events, events)
+            self.assertEqual(variable.removed, [('write', 'trace-0')])
+            api.CloseHandle.assert_not_called()
+            api.DestroyWindow.assert_not_called()
+            mirror, widget, variable, api, factory = self.mirror()
+            mirror.attach(variable)
+            variable.trace_remove = mock.Mock(side_effect=OSError('PRIVATE removal detail'))
+            mirror.close()
+            self.assertTrue(mirror.closed)
+            self.assertFalse(mirror.current)
+            self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+
+            for fault in ('destroy-binding', 'trace-after-registration'):
+                mirror, widget, variable, api, factory = self.mirror()
+                if fault == 'destroy-binding':
+                    original_bind = widget.bind
+                    def bind(event, callback, add=None):
+                        if event == '<Destroy>':
+                            raise RuntimeError('PRIVATE binding failure')
+                        return original_bind(event, callback, add=add)
+                    widget.bind = mock.Mock(side_effect=bind)
+                else:
+                    original_trace = variable.trace_add
+                    def trace(mode, callback):
+                        original_trace(mode, callback)
+                        raise RuntimeError('PRIVATE trace registration failure')
+                    variable.trace_add = mock.Mock(side_effect=trace)
+                with self.subTest(fault=fault):
+                    self.assertIs(mirror.attach(variable), mirror)
+                    self.assertTrue(mirror.closed)
+                    self.assertFalse(mirror.current)
+                    self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                    factory.assert_not_called()
+                    saved_map = next(row[1] for row in widget.bindings if row[0] == '<Map>')
+                    self.assertFalse(saved_map(object()))
+                    variable.set('actual later edit after failed attachment')
+                    self.assertFalse(mirror._callback())
+                    self.assertFalse(mirror.current)
+                    self.assertEqual(api.events, [])
+                    factory.assert_not_called()
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+
+    def test_sdk_text_signatures_are_exact_without_loading_a_native_library(self):
+        from ctypes import wintypes as w
+        from types import SimpleNamespace
+        names = ('GetWindowThreadProcessId', 'IsWindow', 'IsWindowVisible',
+                 'SetWindowTextW', 'GetWindowTextW')
+        api = SimpleNamespace(**{name: mock.Mock() for name in names})
+        with mock.patch.object(ctypes, 'WinDLL', create=True,
+                               side_effect=AssertionError('must not load DLL')):
+            self.assertIs(shell._text_api_signatures(api), api)
+        expected = {
+            'GetWindowThreadProcessId': ([w.HWND, ctypes.POINTER(w.DWORD)], w.DWORD),
+            'IsWindow': ([w.HWND], w.BOOL),
+            'IsWindowVisible': ([w.HWND], w.BOOL),
+            'SetWindowTextW': ([w.HWND, w.LPCWSTR], w.BOOL),
+            'GetWindowTextW': ([w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
+        }
+        for name, (arguments, result) in expected.items():
+            with self.subTest(name=name):
+                self.assertEqual(getattr(api, name).argtypes, arguments)
+                self.assertIs(getattr(api, name).restype, result)
+                getattr(api, name).assert_not_called()
+
+    def test_native_text_wrapper_uses_exact_read_count_error_and_owned_query_contract(self):
+        from ctypes import wintypes as w
+        from types import SimpleNamespace
+        api = shell._NativeTextWin32.__new__(shell._NativeTextWin32)
+        api.w = w
+        def owner(hwnd, output):
+            ctypes.cast(output, ctypes.POINTER(w.DWORD))[0] = 4242
+            return 987
+        user = SimpleNamespace(GetWindowThreadProcessId=mock.Mock(side_effect=owner),
+                               IsWindow=mock.Mock(return_value=1),
+                               IsWindowVisible=mock.Mock(return_value=1),
+                               SetWindowTextW=mock.Mock(return_value=1),
+                               GetWindowTextW=mock.Mock())
+        api.api = user
+        self.assertEqual(api.owner(101), (4242, 987))
+        self.assertTrue(api.valid(101))
+        self.assertTrue(api.visible(101))
+        self.assertTrue(api.write(101, 'caption'))
+        user.SetWindowTextW.assert_called_once_with(101, 'caption')
+        for value, count, last_error, accepted in (
+                ('', 0, 0, True), ('caption', 7, 0, True), ('😀', 2, 0, True),
+                ('', 0, 5, False), ('', -1, 0, False), ('x'*9, 9, 0, False),
+                ('caption', 6, 0, False), ('😀', 1, 0, False)):
+            def read(hwnd, output, capacity, value=value, count=count):
+                self.assertEqual((hwnd, capacity), (101, 10))
+                output.value = value
+                return count
+            user.GetWindowTextW.side_effect = read
+            with self.subTest(count=count, error=last_error), \
+                    mock.patch.object(ctypes, 'set_last_error', create=True) as reset, \
+                    mock.patch.object(ctypes, 'get_last_error', return_value=last_error, create=True):
+                if accepted:
+                    self.assertEqual(api.read(101, 8), value)
+                else:
+                    with self.assertRaises(shell.ShellError) as caught:
+                        api.read(101, 8)
+                    self.assertEqual(caught.exception.code, 'SHELL_READBACK_MISMATCH')
+                reset.assert_called_once_with(0)
+
+    def test_public_adapters_are_platform_type_variable_and_four_caption_restricted(self):
+        from types import ModuleType
+        tk = ModuleType('tkinter')
+        ttk = ModuleType('tkinter.ttk')
+        class Entry(_TextWidget):
+            pass
+        class Button(_TextWidget):
+            pass
+        tk.StringVar, tk.ttk = _TextVariable, ttk
+        ttk.Entry, ttk.Button = Entry, Button
+        with mock.patch.object(shell.os, 'name', 'posix'), \
+                mock.patch('builtins.__import__', side_effect=AssertionError('no lazy import on nonWindows')):
+            self.assertIsNone(shell.mirror_installer_workspace_name(object(), object()))
+            self.assertEqual(shell.mirror_update_action_buttons(tuple()), ())
+        # These deliberately injected toolkit classes test only exact public
+        # dispatch restrictions. They are not real Tk widgets or native proof.
+        with self.context(), mock.patch.dict(shell.sys.modules, {'tkinter': tk, 'tkinter.ttk': ttk}), \
+                mock.patch.object(shell.os, 'name', 'nt'), \
+                mock.patch.object(shell, '_native_text_api') as factory:
+            api = _TextAPI()
+            factory.return_value = api
+            entry, variable = Entry(), _TextVariable()
+            mirror = shell.mirror_installer_workspace_name(entry, variable)
+            self.assertIsNotNone(mirror)
+            self.assertTrue(mirror.current)
+            self.assertEqual(api.values[101], variable.value)
+            entry.textvariable = 'PY_VAR_FOREIGN'
+            self.assertFalse(mirror.refresh())
+            self.assertFalse(mirror.current)
+            self.assertEqual(api.values[101], '')
+            factory.reset_mock()
+            class DerivedEntry(Entry):
+                pass
+            class DerivedVariable(_TextVariable):
+                pass
+            for wrong_entry, wrong_variable in ((object(), variable), (DerivedEntry(), variable),
+                                                  (Entry(), DerivedVariable()),
+                                                  (Entry(textvariable='other'), variable)):
+                self.assertIsNone(shell.mirror_installer_workspace_name(wrong_entry, wrong_variable))
+            factory.assert_not_called()
+            buttons = tuple(Button(201+i, text=caption)
+                            for i, caption in enumerate(shell.UPDATE_ACTION_CAPTIONS))
+            mirrors = shell.mirror_update_action_buttons(buttons)
+            self.assertEqual(len(mirrors), 4)
+            self.assertTrue(all(item.current for item in mirrors))
+            self.assertEqual([api.values[201+i] for i in range(4)],
+                             list(shell.UPDATE_ACTION_CAPTIONS))
+            buttons[0].text = 'changed caption'
+            self.assertFalse(mirrors[0].refresh())
+            self.assertEqual(api.values[201], '')
+            factory.reset_mock()
+            for wrong in (list(buttons), tuple(), buttons[:3], tuple(reversed(buttons)),
+                          tuple([_TextWidget(301, text=shell.UPDATE_ACTION_CAPTIONS[0])]+list(buttons[1:]))):
+                self.assertEqual(shell.mirror_update_action_buttons(wrong), ())
+            factory.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

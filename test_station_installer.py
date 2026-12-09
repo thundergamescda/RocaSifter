@@ -728,5 +728,56 @@ class NativeUpdateOriginContractTests(unittest.TestCase):
         self.assertEqual(fixture.data[str(fixture.record_path)], fixture.raw)
 
 
+class InstallerNameTextInteroperability(unittest.TestCase):
+    def wizard_fixture(self, text):
+        import sys
+        name = Mock()
+        name.get.return_value = text
+        status = Mock()
+        consent = Mock()
+        consent.get.return_value = False
+        root = Mock()
+        tk = SimpleNamespace(Tk=Mock(return_value=root),
+            StringVar=Mock(side_effect=[name, status]),
+            BooleanVar=Mock(return_value=consent), TclError=RuntimeError)
+        ttk = SimpleNamespace(**{key: Mock() for key in
+            ('Frame', 'Label', 'Entry', 'Checkbutton', 'Progressbar', 'Button')})
+        tk.ttk = ttk
+        return sys, tk, name, consent, ttk.Entry.return_value
+
+    def test_wizard_registers_only_actual_workspace_entry_and_original_stringvar(self):
+        sys, tk, name, consent, entry_widget = self.wizard_fixture('My shop')
+        mirror = Mock(return_value=None)
+        with patch.dict(sys.modules, {'tkinter': tk,
+                'station_windows_shell': SimpleNamespace(mirror_installer_workspace_name=mirror)}), \
+                patch.object(installer.threading, 'Thread') as worker, \
+                patch.object(installer, 'validate_distribution') as verify:
+            result = installer.run_install_wizard(PureWindowsPath('C:/fictional/download'),
+                running_executable=PureWindowsPath('C:/fictional/download/StockAndSleeve/StockAndSleeve.exe'))
+        self.assertEqual(result, 2)
+        mirror.assert_called_once_with(entry_widget, name)
+        tk.BooleanVar.assert_called_once_with(value=False)
+        name.set.assert_not_called()
+        consent.set.assert_not_called()
+        verify.assert_not_called()  # The real worker target was not executed.
+        worker.return_value.start.assert_called_once_with()
+
+    def test_unavailable_name_mirror_preserves_invalid_editable_value_and_original_consent(self):
+        for text in ('', 'x' * 513, 'invalid%workspace', 'contains\x00NUL'):
+            with self.subTest(text=text):
+                sys, tk, name, consent, entry_widget = self.wizard_fixture(text)
+                mirror = Mock(return_value=SimpleNamespace(current=False, code='SHELL_OPERATION_FAILED'))
+                with patch.dict(sys.modules, {'tkinter': tk,
+                        'station_windows_shell': SimpleNamespace(mirror_installer_workspace_name=mirror)}), \
+                        patch.object(installer.threading, 'Thread'), \
+                        patch.object(installer, 'InstallTransaction') as transaction:
+                    self.assertEqual(installer.run_install_wizard(PureWindowsPath('C:/fictional/download'),
+                        running_executable=PureWindowsPath('C:/fictional/download/StockAndSleeve/StockAndSleeve.exe')), 2)
+                mirror.assert_called_once_with(entry_widget, name)
+                name.set.assert_not_called()
+                consent.set.assert_not_called()
+                transaction.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

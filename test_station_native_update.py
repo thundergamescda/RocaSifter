@@ -39,11 +39,51 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def tree_snapshot(root):
+def tree_snapshot(root, *, gate_capability=None, locked_gate=None):
     root = Path(root)
-    return tuple(sorted((path.relative_to(root).as_posix(),
-        'directory' if path.is_dir() else digest(path.read_bytes()))
-        for path in root.rglob('*')))
+    if gate_capability is not None and locked_gate is not None:
+        raise AssertionError('Snapshot must select exactly one gate ownership mode')
+    gate = None
+    if gate_capability is not None:
+        update._owned(gate_capability)
+        gate = gate_capability.startup.origin.installation.profile / 'station_data/update.lock'
+    elif locked_gate is not None:
+        gate = Path(locked_gate)
+    rows, gate_seen = [], False
+    for path in root.rglob('*'):
+        if gate is not None and path == gate:
+            gate_seen = True
+            if gate_capability is not None:
+                update._owned(gate_capability)
+                stream = gate_capability._stream
+                original_fd, position = stream.fileno(), stream.tell()
+                try:
+                    stream.seek(0)
+                    raw = stream.read(2)
+                    if raw != b'\x00':
+                        raise AssertionError('Original locked gate must contain exactly one NUL')
+                finally:
+                    stream.seek(position)
+                update._owned(gate_capability)
+                if (gate_capability._stream is not stream or stream.closed
+                        or stream.fileno() != original_fd or stream.tell() != position):
+                    raise AssertionError('Snapshot changed the original gate descriptor or cursor')
+                value = digest(raw)
+            else:
+                # A foreign process owns the byte: inspect the same path API's
+                # metadata only. NU02 separately hashes the full tree before
+                # acquisition and after the original child has closed/joined.
+                info = installer._normal(path, directory=False)
+                value = ('foreign-locked-gate-metadata', tuple(getattr(info, key, None) for key in (
+                    'st_mode', 'st_dev', 'st_ino', 'st_nlink', 'st_size',
+                    'st_mtime_ns', 'st_ctime_ns', 'st_birthtime_ns',
+                    'st_file_attributes', 'st_reparse_tag')))
+        else:
+            value = 'directory' if path.is_dir() else digest(path.read_bytes())
+        rows.append((path.relative_to(root).as_posix(), value))
+    if gate is not None and not gate_seen:
+        raise AssertionError('Selected locked gate was omitted from the snapshot')
+    return tuple(sorted(rows))
 
 
 def fixture_policy(*, revoked=(), rollback=False):
@@ -512,10 +552,25 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                     absent = getattr(fixture, missing)
                     absent.unlink()
                     before = tree_snapshot(fixture.root)
-                    with self.assertRaises(update.NativeUpdateError):
-                        fixture.startup()
+                    if missing == 'gate':
+                        self.assert_code('NU_GATE_CHANGED', fixture.startup)
+                    else:
+                        with self.assertRaises(update.NativeUpdateError):
+                            fixture.startup()
                     self.assertFalse(absent.exists())
                     self.assertEqual(tree_snapshot(fixture.root), before)
+            with InstalledFixture(root / 'gate-metadata-error') as fixture:
+                before = tree_snapshot(fixture.root)
+                actual_normal = installer._normal
+
+                def failed_gate_metadata(path, *, directory=None):
+                    if Path(path) == fixture.gate:
+                        raise installer.InstallerError('INSTALL_PATH_INVALID')
+                    return actual_normal(path, directory=directory)
+
+                with patch.object(installer, '_normal', side_effect=failed_gate_metadata):
+                    self.assert_code('NU_GATE_CHANGED', lambda: update._capability(fixture.origin))
+                self.assertEqual(tree_snapshot(fixture.root), before)
             with InstalledFixture(root / 'poisoned-profile') as fixture:
                 before = tree_snapshot(fixture.root)
                 self.assert_code('NU_AMBIGUOUS', lambda: fixture.startup(profile=root / 'not-created'))
@@ -555,6 +610,7 @@ class NativeUpdatePureContractTests(unittest.TestCase):
 
                             with patch.object(update, '_read', side_effect=metadata_read):
                                 self.assertEqual(fixture.startup().kind, 'managed')
+                        unlocked_before = tree_snapshot(fixture.root) if ordering == 'update_wins' else None
                         process.start()  # Original real child object is retained.
                         self.assertIsNotNone(process.pid)
                         commands.put('acquire')
@@ -574,15 +630,31 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                             self.assertEqual((result, pid), ('acquired', process.pid))
                         else:
                             self.assertEqual(result, 'acquired')
-                            before = tree_snapshot(fixture.root)
-                            self.assert_code('NU_BUSY', lambda: update.acquire_startup(fixture.startup()))
-                            self.assertEqual(tree_snapshot(fixture.root), before)
+                            actual_open, actual_read = Path.open, update._read
+
+                            def no_gate_snapshot_open(path, *args, **kwargs):
+                                if Path(path) == fixture.gate:
+                                    raise AssertionError('Foreign-held gate snapshot cannot reopen its byte')
+                                return actual_open(path, *args, **kwargs)
+
+                            def no_gate_byte_read(path, limit):
+                                if Path(path) == fixture.gate:
+                                    raise AssertionError('Contender classification cannot read the held gate byte')
+                                return actual_read(path, limit)
+
+                            with patch.object(Path, 'open', no_gate_snapshot_open):
+                                before = tree_snapshot(fixture.root, locked_gate=fixture.gate)
+                            with patch.object(update, '_read', side_effect=no_gate_byte_read):
+                                self.assert_code('NU_BUSY', lambda: update.acquire_startup(fixture.startup()))
+                            with patch.object(Path, 'open', no_gate_snapshot_open):
+                                self.assertEqual(tree_snapshot(fixture.root, locked_gate=fixture.gate), before)
                         commands.put('close')
                         self.assertEqual(results.get(timeout=15), ('closed', process.pid))
                         process.join(timeout=15)
                         self.assertFalse(process.is_alive())
                         self.assertEqual(process.exitcode, 0)
                         if ordering == 'update_wins':
+                            self.assertEqual(tree_snapshot(fixture.root), unlocked_before)
                             parent_cap = update.acquire_startup(fixture.startup())
                             update.begin_admission(parent_cap)
                             update.complete_cli(parent_cap)
@@ -1387,7 +1459,9 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                             self.assertFalse(pending['eligible'])
                             self.assertFalse(pending['window_witness'])
                             native.owned_window.assert_not_called()
-                            self.assertEqual(order[-2:], ['original-kernel-launch-returned', 'proof-worker-started'])
+                            self.assertEqual(order, ['original-kernel-launch-returned',
+                                ('query-job', ()), 'proof-worker-started'])
+                            native.job_active.assert_called_once_with(88)
                             if fault == 'window-not-owned':
                                 with patch.object(update.time, 'monotonic', side_effect=[0, 11]):
                                     workers[0].complete()
@@ -1810,19 +1884,19 @@ class NativeUpdatePureContractTests(unittest.TestCase):
             with self.subTest(reused_start=mismatch), tempfile.TemporaryDirectory(prefix='ss-update-reuse-refusal-') as temporary, \
                     InstalledFixture(Path(temporary) / 'installed') as fixture:
                 cap = update.acquire_startup(fixture.startup())
-                update.begin_admission(cap)
-                record = dict(runtime_fixture(fixture), pid=132 if os.getpid() != 132 else 131)
-                update._runtime_path(cap.installation).write_bytes(canonical(record))
-                primary_path = update._browser_path(fixture.profile)
-                if mismatch != 'missing':
-                    prior = browser_fixture(fixture, record)
-                    prior['runtime_instance' if mismatch == 'wrong-runtime' else 'release_generation'] = \
-                        '8' * 48 if mismatch == 'wrong-runtime' else 2
-                    primary_path.write_bytes(canonical(prior))
-                before = tree_snapshot(fixture.root)
-                native = SimpleNamespace(handles=set(), cleanup_failures=[],
-                    new_job=Mock(), open_job=Mock(), close=Mock(return_value=[]))
                 try:
+                    update.begin_admission(cap)
+                    record = dict(runtime_fixture(fixture), pid=132 if os.getpid() != 132 else 131)
+                    update._runtime_path(cap.installation).write_bytes(canonical(record))
+                    primary_path = update._browser_path(fixture.profile)
+                    if mismatch != 'missing':
+                        prior = browser_fixture(fixture, record)
+                        prior['runtime_instance' if mismatch == 'wrong-runtime' else 'release_generation'] = \
+                            '8' * 48 if mismatch == 'wrong-runtime' else 2
+                        primary_path.write_bytes(canonical(prior))
+                    before = tree_snapshot(fixture.root, gate_capability=cap)
+                    native = SimpleNamespace(handles=set(), cleanup_failures=[],
+                        new_job=Mock(), open_job=Mock(), close=Mock(return_value=[]))
                     with patch.object(update, '_NativeOps', return_value=native), \
                             patch.dict(os.environ, {'HOME': str(fixture.root), 'LOCALAPPDATA': str(fixture.local)}):
                         owner = update.browser_observer(cap, record)
@@ -1834,7 +1908,7 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                         native.new_job.assert_not_called()
                         native.open_job.assert_not_called()
                         owner.close()
-                    self.assertEqual(tree_snapshot(fixture.root), before)
+                    self.assertEqual(tree_snapshot(fixture.root, gate_capability=cap), before)
                 finally:
                     cap.close()
 
@@ -2206,15 +2280,35 @@ class NativeUpdatePureContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='ss-update-cas-') as temporary, \
                 InstalledFixture(Path(temporary) / 'installation') as fixture:
             protected = fixture.protected()
+            unlocked_before = tree_snapshot(fixture.root)
             cap = update.acquire_startup(fixture.startup())
             try:
+                original_stream, original_fd = cap._stream, cap._stream.fileno()
+                original_stream.seek(1)
+                actual_open = Path.open
+
+                def no_gate_path_open(path, *args, **kwargs):
+                    if Path(path) == fixture.gate:
+                        raise AssertionError('Owned snapshot must use the retained original descriptor')
+                    return actual_open(path, *args, **kwargs)
+
+                def original_descriptor_snapshot():
+                    with patch.object(Path, 'open', no_gate_path_open):
+                        value = tree_snapshot(fixture.root, gate_capability=cap)
+                    self.assertIs(cap._stream, original_stream)
+                    self.assertFalse(original_stream.closed)
+                    self.assertEqual(original_stream.fileno(), original_fd)
+                    self.assertEqual(original_stream.tell(), 1)
+                    return value
+
                 actual, raw = update._control(fixture.origin)
                 successor = dict(actual, revision=actual['revision'] + 1, phase='IDLE')
-                before = tree_snapshot(fixture.root)
+                before = original_descriptor_snapshot()
+                self.assertEqual(before, unlocked_before)
                 unrelated = dict(actual, transaction_id='9' * 32)
                 self.assert_code('NU_CAS', lambda: update._cas_control(
                     cap, canonical(unrelated), successor))
-                self.assertEqual(tree_snapshot(fixture.root), before)
+                self.assertEqual(original_descriptor_snapshot(), before)
                 selected_raw = update._cas_control(cap, raw, successor)
                 self.assertEqual(selected_raw, canonical(successor))
                 self.assertEqual(fixture.control_path.read_bytes(), selected_raw)

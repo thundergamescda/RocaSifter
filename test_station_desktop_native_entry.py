@@ -509,6 +509,48 @@ class NativeUpdateEntryIntegration(unittest.TestCase):
                 entry._native_update_outcome(result)
         entry.message.assert_not_called()
 
+    def test_update_menu_mirrors_only_four_actual_buttons_and_sets_ordinary_initial_focus(self):
+        self.api.publisher_enabled.return_value = True
+        tk, dialogs, confirmation = self.ui('Not now')
+        mirror = mock.Mock(return_value=())
+        with mock.patch.dict(sys.modules, {'tkinter': tk,
+                'station_windows_shell': SimpleNamespace(mirror_update_action_buttons=mirror)}):
+            self.assertEqual(entry._native_update_ui(self.startup), 2)
+        mirror.assert_called_once()
+        buttons = mirror.call_args.args[0]
+        self.assertIs(type(buttons), tuple)
+        self.assertEqual(len(buttons), 4)
+        self.assertEqual(len({id(button) for button in buttons}), 4)
+        buttons[0].focus_set.assert_called_once_with()
+        for button in buttons[1:]:
+            button.focus_set.assert_not_called()
+        dialogs.askopenfilename.assert_not_called()
+        confirmation.askyesno.assert_not_called()
+        self.api.perform_update.assert_not_called()
+        self.api.acquire_startup.assert_not_called()
+        self.api.recover_update.assert_not_called()
+        tk.Tk.return_value.destroy.assert_called_once_with()
+
+    def test_unavailable_native_mirror_never_masks_original_update_failure_or_grants_success(self):
+        self.api.publisher_enabled.return_value = True
+        class Unavailable:
+            @property
+            def current(self):
+                raise AssertionError('a private native mirror flag is not operation authority')
+        tk, dialogs, confirmation = self.ui('Choose offline update', consent=True)
+        mirror = mock.Mock(return_value=(Unavailable(),) * 4)
+        original = RuntimeError('PRIVATE original update error/path/token')
+        self.api.perform_update.side_effect = original
+        with mock.patch.dict(sys.modules, {'tkinter': tk,
+                'station_windows_shell': SimpleNamespace(mirror_update_action_buttons=mirror)}):
+            self.assertEqual(entry._native_update_ui(self.startup), 1)
+        self.api.perform_update.assert_called_once_with(self.preview, consent=True)
+        self.assertNotIn('PRIVATE', entry.message.call_args.args[0])
+        self.assertTrue(entry.message.call_args.kwargs['error'])
+        self.api.acquire_startup.assert_not_called()
+        tk.Tk.return_value.destroy.assert_called_once_with()
+
+
 class NativeCLIReadOnlyBoundaries(unittest.TestCase):
     """Inert diagnostics/marker fixtures; no Core, provisioner or native call."""
     def setUp(self):

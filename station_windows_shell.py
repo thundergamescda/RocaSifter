@@ -626,3 +626,222 @@ def inspect_shortcut(path) -> ShortcutInfo:
         raise
     except Exception:
         raise ShellError("SHELL_OPERATION_FAILED") from None
+
+
+# Selected Tk9 Ttk children keep their text in Tcl, not the native HWND title.
+# These two narrow, always-on Windows adapters mirror only four public updater
+# captions and the existing nonsecret new-workspace name. They do not expose a
+# generic foreign-HWND writer, Tk handler/RPC, authentication text or QA mode.
+UPDATE_ACTION_CAPTIONS = (
+    'Choose offline update', 'Recover interrupted update',
+    'Roll back an unstarted update', 'Not now',
+)
+MAX_WIDGET_TEXT_UNITS = 512
+
+
+def _text_api_signatures(api):
+    from ctypes import wintypes as w
+    signatures = (
+        ('GetWindowThreadProcessId', [w.HWND, ctypes.POINTER(w.DWORD)], w.DWORD),
+        ('IsWindow', [w.HWND], w.BOOL),
+        ('IsWindowVisible', [w.HWND], w.BOOL),
+        ('SetWindowTextW', [w.HWND, w.LPCWSTR], w.BOOL),
+        ('GetWindowTextW', [w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
+    )
+    for name, arguments, result in signatures:
+        function = getattr(api, name)
+        function.argtypes, function.restype = arguments, result
+    return api
+
+
+class _NativeTextWin32:
+    def __init__(self):
+        _native_guard()
+        from ctypes import wintypes as w
+        if (ctypes.sizeof(ctypes.c_void_p) != 8 or ctypes.sizeof(w.BOOL) != 4
+                or ctypes.sizeof(w.DWORD) != 4 or ctypes.sizeof(ctypes.c_wchar) != 2):
+            raise ShellError('SHELL_OPERATION_FAILED')
+        self.w = w
+        self.api = _text_api_signatures(ctypes.WinDLL('user32', use_last_error=True))
+
+    def owner(self, hwnd):
+        pid = self.w.DWORD()
+        tid = int(self.api.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)))
+        return int(pid.value), tid
+
+    def valid(self, hwnd):
+        return bool(self.api.IsWindow(hwnd))
+
+    def visible(self, hwnd):
+        return bool(self.api.IsWindowVisible(hwnd))
+
+    def write(self, hwnd, value):
+        return bool(self.api.SetWindowTextW(hwnd, value))
+
+    def read(self, hwnd, limit):
+        buffer = ctypes.create_unicode_buffer(limit + 2)
+        ctypes.set_last_error(0)
+        count = self.api.GetWindowTextW(hwnd, buffer, len(buffer))
+        error = ctypes.get_last_error()
+        if (count < 0 or count > limit or (count == 0 and error != 0)
+                or len(buffer.value.encode('utf-16-le', errors='strict')) // 2 != count):
+            raise ShellError('SHELL_READBACK_MISMATCH')
+        return buffer.value
+
+
+def _native_text_api():
+    return _NativeTextWin32()
+
+
+class _WidgetTextMirror:
+    """Borrowed own-widget HWND; no handle is closed or published externally.
+
+    A false current flag is not an alternate text API. In particular, Windows
+    can refuse even invalidation; that never turns an old OS caption into a
+    current-value claim. Actual UI consumers still require their own observed
+    value/ownership/readback and resulting record/operation joins.
+    """
+    def __init__(self, widget, value_source, *, limit, api_factory=None):
+        self.widget, self.value_source = widget, value_source
+        self.limit, self.api_factory = limit, api_factory or _native_text_api
+        self.pid, self.tid = os.getpid(), threading.get_native_id()
+        self.hwnd, self.api, self.current = None, None, False
+        self.code, self.closed, self.trace = None, False, None
+        self.bindings = []
+
+    def _context(self):
+        return (not self.closed and os.getpid() == self.pid
+            and threading.get_native_id() == self.tid
+            and type(self.pid) is int and 0 < self.pid <= 0xffffffff
+            and type(self.tid) is int and 0 < self.tid <= 0xffffffff
+            and threading.current_thread() is threading.main_thread())
+
+    def _owned(self, api, hwnd):
+        return (self._context() and self.widget.winfo_exists()
+            and self.widget.winfo_ismapped() and int(self.widget.winfo_id()) == hwnd
+            and api.valid(hwnd) and api.visible(hwnd)
+            and api.owner(hwnd) == (self.pid, self.tid))
+
+    def _clear(self, api, hwnd):
+        # Best effort only, with the same owner gates as positive publication.
+        # No force/hide/disable/value rewrite or arbitrary extra native message.
+        try:
+            return bool(self._owned(api, hwnd) and api.write(hwnd, '')
+                and self._owned(api, hwnd) and api.read(hwnd, self.limit) == ''
+                and self._owned(api, hwnd))
+        except Exception:
+            return False
+
+    def refresh(self):
+        self.current = False
+        self.code = 'SHELL_OPERATION_FAILED'
+        api, hwnd = None, None
+        try:
+            if (not self._context() or not self.widget.winfo_exists()
+                    or not self.widget.winfo_ismapped()):
+                return False
+            hwnd = int(self.widget.winfo_id())
+            if hwnd <= 0 or (self.hwnd is not None and hwnd != self.hwnd):
+                return False
+            if self.api is None:
+                self.api = self.api_factory()  # Lazy: no DLL/native call on import.
+            api = self.api
+            if not self._owned(api, hwnd):
+                return False
+            self.hwnd = hwnd
+            value = self.value_source()
+            try:
+                valid = (type(value) is str and len(value) <= self.limit
+                    and not any(ord(char) < 32 or ord(char) == 127 for char in value)
+                    and len(value.encode('utf-16-le', errors='strict')) // 2 <= self.limit)
+            except UnicodeError:
+                valid = False
+            if not valid:
+                self._clear(api, hwnd)
+                return False  # Keep the actual editable Tk value unchanged.
+            if (not self._owned(api, hwnd) or not api.write(hwnd, value)
+                    or not self._owned(api, hwnd) or api.read(hwnd, self.limit) != value
+                    or not self._owned(api, hwnd) or self.value_source() != value):
+                self._clear(api, hwnd)
+                return False
+            self.current, self.code = True, None
+            return True
+        except Exception:
+            if api is not None and hwnd is not None:
+                self._clear(api, hwnd)
+            return False  # Mirror faults cannot replace an installer/update error.
+
+    def _callback(self, *unused):
+        return self.refresh()
+
+    def attach(self, variable=None):
+        try:
+            self.bindings = [('<Map>', self.widget.bind('<Map>', self._callback, add='+'))]
+            self.bindings.append(('<Destroy>', self.widget.bind('<Destroy>', self.close, add='+')))
+            if variable is not None:
+                self.trace = (variable, variable.trace_add('write', self._callback))
+            self.refresh()
+        except Exception:
+            # A partial Map subscription must never become a text provider
+            # without its required actual-edit/Destroy subscriptions.
+            self.close()
+            self.current, self.code = False, 'SHELL_OPERATION_FAILED'
+        return self
+
+    def close(self, *unused):
+        self.current, self.closed = False, True
+        if self.trace is not None:
+            variable, token = self.trace
+            self.trace = None
+            try:
+                variable.trace_remove('write', token)
+            except Exception:
+                self.code = 'SHELL_OPERATION_FAILED'
+        # This is a Tk-owned HWND. Never CloseHandle/DestroyWindow it here.
+
+
+def mirror_installer_workspace_name(entry, variable):
+    """Mirror only this exact new-workspace Entry/StringVar on Windows.
+
+    Empty and otherwise invalid editable input is never changed by this helper.
+    An unsupported value/provider is unavailable, not a normalized/truncated
+    substitute. There is no auth/customer/password-field registration API.
+    """
+    if os.name != 'nt':
+        return None
+    try:
+        import tkinter as tk
+        from tkinter import ttk
+        if (type(entry) is not ttk.Entry or type(variable) is not tk.StringVar
+                or str(entry.cget('textvariable')) != str(variable)):
+            return None
+        def value():
+            if str(entry.cget('textvariable')) != str(variable):
+                raise ShellError('SHELL_OPERATION_FAILED')
+            return variable.get()
+        return _WidgetTextMirror(entry, value, limit=MAX_WIDGET_TEXT_UNITS).attach(variable)
+    except Exception:
+        return None
+
+
+def mirror_update_action_buttons(buttons):
+    """Mirror only the four fixed public offline-update menu captions."""
+    if os.name != 'nt':
+        return ()
+    try:
+        from tkinter import ttk
+        if (type(buttons) is not tuple or len(buttons) != 4
+                or any(type(button) is not ttk.Button or button.cget('text') != caption
+                    for button, caption in zip(buttons, UPDATE_ACTION_CAPTIONS))):
+            return ()
+        result = []
+        for button, caption in zip(buttons, UPDATE_ACTION_CAPTIONS):
+            def value(widget=button, expected=caption):
+                actual = widget.cget('text')
+                if actual != expected:
+                    raise ShellError('SHELL_OPERATION_FAILED')
+                return actual
+            result.append(_WidgetTextMirror(button, value, limit=128).attach())
+        return tuple(result)
+    except Exception:
+        return ()

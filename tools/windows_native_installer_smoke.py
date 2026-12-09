@@ -37,9 +37,9 @@ LABEL = re.compile(r'Native QA [a-f0-9]{12}\Z')
 HELPER_PINS = {
     'tools/windows_frozen_cli_smoke.py': 'e00aff4d84bf65fae06bb178f706c44a59fc8bfc4a11b6da0cee78414fa9e6e8',
     'tools/windows_cold_restart_smoke.py': '269109dee318cce771ffe8981246b40ed8d43d321ccc2ebae908612807a8bf9c',
-    'station_windows_shell.py': '5a4a62b383b7b02ed820c3f4da2fc4adbc9beb2cb3e7f8cbc2c40334539a27e0',
-    'station_installer.py': '7e27d7a5d8ae3ffd95915da65f3793d104270ba8a384fefba01e54255916a4db',
-    'station_desktop.py': '15b92b1c66070354873d46917bae29d6168d3871a0a9557eddd0765a79287470',
+    'station_windows_shell.py': '06870a78c1f3081615792ddd9266121f53e77ed2df5bd824b7b75cbd5d9c9791',
+    'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
+    'station_desktop.py': '0b9a61067b0a3b1972a8083c47ba1c44231843db681969407bf78318b21fc3fa',
 }
 RECORD_KEYS = frozenset(('schema', 'launcher_kind', 'transaction_id', 'tag',
     'workspace_label', 'version', 'build_id', 'program', 'profile', 'port',
