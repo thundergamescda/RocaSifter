@@ -49,8 +49,8 @@
     },
     {
       "path": "tools/trade_credit_native4_runtime.py",
-      "bytes": 44336,
-      "sha256": "3ad021cb64850d2efb60524901ec6c53235cc2bf5cc7dcc8c191efd82ce0849e"
+      "bytes": 44769,
+      "sha256": "001ba32fe60ed1dd0e7945ce3b7445156171f7418bf5f608f892b5890f67f992"
     }
   ]
 }

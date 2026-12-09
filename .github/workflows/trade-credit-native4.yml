@@ -33,14 +33,14 @@ jobs:
           GIT_NO_REPLACE_OBJECTS: '1'
         run: |
           set -Eeuo pipefail
-          expected_parent='926bed2b3569727256a27946ac07cfdd9d27153c'
+          expected_parent='0d70f1c3bedf0f0acded7e7817624cd59328476b'
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $expected_parent" ]]
       - name: Bind the actual current run and numeric job through read-only GitHub API
         id: auth_metadata
         env:
           SS_PLATFORM_METADATA_SOURCE_SHA256: 58157ce0c442b235696e73b2efcb8d9b1f21c55a911365c5db8a90555948d1a6
-          SS_PLATFORM_ROOT_GRANT_SHA256: 533749917162a686b44697af28651851415ef34b61bdf0199a017f4367a5a7bf
+          SS_PLATFORM_ROOT_GRANT_SHA256: 3eb68aaac322075b8f8eadcfcbee5e443159bf96405bac4ba7f21c9ca4f26e79
           SS_PLATFORM_API_TOKEN: ${{ github.token }}
         run: /opt/hostedtoolcache/Python/3.12.16/x64/bin/python3.12 -I -S -B tools/prepare_trade_credit_native4_platform_metadata.py
       - name: Run four native trade and credit journeys with owned evidence and cleanup

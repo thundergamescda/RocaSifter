@@ -163,7 +163,7 @@ def import_facts(r, before):
             require(str(path) in declared and path.suffix not in ('.pyc', '.pyo'),
                     'TC4_ACTUAL_PRIVATE_IMPORT_DECLARED')
             row = declared[str(path)]
-            require(r.pin_file(path, 4 * 1024 * 1024) == row, 'TC4_ACTUAL_IMPORT_PIN')
+            require(r.pin_file(path, row['bytes']) == row, 'TC4_ACTUAL_IMPORT_PIN')
             (project if path.is_relative_to(ROOT) else packages).append({'module': name, **row})
         else:
             require(path.is_relative_to(Path(sys.base_prefix)), 'TC4_UNDECLARED_IMPORT_ROOT')
@@ -352,7 +352,8 @@ STATIC_GET = frozenset((
     '/receiving.js', '/setup.css', '/setup.js', '/shared-trade.css', '/shared-trade.js',
     '/station.css', '/station.js', '/trade-recovery.css', '/trade-recovery.js'))
 GET_ROUTES = STATIC_GET | frozenset(('/', '/api/version', '/api/settings', '/api/receipts', '/api/auth',
-    '/api/cloud/auth-context', '/api/cloud/session', '/api/cloud/setup-status', '/api/cloud/pending'))
+    '/api/cloud/auth-context', '/api/cloud/session', '/api/cloud/setup-status', '/api/cloud/pending',
+    '/api/manual-items/pending'))
 POST_ROUTES = frozenset(('/api/cloud/search', '/api/cloud/account', '/api/cloud/customer',
     '/api/cloud/adjust', '/api/cloud/recover', '/api/cloud/intake-prepare', '/api/cloud/intake-status',
     '/api/cloud/trade-prepare', '/api/cloud/trade-status', '/api/cloud/trade-record-view', '/api/cloud/trade-accept'))
@@ -383,7 +384,12 @@ class RequestBoundary:
         self.rows.append({'sequence': len(self.rows) + 1, 'case': self.ident, 'method': method,
                           'route': safe_path, 'allowed': bool(allowed), 'query_present': bool(uri.query)})
         if not allowed:
-            self.denials.append({'sequence': len(self.rows), 'code': 'TC4_UNDECLARED_BROWSER_REQUEST'})
+            reason = ('UNOWNED_ORIGIN' if origin not in origins else
+                      'URI_COMPONENTS_PRESENT' if uri.username or uri.password or uri.query or uri.fragment else
+                      'UNDECLARED_METHOD' if method not in ('GET', 'POST') else
+                      'OWNED_RECEIPT_NOT_ALLOWED' if match else 'UNDECLARED_FIXED_ROUTE')
+            self.denials.append({'sequence': len(self.rows), 'code': 'TC4_UNDECLARED_BROWSER_REQUEST',
+                                 'reason': reason})
         return bool(allowed)
 
 
