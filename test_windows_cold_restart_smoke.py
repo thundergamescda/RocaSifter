@@ -301,5 +301,295 @@ if (@($TaskBadErrors).Count -eq 0) { throw 'REAL_PARSER_MUST_REJECT_MALFORMED_EX
             'malformed_negative_rejected': True, 'provider_body_executed': False})
 
 
+    def test_readiness_probe_observes_original_predicates_and_never_promotes_pass(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=secret'
+        candidate = runtime_record()
+        public = {key: candidate[key] for key in ('instance', 'version', 'build')}
+        public['stopping'] = False
+
+        def observe(value=None, status=200, present=True, terminal=None,
+                    raw_runtime=None, http_error=None, owner_error=None, raw_http=None):
+            probe = cold._new_readiness_probe()
+            # Spoofed diagnostics must be replaced by the actual next attempt.
+            probe.update(http_schema_valid=True, http_instance_match=True,
+                         http_stopping_false=True)
+            process = SimpleNamespace(poll=Mock(return_value=terminal))
+            raw_runtime = json.dumps(candidate).encode() if raw_runtime is None else raw_runtime
+            raw_http = json.dumps(public if value is None else value).encode() if raw_http is None else raw_http
+            http = Mock(return_value=(status, '', raw_http), side_effect=http_error)
+            owner = Mock(return_value=23.0, side_effect=owner_error)
+            with patch.object(cold.time, 'monotonic', side_effect=[0, 0, 46]), \
+                    patch.object(cold.time, 'sleep') as sleep, \
+                    patch.object(cold.os.path, 'lexists', return_value=present), \
+                    patch.object(cold.provision, '_read', return_value=raw_runtime) as read, \
+                    patch.object(cold, '_runtime_owner', owner), \
+                    patch.object(cold, '_http', http):
+                try:
+                    answer = cold._wait_for_runtime(None, process, None, None,
+                        Path('fictional-owned-runtime.json'), BUILD, 8877, probe)
+                    error = None
+                except BaseException as caught:
+                    answer, error = None, caught
+            cold.validate_readiness_probe(probe)
+            return probe, answer, error, read, owner, http, sleep
+
+        probe, answer, error, read, owner, http, sleep = observe()
+        self.assertIsNone(error)
+        self.assertEqual(answer, (candidate, 23.0))
+        self.assertEqual(probe['last_entered_check'], 'PASS')
+        self.assertEqual(probe['attempt_count'], 1)
+        self.assertTrue(all(probe[key] is True for key in (
+            'app_alive', 'runtime_file_present', 'runtime_read_valid', 'runtime_owner_valid',
+            'http_attempted', 'http_json_valid', 'http_schema_valid', 'http_instance_match',
+            'http_version_match', 'http_build_match', 'http_stopping_false')))
+        self.assertFalse(probe['http_malformed'])
+        self.assertFalse(probe['app_terminal_observed'])
+        http.assert_called_once_with(8877, 'GET', '/api/runtime', limit=4096)
+        sleep.assert_not_called()
+        for mutation, key in (({'extra': poison}, 'http_schema_valid'),
+                ({'instance': 'd' * 48}, 'http_instance_match'),
+                ({'version': '0.0.0'}, 'http_version_match'),
+                ({'build': 'source:' + BUILD}, 'http_build_match'),
+                ({'stopping': True}, 'http_stopping_false')):
+            with self.subTest(predicate=key):
+                value, answer, error, unused, unused2, unused3, sleep = observe(dict(public, **mutation))
+                self.assertIsNone(answer)
+                self.assertEqual(error.code, 'GENUINE_RUNTIME_READY_DEADLINE')
+                self.assertIs(value[key], False)
+                self.assertNotIn(poison, json.dumps(value))
+                sleep.assert_called_once_with(.1)
+        value, answer, error, unused, unused2, unused3, unused4 = observe(status=404)
+        self.assertEqual(value['http_status'], 404)
+        self.assertIsNone(answer)
+        self.assertEqual(error.code, 'GENUINE_RUNTIME_READY_DEADLINE')
+        value, answer, error, unused, unused2, unused3, unused4 = observe(value=[])
+        self.assertFalse(value['http_schema_valid'])
+        self.assertIsNone(answer)
+        value, answer, error, read, owner, http, unused = observe(present=False)
+        self.assertFalse(value['runtime_file_present'])
+        self.assertIsNone(value['runtime_read_valid'])
+        self.assertIsNone(value['runtime_owner_valid'])
+        self.assertFalse(value['http_attempted'])
+        read.assert_not_called()
+        owner.assert_not_called()
+        http.assert_not_called()
+        self.assertEqual(error.code, 'GENUINE_RUNTIME_READY_DEADLINE')
+        value, answer, error, read, owner, http, unused = observe(terminal=0)
+        self.assertFalse(value['app_alive'])
+        self.assertTrue(value['app_terminal_observed'])
+        self.assertEqual(error.code, 'NORMAL_APP_EXITED_BEFORE_READINESS')
+        read.assert_not_called()
+        owner.assert_not_called()
+        http.assert_not_called()
+        value, answer, error, unused, owner, http, unused2 = observe(raw_runtime=b'{}')
+        self.assertFalse(value['runtime_read_valid'])
+        self.assertEqual(error.code, 'RUNTIME_CLOSED_SCHEMA_REQUIRED')
+        owner.assert_not_called()
+        http.assert_not_called()
+        original = cold.ColdRestartSmokeError('OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED')
+        value, answer, error, unused, unused2, http, unused3 = observe(owner_error=original)
+        self.assertIs(error, original)
+        self.assertTrue(value['runtime_read_valid'])
+        self.assertFalse(value['runtime_owner_valid'])
+        http.assert_not_called()
+        value, answer, error, unused, unused2, unused3, unused4 = observe(raw_http=b'{')
+        self.assertTrue(value['http_malformed'])
+        self.assertFalse(value['http_json_valid'])
+        self.assertIsNone(answer)
+        self.assertIsNotNone(error)
+        value, answer, error, unused, unused2, unused3, unused4 = observe(http_error=OSError(poison))
+        self.assertEqual(value['exception_class'], 'OSError')
+        self.assertEqual(error.code, 'GENUINE_RUNTIME_READY_DEADLINE')
+        self.assertNotIn(poison, json.dumps(value))
+        class HostileMeta(type):
+            def __hash__(cls):
+                raise AssertionError('type hash must not run')
+            def __eq__(cls, other):
+                raise AssertionError('type equality must not run')
+        class Unknown(Exception, metaclass=HostileMeta):
+            pass
+        self.assertIsNone(cold._probe_exception(Unknown(poison)))
+        for mutation in ({'format': True}, {'attempt_count': True}, {'http_status': True},
+                {'http_status': 600}, {'app_alive': 1},
+                {'last_entered_check': poison}, {'exception_class': poison},
+                {'private_path': poison}):
+            with self.subTest(closed_keys=sorted(mutation)):
+                with self.assertRaises(cold.ColdRestartSmokeError):
+                    cold.validate_readiness_probe(dict(probe, **mutation))
+
+    def test_failure_probes_keep_known_folder_and_owned_log_details_private(self):
+        import io
+        import stat
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        import station_windows_shell as shell
+
+        poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=secret'
+        class API:
+            def __init__(self, failed=None, invalid=None, cleanup=False):
+                self.failed, self.invalid, self.cleanup = failed, invalid, cleanup
+                self.events = []
+            def initialize(self):
+                self.events.append('initialize')
+                return 0
+            def uninitialize(self):
+                self.events.append('uninitialize')
+                if self.cleanup:
+                    raise OSError(poison)
+            def known_folder(self, folder_id):
+                label = next(label for label, value in shell.KNOWN_FOLDER_IDS if value == folder_id)
+                self.events.append(label)
+                if label == self.failed:
+                    return 0x80004005, poison
+                return 0, ('not-an-absolute-path' if label == self.invalid else 'C:\\Fictional\\' + label)
+        for failed, invalid in ((None, None), ('desktop', None), (None, 'local_app_data')):
+            api = API(failed, invalid)
+            with patch.object(shell, '_runtime_api', return_value=api):
+                value = cold._known_folder_failure_probe(shell)
+            cold.validate_known_folder_probe(value)
+            self.assertEqual(value['context'], 'CONTROL_PROCESS_ONLY_NOT_APP_CAUSAL_PROOF')
+            self.assertNotIn(poison, json.dumps(value))
+            self.assertNotIn('C:\\Fictional', json.dumps(value))
+            self.assertEqual(api.events[0], 'initialize')
+            self.assertEqual(api.events[-1], 'uninitialize')
+            if failed is None and invalid is None:
+                self.assertTrue(value['successful'])
+                self.assertEqual([row['label'] for row in value['calls']], list(cold.KNOWN_FOLDER_LABELS))
+                self.assertTrue(all(row['called'] and row['successful'] for row in value['calls']))
+            else:
+                self.assertFalse(value['successful'])
+                self.assertEqual(value['first_failed_label'], failed or invalid)
+                self.assertEqual(value['exception_class'], 'ShellError')
+                self.assertEqual(value['safe_code'], 'SHELL_KNOWN_FOLDER')
+                index = cold.KNOWN_FOLDER_LABELS.index(failed or invalid)
+                self.assertTrue(value['calls'][index]['called'])
+                self.assertFalse(value['calls'][index]['successful'])
+                self.assertFalse(any(row['called'] for row in value['calls'][index + 1:]))
+        api = API(cleanup=True)
+        with patch.object(shell, '_runtime_api', return_value=api):
+            cleanup = cold._known_folder_failure_probe(shell)
+        self.assertFalse(cleanup['successful'])
+        self.assertIsNone(cleanup['first_failed_label'])
+        self.assertEqual(cleanup['safe_code'], 'SHELL_COM_CLEANUP')
+        with patch.object(shell, '_runtime_api', side_effect=OSError(poison)):
+            unavailable = cold._known_folder_failure_probe(shell)
+        self.assertFalse(any(row['called'] for row in unavailable['calls']))
+        self.assertEqual(unavailable['exception_class'], 'OSError')
+        for mutation in ({'format': True}, {'context': poison}, {'first_failed_label': poison},
+                {'exception_class': poison}, {'safe_code': poison},
+                {'private_path': poison}, {'successful': 1}):
+            with self.assertRaises(cold.ColdRestartSmokeError):
+                cold.validate_known_folder_probe(dict(unavailable, **mutation))
+
+        def info(count, **changes):
+            fields = dict(st_dev=1, st_ino=2, st_mode=stat.S_IFREG | 0o600,
+                st_nlink=1, st_size=count, st_mtime_ns=100, st_ctime_ns=200,
+                st_birthtime_ns=300, st_file_attributes=0)
+            return SimpleNamespace(**dict(fields, **changes))
+        class Stream(io.BytesIO):
+            def fileno(self):
+                return 123
+        profile = Path('fictional-owned-profile')
+        def log_probe(raw, before=None, after=None, present=True, opened=None):
+            before = info(len(raw)) if before is None else before
+            after = before if after is None else after
+            opened = info(len(raw), st_ctime_ns=900) if opened is None else opened
+            stream = Stream(raw)
+            original_read = stream.read
+            stream.read = Mock(side_effect=original_read)
+            with patch.object(cold.os, 'name', 'nt'), \
+                    patch.object(cold.os.path, 'lexists', return_value=present), \
+                    patch.object(cold.provision, '_ancestors'), \
+                    patch.object(Path, 'lstat', side_effect=[before, after]), \
+                    patch.object(cold.os, 'fstat', side_effect=[opened, opened]), \
+                    patch('builtins.open', return_value=stream) as opened_file:
+                value = cold._owned_log_failure_probe(profile)
+            cold.validate_log_probe(value)
+            if opened_file.called:
+                stream.read.assert_called_once_with(8192)
+            return value, opened_file
+        raw = ('x' * 9000 + '\nRoca desktop launcher could not complete\n'
+               'RuntimeError: ' + cold.LOG_BUILD_ERROR + '\n' + poison).encode()
+        value, unused = log_probe(raw)
+        self.assertTrue(value['read_valid'])
+        self.assertEqual(value['bytes'], len(raw))
+        self.assertTrue(value['launcher_failure_marker'])
+        self.assertEqual(value['exception_class'], 'RuntimeError')
+        self.assertEqual(value['fixed_error'], 'BUILD_RECORD_INVALID')
+        self.assertNotIn(poison, json.dumps(value))
+        for raw, expected_read in ((('UnknownPrivateError: ' + poison).encode(), True),
+                (('RuntimeErrorish: ' + poison).encode(), True), (b'\xffprivate', False)):
+            value, unused = log_probe(raw)
+            self.assertEqual(value['read_valid'], expected_read)
+            self.assertIsNone(value['exception_class'])
+            self.assertIsNone(value['fixed_error'])
+            self.assertFalse(value['launcher_failure_marker'])
+        for changed in (info(3, st_mode=stat.S_IFLNK | 0o777),
+                info(3, st_file_attributes=0x400), info(3, st_nlink=2)):
+            value, opened_file = log_probe(b'abc', before=changed)
+            self.assertFalse(value['read_valid'])
+            opened_file.assert_not_called()
+        value, unused = log_probe(b'abc', after=info(3, st_ctime_ns=201))
+        self.assertFalse(value['read_valid'])
+        value, opened_file = log_probe(b'abc', present=False)
+        self.assertFalse(value['log_present'])
+        opened_file.assert_not_called()
+        for mutation in ({'format': True}, {'read_valid': 1}, {'regular': 1},
+                {'bytes': True}, {'bytes': 2 ** 53 + 1},
+                {'fixed_error': poison}, {'exception_class': poison}, {'raw_tail': poison}):
+            with self.assertRaises(cold.ColdRestartSmokeError):
+                cold.validate_log_probe(dict(value, **mutation))
+        baseline_environment = dict(cold.os.environ)
+        child_environment = {'FICTIONAL_PRIVATE_ENVIRONMENT': poison}
+        def known_in_child_environment():
+            self.assertEqual(dict(cold.os.environ), child_environment)
+            return unavailable
+        with patch.object(cold, '_known_folder_failure_probe', side_effect=known_in_child_environment), \
+                patch.object(cold, '_owned_log_failure_probe', return_value=value):
+            failure = cold._readiness_failure_projection(cold._new_readiness_probe(),
+                                                        profile, child_environment)
+        self.assertFalse(failure['collection_failed'])
+        self.assertEqual(dict(cold.os.environ), baseline_environment)
+        self.assertEqual(failure['known_folder_environment'],
+                         'EXACT_APP_CHILD_ENV_APPLIED_AND_RESTORED')
+        self.assertFalse(failure['environment_restore_failed'])
+        self.assertNotIn('successful', failure)
+        self.assertNotIn(poison, json.dumps(failure))
+        with patch.object(cold, '_known_folder_failure_probe', side_effect=OSError(poison)), \
+                patch.object(cold, '_owned_log_failure_probe', return_value=value):
+            failure = cold._readiness_failure_projection(cold._new_readiness_probe(),
+                                                        profile, child_environment)
+        self.assertTrue(failure['collection_failed'])
+        self.assertIsNotNone(failure['readiness'])
+        self.assertIsNone(failure['known_folders'])
+        self.assertEqual(dict(cold.os.environ), baseline_environment)
+        self.assertNotIn(poison, json.dumps(failure))
+        class RestoreFailure(dict):
+            updates = 0
+            def update(self, values):
+                self.updates += 1
+                if self.updates == 2:
+                    raise OSError(poison)
+                return super().update(values)
+        environment = RestoreFailure(baseline_environment)
+        with patch.object(cold.os, 'environ', environment), \
+                patch.object(cold, '_known_folder_failure_probe', return_value=unavailable), \
+                patch.object(cold, '_owned_log_failure_probe') as log:
+            failure = cold._readiness_failure_projection(cold._new_readiness_probe(),
+                                                        profile, child_environment)
+        self.assertTrue(failure['collection_failed'])
+        self.assertTrue(failure['environment_restore_failed'])
+        self.assertIsNone(failure['known_folder_environment'])
+        self.assertIsNone(failure['known_folders'])
+        self.assertIsNone(failure['owned_log'])
+        log.assert_not_called()
+        self.assertIsNotNone(failure['readiness'])
+        self.assertNotIn(poison, json.dumps(failure))
+
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -300,6 +301,372 @@ def _shutdown(ps, process, app, exe, record, runtime_path):
                 'OWN_LISTENER_MUST_CLOSE')
 
 
+# Fixed metadata from the SAME readiness loop. No diagnostic field is an
+# acceptance input, an original wait receipt, or a process census.
+READINESS_PROBE_FORMAT = 'stock-and-sleeve:normal-readiness-probe:v1'
+READINESS_PROBE_BOOL_FIELDS = (
+    'app_alive', 'runtime_file_present', 'runtime_read_valid', 'runtime_owner_valid',
+    'http_json_valid', 'http_malformed', 'http_schema_valid', 'http_instance_match',
+    'http_version_match', 'http_build_match', 'http_stopping_false')
+READINESS_PROBE_STAGES = (
+    'APP_POLL', 'WAIT_RUNTIME', 'RUNTIME_READ', 'RUNTIME_OWNER',
+    'HTTP_REQUEST', 'HTTP_PARSE', 'HTTP_PREDICATES', 'PASS')
+KNOWN_FOLDER_PROBE_FORMAT = 'stock-and-sleeve:control-known-folders-probe:v1'
+KNOWN_FOLDER_LABELS = ('profile', 'local_app_data', 'roaming_app_data', 'desktop', 'programs')
+KNOWN_FOLDER_PROBE_CODES = (
+    'SHELL_WINDOWS_REQUIRED', 'SHELL_MAIN_THREAD_REQUIRED', 'SHELL_COM_APARTMENT',
+    'SHELL_COM_INITIALIZE', 'SHELL_KNOWN_FOLDER', 'SHELL_COM_CLEANUP',
+    'SHELL_OPERATION_FAILED')
+PROBE_EXCEPTION_LABELS = (
+    'ColdRestartSmokeError', 'FrozenCLISmokeError', 'ShellError', 'OSError',
+    'FileNotFoundError', 'PermissionError', 'TimeoutError', 'ConnectionRefusedError',
+    'ConnectionResetError', 'BrokenPipeError', 'HTTPException', 'RemoteDisconnected',
+    'BadStatusLine', 'IncompleteRead', 'ValueError', 'TypeError', 'UnicodeDecodeError')
+LOG_EXCEPTION_LINES = (
+    ('RuntimeError', 'RuntimeError'), ('ValueError', 'ValueError'),
+    ('TypeError', 'TypeError'), ('OSError', 'OSError'),
+    ('FileNotFoundError', 'FileNotFoundError'), ('PermissionError', 'PermissionError'),
+    ('ImportError', 'ImportError'), ('ModuleNotFoundError', 'ModuleNotFoundError'),
+    ('station_windows_shell.ShellError', 'ShellError'),
+    ('station_native_update.NativeUpdateError', 'NativeUpdateError'))
+LOG_BUILD_ERROR = ('The desktop build record is missing or invalid. '
+    'Extract the complete Stock & Sleeve package again.')
+
+
+def _probe_exception(error, shell_error_type=None):
+    entries = (
+        (ColdRestartSmokeError, 'ColdRestartSmokeError'),
+        (provision.FrozenCLISmokeError, 'FrozenCLISmokeError'),
+        (OSError, 'OSError'), (FileNotFoundError, 'FileNotFoundError'),
+        (PermissionError, 'PermissionError'), (TimeoutError, 'TimeoutError'),
+        (ConnectionRefusedError, 'ConnectionRefusedError'),
+        (ConnectionResetError, 'ConnectionResetError'), (BrokenPipeError, 'BrokenPipeError'),
+        (http.client.HTTPException, 'HTTPException'),
+        (http.client.RemoteDisconnected, 'RemoteDisconnected'),
+        (http.client.BadStatusLine, 'BadStatusLine'),
+        (http.client.IncompleteRead, 'IncompleteRead'),
+        (ValueError, 'ValueError'), (TypeError, 'TypeError'),
+        (UnicodeDecodeError, 'UnicodeDecodeError'))
+    actual = type(error)
+    # No incoming type name/hash/equality hook is consulted.
+    for known, label in entries:
+        if actual is known:
+            return label
+    return 'ShellError' if shell_error_type is not None and actual is shell_error_type else None
+
+
+def _new_readiness_probe():
+    return {'format': READINESS_PROBE_FORMAT, 'attempt_count': 0,
+        'last_entered_check': 'APP_POLL', 'app_terminal_observed': False,
+        'http_attempted': False, 'http_status': None, 'exception_class': None,
+        **{name: None for name in READINESS_PROBE_BOOL_FIELDS}}
+
+
+def validate_readiness_probe(value):
+    require(type(value) is dict and set(value) == set(_new_readiness_probe())
+        and type(value['format']) is str and value['format'] == READINESS_PROBE_FORMAT
+        and type(value['attempt_count']) is int and 0 <= value['attempt_count'] <= 100000
+        and type(value['last_entered_check']) is str
+        and value['last_entered_check'] in READINESS_PROBE_STAGES
+        and all(value[name] is None or type(value[name]) is bool
+                for name in READINESS_PROBE_BOOL_FIELDS)
+        and type(value['app_terminal_observed']) is bool
+        and type(value['http_attempted']) is bool
+        and (value['http_status'] is None or type(value['http_status']) is int
+             and 100 <= value['http_status'] <= 599)
+        and (value['exception_class'] is None or type(value['exception_class']) is str
+             and value['exception_class'] in PROBE_EXCEPTION_LABELS),
+        'SAFE_RECEIPT_BOUND')
+    require(len(json.dumps(value, allow_nan=False).encode('utf-8')) <= 2048,
+            'SAFE_RECEIPT_BOUND')
+    return value
+
+
+def _wait_for_runtime(ps, process, app, exe, runtime_path, build_id, port, probe):
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        attempts = probe['attempt_count'] + 1
+        probe.clear()
+        probe.update(_new_readiness_probe())
+        probe['attempt_count'] = attempts
+        result = process.poll()
+        probe['app_alive'] = result is None
+        probe['app_terminal_observed'] = result is not None
+        require(result is None, 'NORMAL_APP_EXITED_BEFORE_READINESS')
+        probe['last_entered_check'] = 'WAIT_RUNTIME'
+        present = os.path.lexists(runtime_path)
+        probe['runtime_file_present'] = present
+        if present:
+            probe['last_entered_check'] = 'RUNTIME_READ'
+            probe['runtime_read_valid'] = False
+            candidate = validate_runtime_record(provision._read(runtime_path, 4096), build_id, port)
+            probe['runtime_read_valid'] = True
+            probe['last_entered_check'] = 'RUNTIME_OWNER'
+            probe['runtime_owner_valid'] = False
+            birth = _runtime_owner(ps, app, exe, candidate)
+            probe['runtime_owner_valid'] = True
+            try:
+                probe['last_entered_check'] = 'HTTP_REQUEST'
+                probe['http_attempted'] = True
+                status, _, raw = _http(port, 'GET', '/api/runtime', limit=4096)
+                probe['http_status'] = status if type(status) is int and 100 <= status <= 599 else None
+                probe['last_entered_check'] = 'HTTP_PARSE'
+                probe['http_json_valid'] = False
+                probe['http_malformed'] = True
+                value = provision._json(raw)
+                probe['http_json_valid'] = True
+                probe['http_malformed'] = False
+                probe['last_entered_check'] = 'HTTP_PREDICATES'
+                probe['http_schema_valid'] = (type(value) is dict
+                    and set(value) == {'instance', 'version', 'build', 'stopping'})
+                probe['http_instance_match'] = type(value) is dict and value.get('instance') == candidate['instance']
+                probe['http_version_match'] = type(value) is dict and value.get('version') == APP_VERSION
+                probe['http_build_match'] = type(value) is dict and value.get('build') == 'package:' + build_id
+                probe['http_stopping_false'] = type(value) is dict and value.get('stopping') is False
+                # Original complete acceptance conjunction; no probe value
+                # substitutes for any original predicate.
+                if (status == 200 and type(value) is dict
+                        and set(value) == {'instance', 'version', 'build', 'stopping'}
+                        and value.get('instance') == candidate['instance']
+                        and value.get('version') == APP_VERSION
+                        and value.get('build') == 'package:' + build_id
+                        and value.get('stopping') is False):
+                    probe['last_entered_check'] = 'PASS'
+                    return candidate, birth
+            except (OSError, http.client.HTTPException) as error:
+                probe['exception_class'] = _probe_exception(error)
+        time.sleep(.1)
+    require(False, 'GENUINE_RUNTIME_READY_DEADLINE')
+
+
+def _new_known_folder_probe():
+    return {'format': KNOWN_FOLDER_PROBE_FORMAT,
+        'context': 'CONTROL_PROCESS_ONLY_NOT_APP_CAUSAL_PROOF',
+        'called': True, 'successful': False, 'first_failed_label': None,
+        'exception_class': None, 'safe_code': None,
+        'calls': [{'label': label, 'called': False, 'successful': False}
+                  for label in KNOWN_FOLDER_LABELS]}
+
+
+def validate_known_folder_probe(value):
+    require(type(value) is dict and set(value) == set(_new_known_folder_probe())
+        and type(value['format']) is str and value['format'] == KNOWN_FOLDER_PROBE_FORMAT
+        and type(value['context']) is str
+        and value['context'] == 'CONTROL_PROCESS_ONLY_NOT_APP_CAUSAL_PROOF'
+        and value['called'] is True and type(value['successful']) is bool
+        and (value['first_failed_label'] is None or type(value['first_failed_label']) is str
+             and value['first_failed_label'] in KNOWN_FOLDER_LABELS)
+        and (value['exception_class'] is None or type(value['exception_class']) is str
+             and value['exception_class'] in PROBE_EXCEPTION_LABELS)
+        and (value['safe_code'] is None or type(value['safe_code']) is str
+             and value['safe_code'] in KNOWN_FOLDER_PROBE_CODES)
+        and type(value['calls']) is list and len(value['calls']) == 5,
+        'SAFE_RECEIPT_BOUND')
+    for label, row in zip(KNOWN_FOLDER_LABELS, value['calls']):
+        require(type(row) is dict and set(row) == {'label', 'called', 'successful'}
+            and type(row['label']) is str and row['label'] == label and type(row['called']) is bool
+            and type(row['successful']) is bool and (row['called'] or not row['successful']),
+            'SAFE_RECEIPT_BOUND')
+    require(not value['successful'] or (
+        all(row['called'] and row['successful'] for row in value['calls'])
+        and value['first_failed_label'] is None and value['exception_class'] is None
+        and value['safe_code'] is None), 'SAFE_RECEIPT_BOUND')
+    return value
+
+
+def _known_folder_failure_probe(_shell=None):
+    value = _new_known_folder_probe()
+    active = None
+    shell = _shell
+    try:
+        if shell is None:
+            import station_windows_shell as shell
+        require(tuple(label for label, unused in shell.KNOWN_FOLDER_IDS) == KNOWN_FOLDER_LABELS,
+                'SAFE_RECEIPT_BOUND')
+        api = shell._runtime_api()
+        class Recorder:
+            def initialize(self):
+                return api.initialize()
+            def uninitialize(self):
+                return api.uninitialize()
+            def known_folder(self, folder_id):
+                nonlocal active
+                active = next(index for index, pair in enumerate(shell.KNOWN_FOLDER_IDS)
+                              if pair[1] == folder_id)
+                value['calls'][active]['called'] = True
+                try:
+                    result, path = api.known_folder(folder_id)
+                    # The same selected adapter checks are observed before
+                    # marking this label complete; paths remain transient.
+                    shell._ok(result, 'SHELL_KNOWN_FOLDER')
+                    shell._windows_path(path, shell._KNOWN_FOLDER_UNITS,
+                                        'SHELL_KNOWN_FOLDER', local=False)
+                    value['calls'][active]['successful'] = True
+                    return result, path
+                except BaseException:
+                    value['first_failed_label'] = KNOWN_FOLDER_LABELS[active]
+                    raise
+        shell._known_folders_with_adapter(Recorder())
+        value['successful'] = True
+    except BaseException as error:
+        shell_error = None if shell is None else shell.ShellError
+        value['exception_class'] = _probe_exception(error, shell_error)
+        if shell_error is not None and type(error) is shell_error:
+            code = error.code
+            if type(code) is str and code in KNOWN_FOLDER_PROBE_CODES:
+                value['safe_code'] = code
+    return validate_known_folder_probe(value)
+
+
+def _log_views_match(before, opened, finished, after):
+    def stamp(info):
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+            getattr(info, 'st_file_attributes', 0))
+    try:
+        if (not all(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                    and not getattr(info, 'st_file_attributes', 0) & 0x400
+                    for info in (before, opened, finished, after))
+                or stamp(before) != stamp(after) or stamp(opened) != stamp(finished)):
+            return False
+        fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+                  'st_mtime_ns', 'st_ctime_ns')
+        if os.name == 'nt':
+            fields = ('st_dev', 'st_ino', 'st_nlink', 'st_size',
+                      'st_mtime_ns', 'st_birthtime_ns')
+        return all(getattr(before, field) == getattr(info, field)
+                   for field in fields for info in (opened, finished, after))
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
+def _new_log_probe():
+    return {'format': 'stock-and-sleeve:owned-launcher-log-probe:v1',
+        'context': 'OWNED_PROFILE_ONLY_NOT_APP_CAUSAL_PROOF',
+        'log_present': None, 'regular': None, 'reparse': None, 'bytes': None,
+        'read_valid': False, 'launcher_failure_marker': False,
+        'exception_class': None, 'fixed_error': None}
+
+
+def validate_log_probe(value):
+    require(type(value) is dict and set(value) == set(_new_log_probe())
+        and type(value['format']) is str
+        and value['format'] == 'stock-and-sleeve:owned-launcher-log-probe:v1'
+        and type(value['context']) is str
+        and value['context'] == 'OWNED_PROFILE_ONLY_NOT_APP_CAUSAL_PROOF'
+        and all(value[name] is None or type(value[name]) is bool
+                for name in ('log_present', 'regular', 'reparse'))
+        and (value['bytes'] is None or type(value['bytes']) is int
+             and 0 <= value['bytes'] <= 2 ** 53)
+        and type(value['read_valid']) is bool and type(value['launcher_failure_marker']) is bool
+        and (value['exception_class'] is None or type(value['exception_class']) is str
+             and value['exception_class'] in tuple(label for unused, label in LOG_EXCEPTION_LINES))
+        and (value['fixed_error'] is None or type(value['fixed_error']) is str
+             and value['fixed_error'] == 'BUILD_RECORD_INVALID'),
+        'SAFE_RECEIPT_BOUND')
+    require(not value['read_valid'] or (value['log_present'] is True
+        and value['regular'] is True and value['reparse'] is False
+        and value['bytes'] is not None), 'SAFE_RECEIPT_BOUND')
+    require(value['read_valid'] or (value['launcher_failure_marker'] is False
+        and value['exception_class'] is None and value['fixed_error'] is None),
+        'SAFE_RECEIPT_BOUND')
+    return value
+
+
+def _owned_log_failure_probe(profile):
+    value = _new_log_probe()
+    try:
+        # Fixed original owned-profile location; no discovery, symlink follow,
+        # creation, log/body/hash export or read outside the last8192 bytes.
+        path = profile / 'station_data/station.log'
+        value['log_present'] = os.path.lexists(path)
+        if not value['log_present']:
+            return value
+        provision._ancestors(path.parent)
+        before = path.lstat()
+        value['regular'] = stat.S_ISREG(before.st_mode)
+        value['reparse'] = bool(getattr(before, 'st_file_attributes', 0) & 0x400)
+        if type(before.st_size) is int and 0 <= before.st_size <= 2 ** 53:
+            value['bytes'] = before.st_size
+        if (not value['regular'] or value['reparse'] or before.st_nlink != 1
+                or value['bytes'] is None):
+            return value
+        with open(path, 'rb') as stream:
+            opened = os.fstat(stream.fileno())
+            if not _log_views_match(before, opened, opened, before):
+                return value
+            stream.seek(max(0, before.st_size - 8192))
+            raw = stream.read(8192)
+            finished = os.fstat(stream.fileno())
+        if (len(raw) != min(8192, before.st_size)
+                or not _log_views_match(before, opened, finished, path.lstat())):
+            return value
+        text = raw.decode('utf-8', errors='strict')
+        value['read_valid'] = True
+        value['launcher_failure_marker'] = 'Roca desktop launcher could not complete' in text
+        for line in text.splitlines():
+            exact = line.partition(':')[0]
+            for known, label in LOG_EXCEPTION_LINES:
+                if exact == known:
+                    value['exception_class'] = label
+        if LOG_BUILD_ERROR in text:
+            value['fixed_error'] = 'BUILD_RECORD_INVALID'
+    except BaseException:
+        # Includes a UTF8 tail boundary, changed live log or unreadable file.
+        # Incomplete observations remain UNKNOWN, never partial text claims.
+        value.update(read_valid=False, launcher_failure_marker=False,
+                     exception_class=None, fixed_error=None)
+    return validate_log_probe(value)
+
+
+def _readiness_failure_projection(probe, profile, app_environment):
+    # Secondary collection cannot replace the primary failure or promote PASS.
+    value = {'format': 'stock-and-sleeve:normal-failure-probe:v1',
+        'readiness': None, 'known_folders': None, 'owned_log': None,
+        'known_folder_environment': None, 'environment_restore_failed': False,
+        'collection_failed': False}
+    try:
+        value['readiness'] = dict(validate_readiness_probe(probe))
+    except BaseException:
+        value['collection_failed'] = True
+    # This quiescent control process temporarily uses the EXACT existing child
+    # environment; no key, value, path or flag is added or exported. The child
+    # process/COM state still differs, so this is never APP causal proof.
+    previous_environment = dict(os.environ)
+    try:
+        try:
+            os.environ.clear()
+            os.environ.update(app_environment)
+            value['known_folders'] = _known_folder_failure_probe()
+        finally:
+            try:
+                os.environ.clear()
+                os.environ.update(previous_environment)
+            except BaseException:
+                value['environment_restore_failed'] = True
+                value['known_folders'] = None
+                raise
+        value['known_folder_environment'] = 'EXACT_APP_CHILD_ENV_APPLIED_AND_RESTORED'
+    except BaseException:
+        value['collection_failed'] = True
+    if not value['environment_restore_failed']:
+        try:
+            value['owned_log'] = _owned_log_failure_probe(profile)
+        except BaseException:
+            value['collection_failed'] = True
+    try:
+        require(len(json.dumps(value, allow_nan=False).encode('utf-8')) <= 6144,
+                'SAFE_RECEIPT_BOUND')
+    except BaseException:
+        value = {'format': 'stock-and-sleeve:normal-failure-probe:v1',
+            'readiness': None, 'known_folders': None, 'owned_log': None,
+            'known_folder_environment': None,
+            'environment_restore_failed': value['environment_restore_failed'],
+            'collection_failed': True}
+    return value
+
+
+
 def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_path,
         prior_cli_receipt_path, prior_cli_receipt_sha256, chrome_executable,
         chrome_sha256, closed_environment, standard_program_directories):
@@ -311,6 +678,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
         'browser_descendant_visibility': 'OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS',
         'cleanup': 'OWNED_DATA_PRESERVED'}
     process = app = record = browser = None
+    probe = None
     runtime_path = None
     ps = None
     chrome = exe = None
@@ -391,6 +759,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
             '{{PRODUCT_NAME}}', html.escape(brand['display_name'])).encode('utf-8')
         last_instance = last_token = None
         for cycle in range(2):
+            probe = None
             row = {'cycle': cycle + 1, 'successful': False, 'started': time.monotonic()}
             receipt['cycles'].append(row)
             require(not os.path.lexists(runtime_path), 'COLD_START_RUNTIME_MUST_BE_ABSENT')
@@ -401,29 +770,11 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
             app = ps.Process(process.pid)
             row.update(app_pid=app.pid, app_birth=app.create_time())
             record = browser = None
-            deadline = time.monotonic() + 45
-            while time.monotonic() < deadline:
-                require(process.poll() is None, 'NORMAL_APP_EXITED_BEFORE_READINESS')
-                if os.path.lexists(runtime_path):
-                    candidate = validate_runtime_record(provision._read(runtime_path, 4096), build_id, port)
-                    birth = _runtime_owner(ps, app, exe, candidate)
-                    try:
-                        status, _, raw = _http(port, 'GET', '/api/runtime', limit=4096)
-                        value = provision._json(raw)
-                        if (status == 200 and type(value) is dict
-                                and set(value) == {'instance', 'version', 'build', 'stopping'}
-                                and value.get('instance') == candidate['instance']
-                                and value.get('version') == APP_VERSION
-                                and value.get('build') == 'package:' + build_id
-                                and value.get('stopping') is False):
-                            record = candidate
-                            row.update(runtime_pid=record['pid'], runtime_birth=birth,
-                                       actual_listener_owner_verified=True)
-                            break
-                    except (OSError, http.client.HTTPException):
-                        pass
-                time.sleep(.1)
-            require(record is not None, 'GENUINE_RUNTIME_READY_DEADLINE')
+            probe = _new_readiness_probe()
+            record, birth = _wait_for_runtime(ps, process, app, exe, runtime_path,
+                                             build_id, port, probe)
+            row.update(runtime_pid=record['pid'], runtime_birth=birth,
+                       actual_listener_owner_verified=True)
             require(record['instance'] != last_instance and record['shutdownToken'] != last_token,
                     'NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED')
             last_instance, last_token = record['instance'], record['shutdownToken']
@@ -480,6 +831,17 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
         # runtime identities, command lines or DPAPI plaintext.
         receipt.update(successful=False, safe_code=code,
                        failure_cleanup='NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN')
+        if probe is not None:
+            try:
+                if probe['exception_class'] is None:
+                    probe['exception_class'] = _probe_exception(error)
+                receipt['failure_probe'] = _readiness_failure_projection(probe, profile, environment)
+            except BaseException:
+                receipt['failure_probe'] = {
+                    'format': 'stock-and-sleeve:normal-failure-probe:v1',
+                    'readiness': None, 'known_folders': None, 'owned_log': None,
+                    'known_folder_environment': None, 'environment_restore_failed': False,
+                    'collection_failed': True}
         if ps is not None and process is not None and app is not None and record is not None:
             try:
                 _shutdown(ps, process, app, exe, record, runtime_path)

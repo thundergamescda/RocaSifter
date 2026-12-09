@@ -336,6 +336,27 @@ class _Files:
             getattr(info, "st_file_attributes", 0),
         )
 
+    @classmethod
+    def _file_views_match(cls, before, opened, finished, after):
+        # Windows path stat and descriptor stat have different mode/ctime
+        # representations. Keep each full API stamp stable; cross-check only
+        # common Windows identity/content fields plus exact birth time.
+        try:
+            for info in (before, opened, finished, after):
+                cls._regular(info, link=True)
+            if (cls._stamp(before) != cls._stamp(after)
+                    or cls._stamp(opened) != cls._stamp(finished)):
+                return False
+            if os.name != "nt":
+                return all(cls._stamp(before) == cls._stamp(info)
+                           for info in (opened, finished, after))
+            fields = ("st_dev", "st_ino", "st_nlink", "st_size",
+                      "st_mtime_ns", "st_birthtime_ns")
+            return all(getattr(before, field) == getattr(info, field)
+                       for field in fields for info in (opened, finished, after))
+        except (AttributeError, TypeError, ValueError, ShellError):
+            return False
+
     @staticmethod
     def _regular(info, *, link):
         if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & _REPARSE:
@@ -364,13 +385,13 @@ class _Files:
         with open(path, "rb") as stream:
             opened = os.fstat(stream.fileno())
             self._regular(opened, link=True)
-            if self._stamp(opened) != self._stamp(before):
+            if not self._file_views_match(before, opened, opened, before):
                 raise ShellError("SHELL_LINK_CHANGED")
             raw = stream.read(MAX_LINK_BYTES + 1)
             after = os.fstat(stream.fileno())
-        if len(raw) != before.st_size or self._stamp(after) != self._stamp(before):
+        if len(raw) != before.st_size or not self._file_views_match(before, opened, after, before):
             raise ShellError("SHELL_LINK_CHANGED")
-        if self._stamp(os.stat(path, follow_symlinks=False)) != self._stamp(before):
+        if not self._file_views_match(before, opened, after, os.stat(path, follow_symlinks=False)):
             raise ShellError("SHELL_LINK_CHANGED")
         return self._stamp(before), hashlib.sha256(raw).digest()
 

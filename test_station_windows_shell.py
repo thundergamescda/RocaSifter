@@ -843,5 +843,175 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
             factory.assert_not_called()
 
 
+class SnapshotFileViewTests(unittest.TestCase):
+    """Exercise the production reader with inert streams and metadata only."""
+
+    @staticmethod
+    def _info(**changes):
+        from types import SimpleNamespace
+        values = dict(st_dev=9, st_ino=(1 << 100) + 17,
+                      st_mode=shell.stat.S_IFREG | 0o600, st_nlink=1,
+                      st_size=8, st_mtime_ns=1700000000000000000,
+                      st_ctime_ns=1700000000000000001,
+                      st_birthtime_ns=1600000000000000000,
+                      st_file_attributes=0x20)
+        values.update(changes)
+        return SimpleNamespace(**values)
+
+    def _observe(self, views, *, raw=b"linkDATA", platform="nt", read_error=None):
+        import io
+        class InertStream(io.BytesIO):
+            def __init__(self):
+                super().__init__(raw)
+                self.read_limits = []
+                self.fileno_calls = 0
+                self.close_calls = 0
+            def fileno(self):
+                self.fileno_calls += 1
+                return 123
+            def read(self, limit):
+                self.read_limits.append(limit)
+                if read_error is not None:
+                    raise read_error
+                return super().read(limit)
+            def close(self):
+                self.close_calls += 1
+                super().close()
+        stream = InertStream()
+        path = r"C:\FictionalOwned\inert.lnk"
+        with mock.patch.object(shell.os, "name", platform), \
+                mock.patch.object(shell.os, "stat", side_effect=[views[0], views[3]]) as path_stat, \
+                mock.patch.object(shell.os, "fstat", side_effect=[views[1], views[2]]) as fd_stat, \
+                mock.patch("builtins.open", return_value=stream) as original_open:
+            value, error = None, None
+            try:
+                value = shell._Files().snapshot(path)
+            except BaseException as caught:
+                error = caught
+            observed = dict(path_calls=list(path_stat.call_args_list),
+                            fd_calls=list(fd_stat.call_args_list),
+                            open_calls=list(original_open.call_args_list),
+                            path=path)
+        return value, error, stream, observed
+
+    def test_actual_snapshot_accepts_stable_windows_representation_difference_only(self):
+        before = self._info(st_mode=shell.stat.S_IFREG | 0o666)
+        opened = self._info(st_mode=shell.stat.S_IFREG | 0o444,
+                            st_ctime_ns=1700000000000000099)
+        result, error, stream, observed = self._observe((before, opened, opened, before))
+        self.assertIsNone(error)
+        self.assertEqual(result, (shell._Files._stamp(before),
+                                  shell.hashlib.sha256(b"linkDATA").digest()))
+        self.assertEqual(observed["path_calls"],
+                         [mock.call(observed["path"], follow_symlinks=False)] * 2)
+        self.assertEqual(observed["fd_calls"], [mock.call(123), mock.call(123)])
+        self.assertEqual(observed["open_calls"], [mock.call(observed["path"], "rb")])
+        self.assertEqual(stream.read_limits, [shell.MAX_LINK_BYTES + 1])
+        self.assertEqual(stream.fileno_calls, 2)
+        self.assertTrue(stream.closed)
+        self.assertEqual(stream.close_calls, 1)
+        self.assertGreater(before.st_ino, 1 << 64)
+        self.assertGreater(before.st_birthtime_ns, 1 << 53)
+        # Linux/other platforms retain full cross-API equality.
+        result, error, stream, _ = self._observe((before,) * 4, platform="posix")
+        self.assertIsNone(error)
+        self.assertEqual(result[0], shell._Files._stamp(before))
+        result, error, stream, _ = self._observe((before, opened, opened, before),
+                                                platform="posix")
+        self.assertIsNone(result)
+        self.assertIs(type(error), shell.ShellError)
+        self.assertEqual(error.code, "SHELL_LINK_CHANGED")
+        self.assertEqual(stream.read_limits, [])
+        self.assertTrue(stream.closed)
+
+    def test_actual_snapshot_rejects_common_birth_and_same_api_drift(self):
+        before = self._info()
+        opened = self._info(st_mode=shell.stat.S_IFREG | 0o444,
+                            st_ctime_ns=1700000000000000099)
+        for field in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_birthtime_ns"):
+            for index in (1, 2, 3):
+                with self.subTest(field=field, view=index):
+                    views = [before, opened, opened, before]
+                    source = views[index]
+                    changed = self._info(**source.__dict__)
+                    setattr(changed, field, getattr(changed, field) + 1)
+                    views[index] = changed
+                    result, error, stream, _ = self._observe(views)
+                    self.assertIsNone(result)
+                    self.assertIs(type(error), shell.ShellError)
+                    self.assertEqual(error.code, "SHELL_LINK_CHANGED")
+                    self.assertTrue(stream.closed)
+        for index, field in ((3, "st_ctime_ns"), (2, "st_ctime_ns"),
+                             (3, "st_mode"), (2, "st_mode"),
+                             (3, "st_file_attributes"), (2, "st_file_attributes")):
+            with self.subTest(same_api=index, field=field):
+                views = [before, opened, opened, before]
+                changed = self._info(**views[index].__dict__)
+                setattr(changed, field, getattr(changed, field) + 1)
+                views[index] = changed
+                result, error, stream, _ = self._observe(views)
+                self.assertIsNone(result)
+                self.assertIs(type(error), shell.ShellError)
+                self.assertEqual(error.code, "SHELL_LINK_CHANGED")
+                self.assertTrue(stream.closed)
+        for index in range(4):
+            with self.subTest(missing_birth=index):
+                views = [before, opened, opened, before]
+                changed = self._info(**views[index].__dict__)
+                del changed.st_birthtime_ns
+                views[index] = changed
+                result, error, stream, _ = self._observe(views)
+                self.assertIsNone(result)
+                self.assertIs(type(error), shell.ShellError)
+                self.assertEqual(error.code, "SHELL_LINK_CHANGED")
+                self.assertTrue(stream.closed)
+
+    def test_actual_snapshot_preserves_file_read_bound_hash_and_close_guards(self):
+        before = self._info()
+        opened = self._info(st_ctime_ns=1700000000000000099)
+        invalid = (
+            dict(st_mode=shell.stat.S_IFDIR | 0o700),
+            dict(st_nlink=2), dict(st_file_attributes=0x400),
+            dict(st_size=0), dict(st_size=shell.MAX_LINK_BYTES + 1),
+        )
+        for mutation in invalid:
+            for index in (0, 1):
+                with self.subTest(invalid=mutation, view=index):
+                    views = [before, opened, opened, before]
+                    views[index] = self._info(**mutation)
+                    result, error, stream, observed = self._observe(views)
+                    self.assertIsNone(result)
+                    self.assertIs(type(error), shell.ShellError)
+                    self.assertEqual(error.code, "SHELL_LINK_FILE_INVALID")
+                    self.assertEqual(stream.read_limits, [])
+                    if index == 0:
+                        self.assertEqual(observed["open_calls"], [])
+                        self.assertFalse(stream.closed)
+                    else:
+                        self.assertTrue(stream.closed)
+        for raw in (b"short", b"x" * (shell.MAX_LINK_BYTES + 1)):
+            result, error, stream, _ = self._observe((before, opened, opened, before), raw=raw)
+            self.assertIsNone(result)
+            self.assertIs(type(error), shell.ShellError)
+            self.assertEqual(error.code, "SHELL_LINK_CHANGED")
+            self.assertEqual(stream.read_limits, [shell.MAX_LINK_BYTES + 1])
+            self.assertTrue(stream.closed)
+        primary = OSError("inert-private-read-error")
+        result, error, stream, _ = self._observe((before, opened, opened, before),
+                                                read_error=primary)
+        self.assertIsNone(result)
+        self.assertIs(error, primary)
+        self.assertTrue(stream.closed)
+        self.assertEqual(stream.close_calls, 1)
+        # Same-sized different bytes must give a different digest even when
+        # the metadata is stable; callers compare this unchanged snapshot DTO.
+        first, error, _, _ = self._observe((before, opened, opened, before), raw=b"linkDATA")
+        second, other_error, _, _ = self._observe((before, opened, opened, before), raw=b"LINKdata")
+        self.assertIsNone(error)
+        self.assertIsNone(other_error)
+        self.assertEqual(first[0], second[0])
+        self.assertNotEqual(first[1], second[1])
+
+
 if __name__ == "__main__":
     unittest.main()
