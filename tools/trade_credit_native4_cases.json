@@ -1,0 +1,15 @@
+{
+  "format": "stock-and-sleeve:trade-credit-native4-cases:v1",
+  "expected_ids": [
+    "TCUI01",
+    "TCUI02",
+    "TCUI03",
+    "TCUI04"
+  ],
+  "callbacks": [
+    "trade_credit_lost_reply_and_history",
+    "cash_agreement_has_zero_credit_payment_or_stock",
+    "keyed_correction_restart_two_origins",
+    "readonly_redemption_return_history"
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "format": "stock-and-sleeve:trade-credit-native4-static-source:v1",
+  "selected_source_count": 122,
+  "staged_alias": "tools/trade_credit_native4_host_source.json",
+  "files": [
+    {
+      "path": "tools/desktop_label_browser_installed_files.json",
+      "bytes": 358622,
+      "sha256": "4cf1ea2652049a7d5e6ff30141c1413813c076093ce30a7b4f38de5e85249d96"
+    },
+    {
+      "path": "tools/desktop_label_browser_platform_runtime.py",
+      "bytes": 99758,
+      "sha256": "c839e991182deb465c7e5780a9a504c707218aeb6b4e4688555941ecddaf657f"
+    },
+    {
+      "path": "tools/desktop_label_browser_platform.json",
+      "bytes": 1909,
+      "sha256": "9a7d6b313fca801dc275e2a2034d537891cb4789d8c41b5105a1952a0a1681ac"
+    },
+    {
+      "path": "tools/desktop_label_platform_host.py",
+      "bytes": 62237,
+      "sha256": "b0f3d66be92eceea35e0b6511c4da14370b5b1008b910fe6b593235493918a2d"
+    },
+    {
+      "path": "tools/desktop_label_platform_wheels.json",
+      "bytes": 9403,
+      "sha256": "781797d1865dd982fa87a9f41d0bf72c758eaa9a4af3756c394ff7c16ea96fc9"
+    },
+    {
+      "path": "tools/prepare_trade_credit_native4_platform_metadata.py",
+      "bytes": 14572,
+      "sha256": "58157ce0c442b235696e73b2efcb8d9b1f21c55a911365c5db8a90555948d1a6"
+    },
+    {
+      "path": "tools/trade_credit_native4_cases.json",
+      "bytes": 364,
+      "sha256": "820b82c5a6fa1f9e0fa05a06aafc46bddced14e4e03024ee63ff5e91503e23be"
+    },
+    {
+      "path": "tools/trade_credit_native4_host.py",
+      "bytes": 26937,
+      "sha256": "3eca54ff84b6e62b18ef427f4aca9602c4f094582c741c689a44ed3471c06eec"
+    },
+    {
+      "path": "tools/trade_credit_native4_inputs.json",
+      "bytes": 20119,
+      "sha256": "304a7139aa3629dc146701514a375568ba353a3c9ee5a76b6d9dd1c974ce6ed5"
+    },
+    {
+      "path": "tools/trade_credit_native4_runtime.py",
+      "bytes": 44336,
+      "sha256": "3ad021cb64850d2efb60524901ec6c53235cc2bf5cc7dcc8c191efd82ce0849e"
+    },
+    {
+      "path": "tools/trade_credit_native4_controls.json",
+      "bytes": 1933,
+      "sha256": "763530b4e2d92ec9ac22edbffb030a8052e9e74acaa55ea5e5c4a753d327fdd8"
+    },
+    {
+      "path": "tools/trade_customer_credit_fixture.py",
+      "bytes": 11421,
+      "sha256": "ccb3b891a61c7115f7d3f79734a367ce97f7cb0ff7f1341269e9516d34a4d849"
+    },
+    {
+      "path": "tools/trade_customer_credit_browser_cases.py",
+      "bytes": 22473,
+      "sha256": "68acc3ee35f27810a63bab06d67526cc1961655058bf5fb18988655177d342a3"
+    }
+  ]
+}
