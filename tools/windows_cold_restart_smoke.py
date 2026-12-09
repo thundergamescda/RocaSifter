@@ -506,8 +506,8 @@ try {
         throw 'FIXED_PROVIDER_PATHS_REQUIRED'
     }
     $TaskBefore = Get-Item -LiteralPath $TaskPath -Force -ErrorAction Stop
-    if ($TaskBefore.PSIsContainer -or ($TaskBefore.Attributes -band [IO.FileAttributes]::ReparsePoint)
-        -or $TaskBefore.Length -le 0 -or $TaskBefore.Length -gt 134217728) {
+    if ($TaskBefore.PSIsContainer -or ($TaskBefore.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $TaskBefore.Length -le 0 -or $TaskBefore.Length -gt 134217728) {
         throw 'REGULAR_PROVIDER_IMAGE_REQUIRED'
     }
     $TaskHashBefore = (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $TaskPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -527,10 +527,10 @@ try {
         $TaskStream.Position = $TaskPE + 20
         $TaskOptionalBytes = $TaskReader.ReadUInt16()
         $TaskCharacteristics = $TaskReader.ReadUInt16()
-        if ($TaskMachine -ne 0x8664 -or $TaskOptionalBytes -lt 112
-            -or $TaskPE + 24 + $TaskOptionalBytes -gt $TaskStream.Length
-            -or -not ($TaskCharacteristics -band 0x0002)
-            -or ($TaskCharacteristics -band 0x2000)) { throw 'AMD64_EXE_REQUIRED' }
+        if ($TaskMachine -ne 0x8664 -or $TaskOptionalBytes -lt 112 -or
+            $TaskPE + 24 + $TaskOptionalBytes -gt $TaskStream.Length -or
+            -not ($TaskCharacteristics -band 0x0002) -or
+            ($TaskCharacteristics -band 0x2000)) { throw 'AMD64_EXE_REQUIRED' }
         $TaskStream.Position = $TaskPE + 24
         if ($TaskReader.ReadUInt16() -ne 0x20B) { throw 'PE32PLUS_REQUIRED' }
         $TaskStream.Position = $TaskPE + 24 + 68
@@ -539,26 +539,26 @@ try {
         $TaskReader.Dispose()
     } finally { $TaskStream.Dispose() }
     $TaskSignature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $TaskPath -ErrorAction Stop
-    if ([string]$TaskSignature.Status -cne 'Valid'
-        -or [string]$TaskSignature.SignatureType -cne 'Authenticode'
-        -or $null -eq $TaskSignature.SignerCertificate
-        -or $TaskSignature.SignerCertificate.GetNameInfo(
+    if ([string]$TaskSignature.Status -cne 'Valid' -or
+        [string]$TaskSignature.SignatureType -cne 'Authenticode' -or
+        $null -eq $TaskSignature.SignerCertificate -or
+        $TaskSignature.SignerCertificate.GetNameInfo(
             [Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -cne 'Google LLC') {
         throw 'GOOGLE_OS_AUTHENTICODE_REQUIRED'
     }
     $TaskVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($TaskPath)
-    if ($TaskVersion.CompanyName -cne 'Google LLC' -or $TaskVersion.ProductName -cne 'Google Chrome'
-        -or $TaskVersion.OriginalFilename -ine 'chrome.exe'
-        -or $TaskVersion.FileVersion -notmatch '^[0-9]{1,5}(\.[0-9]{1,5}){3}$'
-        -or $TaskVersion.ProductVersion -notmatch '^[0-9]{1,5}(\.[0-9]{1,5}){3}$') {
+    if ($TaskVersion.CompanyName -cne 'Google LLC' -or $TaskVersion.ProductName -cne 'Google Chrome' -or
+        $TaskVersion.OriginalFilename -ine 'chrome.exe' -or
+        $TaskVersion.FileVersion -notmatch '^[0-9]{1,5}(\.[0-9]{1,5}){3}$' -or
+        $TaskVersion.ProductVersion -notmatch '^[0-9]{1,5}(\.[0-9]{1,5}){3}$') {
         throw 'GOOGLE_CHROME_VERSION_RESOURCE_REQUIRED'
     }
     $TaskHashAfter = (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $TaskPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $TaskAfter = Get-Item -LiteralPath $TaskPath -Force -ErrorAction Stop
-    if ($TaskHashBefore -cne $TaskHashAfter -or $TaskBefore.Length -ne $TaskAfter.Length
-        -or $TaskBefore.CreationTimeUtc.Ticks -ne $TaskAfter.CreationTimeUtc.Ticks
-        -or $TaskBefore.LastWriteTimeUtc.Ticks -ne $TaskAfter.LastWriteTimeUtc.Ticks
-        -or ($TaskAfter.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    if ($TaskHashBefore -cne $TaskHashAfter -or $TaskBefore.Length -ne $TaskAfter.Length -or
+        $TaskBefore.CreationTimeUtc.Ticks -ne $TaskAfter.CreationTimeUtc.Ticks -or
+        $TaskBefore.LastWriteTimeUtc.Ticks -ne $TaskAfter.LastWriteTimeUtc.Ticks -or
+        ($TaskAfter.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw 'PROVIDER_IMAGE_BOOKENDS_CHANGED'
     }
     $TaskCertificateHash = [Security.Cryptography.SHA256]::Create()
@@ -585,9 +585,14 @@ try {
     $TaskRecord.subsystem = 2
     $TaskRecord.image_bookends_equal = $true
 } catch {
-    # Do not export StatusMessage, certificate subject, path or exception text.
+    # Compare the entire message only against fixed direct-guard literals.
+    # Unknown exception text, StatusMessage, paths and subjects stay private.
     $TaskRecord.successful = $false
-    $TaskRecord.safe_code = 'OS_PROVIDER_METADATA_FAILED'
+    $TaskAllowedFailureCodes = @('OS_PROVIDER_METADATA_FAILED','FIXED_PROVIDER_PATHS_REQUIRED','REGULAR_PROVIDER_IMAGE_REQUIRED','DOS_IMAGE_REQUIRED','BOUNDED_PE_HEADER_REQUIRED','PE_IMAGE_REQUIRED','AMD64_EXE_REQUIRED','PE32PLUS_REQUIRED','WINDOWS_GUI_IMAGE_REQUIRED','GOOGLE_OS_AUTHENTICODE_REQUIRED','GOOGLE_CHROME_VERSION_RESOURCE_REQUIRED','PROVIDER_IMAGE_BOOKENDS_CHANGED')
+    $TaskMessage = [string]$_.Exception.Message
+    if ($TaskMessage -cin $TaskAllowedFailureCodes) {
+        $TaskRecord.safe_code = $TaskMessage
+    } else { $TaskRecord.safe_code = 'OS_PROVIDER_METADATA_FAILED' }
 }
 $TaskRaw = [Text.UTF8Encoding]::new($false).GetBytes(($TaskRecord | ConvertTo-Json -Depth 4 -Compress) + [char]10)
 if ($TaskRaw.Length -gt 16384) { exit 1 }
@@ -598,7 +603,26 @@ finally { $TaskOut.Dispose() }
 if ($TaskRecord.successful) { exit 0 } else { exit 1 }
 '''
 
-MANAGED_SAFE_CODES = frozenset(["ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED","ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED","ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED","ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED","ACTUAL_INSTALLED_CHROME_PIN_REQUIRED","ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED","ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED","AUTH_CONTEXT_HTTP200_REQUIRED","BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED","BROWSER_BIRTH_REQUIRED","CANONICAL_COLD_CONTROL_PATHS_REQUIRED","CANONICAL_PRODUCTION_CHROME_REQUIRED","CANONICAL_PROGRAMFILES_REQUIRED","CLOSED_MANAGED_COLD_INPUT_REQUIRED","CLOSED_OS_PROVIDER_METADATA_REQUIRED","COLD_RESTART_CONTROL_FAILED","COLD_START_RUNTIME_MUST_BE_ABSENT","DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED","EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED","EMPTY_PROFILE_WATCH_DISABLED_REQUIRED","EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED","EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED","FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED","GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED","GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED","GENUINE_RUNTIME_READY_DEADLINE","GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED","GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED","GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED","LOCAL_SETUP_HTTP200_REQUIRED","LOOPBACK_RESPONSE_BOUND","LOOPBACK_RESPONSE_LENGTH_REQUIRED","MANAGED_COLD_CONTROL_FAILED","MANAGED_COLD_INPUT_PIN_REQUIRED","MANAGED_COLD_JSON_BOUND","NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED","NORMAL_APP_EXITED_BEFORE_READINESS","NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN","NO_PRIOR_RUNTIME_ALLOWED","OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS","OBSERVED_OWNED_BROWSER_DID_NOT_EXIT","ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED","ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED","ORIGINAL_APP_PROCESS_REQUIRED","ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO","OS_PROVIDER_IMAGE_BOOKENDS_CHANGED","OWNED_BROWSER_MEMBERS_BOUND","OWNED_DATA_PRESERVED","OWNED_DEDICATED_CHROME_WINDOW_REQUIRED","OWNED_PROCESS_FAMILY_BOUND","OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED","OWNED_WINDOW_CLOSE_REQUEST_FAILED","OWNED_WINDOW_IDENTITY_CHANGED","OWN_LISTENER_MUST_CLOSE","OWN_RUNTIME_PROCESS_MUST_EXIT","OWN_RUNTIME_RECORD_REMOVAL_REQUIRED","PREINSTALLED_PRODUCTION_CHROME_REQUIRED","PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED","PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES","PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED","PROGRAM_BOOKENDS_CHANGED","PROVIDER_IMAGE_LENGTH_REQUIRED","QUIESCENT_READ_ONLY_DATABASE_CHANGED","QUIESCENT_SQLITE_IMAGE_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED","REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED","ROCA_STATION_PORT","RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED","RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED","RUNTIME_CLOSED_SCHEMA_REQUIRED","RUNTIME_PID_COMPILED_IMAGE_REQUIRED","RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP","SAFE_RECEIPT_BOUND","SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART","SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED","SIGN_IN_REQUIRED","SS_MANAGED_COLD_INPUT","SS_MANAGED_COLD_INPUT_SHA256","TWO_GENUINE_NORMAL_STARTS_MUST_PASS","WINDOWS_AUTHENTICODE_DEFAULTS"]) | frozenset(["OS_POWERSHELL_SYMLINK_REJECTED","OS_POWERSHELL_REPARSE_REJECTED","OS_POWERSHELL_REGULAR_FILE_REQUIRED","OS_POWERSHELL_POSITIVE_LINK_COUNT_REQUIRED","OS_POWERSHELL_EXE_READ_BOUND","OS_POWERSHELL_READ_BOOKENDS_CHANGED","OS_POWERSHELL_EXE_STRUCTURE_REQUIRED","OS_POWERSHELL_CHILD_BOOKENDS_CHANGED","OS_POWERSHELL_CANONICAL_PATH_REQUIRED","SUCCESS_REQUIRES_STOCK_OS_PROVIDER","CLOSED_STOCK_OS_PROVIDER_REQUIRED","SAFE_STOCK_OS_PROVIDER_PROJECTION_REQUIRED"])
+PROVIDER_FAILURE_CODES = frozenset(["OS_PROVIDER_METADATA_FAILED","FIXED_PROVIDER_PATHS_REQUIRED","REGULAR_PROVIDER_IMAGE_REQUIRED","DOS_IMAGE_REQUIRED","BOUNDED_PE_HEADER_REQUIRED","PE_IMAGE_REQUIRED","AMD64_EXE_REQUIRED","PE32PLUS_REQUIRED","WINDOWS_GUI_IMAGE_REQUIRED","GOOGLE_OS_AUTHENTICODE_REQUIRED","GOOGLE_CHROME_VERSION_RESOURCE_REQUIRED","PROVIDER_IMAGE_BOOKENDS_CHANGED"])
+
+
+def _provider_failure_code(value):
+    # A nonzero original child remains a failure. Only this exact sanitized
+    # child-produced schema can refine its code; all other data is unavailable.
+    fixed = {'format': PROVIDER_FORMAT, 'successful': False,
+        'metadata_only': True, 'chrome_image_executed': False,
+        'trust_policy': 'WINDOWS_AUTHENTICODE_DEFAULTS',
+        'fresh_revocation_asserted': False}
+    if (type(value) is not dict or set(value) != set(fixed) | {'safe_code'}
+            or not all(type(value[k]) is type(v) and value[k] == v
+                       for k, v in fixed.items())
+            or type(value['safe_code']) is not str
+            or value['safe_code'] not in PROVIDER_FAILURE_CODES):
+        return None
+    return value['safe_code']
+
+
+MANAGED_SAFE_CODES = frozenset(["ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED","ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED","ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED","ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED","ACTUAL_INSTALLED_CHROME_PIN_REQUIRED","ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED","ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED","AUTH_CONTEXT_HTTP200_REQUIRED","BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED","BROWSER_BIRTH_REQUIRED","CANONICAL_COLD_CONTROL_PATHS_REQUIRED","CANONICAL_PRODUCTION_CHROME_REQUIRED","CANONICAL_PROGRAMFILES_REQUIRED","CLOSED_MANAGED_COLD_INPUT_REQUIRED","CLOSED_OS_PROVIDER_METADATA_REQUIRED","COLD_RESTART_CONTROL_FAILED","COLD_START_RUNTIME_MUST_BE_ABSENT","DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED","EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED","EMPTY_PROFILE_WATCH_DISABLED_REQUIRED","EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED","EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED","FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED","GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED","GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED","GENUINE_RUNTIME_READY_DEADLINE","GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED","GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED","GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED","LOCAL_SETUP_HTTP200_REQUIRED","LOOPBACK_RESPONSE_BOUND","LOOPBACK_RESPONSE_LENGTH_REQUIRED","MANAGED_COLD_CONTROL_FAILED","MANAGED_COLD_INPUT_PIN_REQUIRED","MANAGED_COLD_JSON_BOUND","NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED","NORMAL_APP_EXITED_BEFORE_READINESS","NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN","NO_PRIOR_RUNTIME_ALLOWED","OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS","OBSERVED_OWNED_BROWSER_DID_NOT_EXIT","ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED","ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED","ORIGINAL_APP_PROCESS_REQUIRED","ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO","OS_PROVIDER_IMAGE_BOOKENDS_CHANGED","OWNED_BROWSER_MEMBERS_BOUND","OWNED_DATA_PRESERVED","OWNED_DEDICATED_CHROME_WINDOW_REQUIRED","OWNED_PROCESS_FAMILY_BOUND","OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED","OWNED_WINDOW_CLOSE_REQUEST_FAILED","OWNED_WINDOW_IDENTITY_CHANGED","OWN_LISTENER_MUST_CLOSE","OWN_RUNTIME_PROCESS_MUST_EXIT","OWN_RUNTIME_RECORD_REMOVAL_REQUIRED","PREINSTALLED_PRODUCTION_CHROME_REQUIRED","PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED","PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES","PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED","PROGRAM_BOOKENDS_CHANGED","PROVIDER_IMAGE_LENGTH_REQUIRED","QUIESCENT_READ_ONLY_DATABASE_CHANGED","QUIESCENT_SQLITE_IMAGE_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED","REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED","ROCA_STATION_PORT","RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED","RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED","RUNTIME_CLOSED_SCHEMA_REQUIRED","RUNTIME_PID_COMPILED_IMAGE_REQUIRED","RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP","SAFE_RECEIPT_BOUND","SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART","SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED","SIGN_IN_REQUIRED","SS_MANAGED_COLD_INPUT","SS_MANAGED_COLD_INPUT_SHA256","TWO_GENUINE_NORMAL_STARTS_MUST_PASS","WINDOWS_AUTHENTICODE_DEFAULTS"]) | frozenset(["OS_POWERSHELL_SYMLINK_REJECTED","OS_POWERSHELL_REPARSE_REJECTED","OS_POWERSHELL_REGULAR_FILE_REQUIRED","OS_POWERSHELL_POSITIVE_LINK_COUNT_REQUIRED","OS_POWERSHELL_EXE_READ_BOUND","OS_POWERSHELL_READ_BOOKENDS_CHANGED","OS_POWERSHELL_EXE_STRUCTURE_REQUIRED","OS_POWERSHELL_CHILD_BOOKENDS_CHANGED","OS_POWERSHELL_CANONICAL_PATH_REQUIRED","SUCCESS_REQUIRES_STOCK_OS_PROVIDER","CLOSED_STOCK_OS_PROVIDER_REQUIRED","SAFE_STOCK_OS_PROVIDER_PROJECTION_REQUIRED"]) | PROVIDER_FAILURE_CODES
 
 
 
@@ -917,6 +941,16 @@ def _provider_metadata(chrome, environment, control, output, report, state):
     require(after_powershell == powershell, 'OS_POWERSHELL_CANONICAL_PATH_REQUIRED')
     validate_stock_os_child_bookends(os_pin, after_pin)
     report['os_powershell_provider']['original_child_bookends_verified'] = True
+    if row['wait_completed'] and not row['timeout'] and row['returncode'] != 0:
+        # No success/schema waiver: an exact closed failure file may refine
+        # the enum only after the original child has completed nonzero.
+        try:
+            failure_code = _provider_failure_code(
+                provision._json(provision._read(metadata_path, 16384)))
+        except Exception:
+            failure_code = None
+        if failure_code is not None:
+            raise ColdRestartSmokeError(failure_code)
     require(row['wait_completed'] and not row['timeout'] and row['returncode'] == 0,
             'ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO')
     state['last_entered_stage'] = 'METADATA_READ'

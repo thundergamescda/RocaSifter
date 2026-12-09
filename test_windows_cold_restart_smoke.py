@@ -1,4 +1,4 @@
-"""Pure private-record/argument validators; no EXE/HTTP/Chrome/DPAPI fixtures."""
+"""Private validators and real managed-Windows provider-script parser acceptance."""
 import json
 from pathlib import Path
 import unittest
@@ -246,6 +246,59 @@ class ColdRestartControlValidationTests(unittest.TestCase):
                 dict(complete, private_path='FICTIONAL_PRIVATE_DO_NOT_EXPORT')):
             with self.assertRaises(cold.ColdRestartSmokeError):
                 cold.validate_stock_os_provider(changed, True)
+
+
+    def test_exact_provider_script_parses_in_real_stock_powershell_without_execution(self):
+        import base64
+        import os
+        import tempfile
+        from test_package_preview import WindowsInstallerTests
+
+        self.assertEqual(os.name, 'nt', 'MANAGED_WINDOWS_PARSER_CASE_REQUIRED')
+        fixed_failure = {'format': cold.PROVIDER_FORMAT, 'successful': False,
+            'metadata_only': True, 'chrome_image_executed': False,
+            'trust_policy': 'WINDOWS_AUTHENTICODE_DEFAULTS',
+            'fresh_revocation_asserted': False}
+        for code in cold.PROVIDER_FAILURE_CODES:
+            self.assertEqual(cold._provider_failure_code(dict(fixed_failure, safe_code=code)), code)
+        poison = 'FICTIONAL_PRIVATE C:\\\\never-export\\\\provider ?token=secret'
+        for changed in ({'safe_code': poison}, {'safe_code': True}, {'successful': True},
+                {'private_path': poison}, {'metadata_only': 1}, {'chrome_image_executed': True}):
+            self.assertIsNone(cold._provider_failure_code(
+                dict(dict(fixed_failure, safe_code='OS_PROVIDER_METADATA_FAILED'), **changed)))
+        self.assertIsNone(cold._provider_failure_code(None))
+        encoded = base64.b64encode(cold.PROVIDER_POWERSHELL.encode('utf-8')).decode('ascii')
+        # The genuine stock parser reads the exact production text. Neither
+        # source is invoked: no signature/provider/profile result is fabricated.
+        body = r"""if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) { throw 'GENUINE_WINDOWS_POWERSHELL_51_REQUIRED' }
+$TaskSource = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('""" + encoded + r"""'))
+$TaskTokens = $null
+$TaskParseErrors = $null
+$TaskAst = [System.Management.Automation.Language.Parser]::ParseInput($TaskSource,
+    [ref]$TaskTokens, [ref]$TaskParseErrors)
+if (@($TaskParseErrors).Count -ne 0) { throw 'EXACT_PROVIDER_SCRIPT_MUST_PARSE' }
+if ($null -ne $TaskAst.ParamBlock) { throw 'PROVIDER_ENVIRONMENT_NOT_PARAMETER_CONTRACT_REQUIRED' }
+$TaskBadSource = 'if ($true' + [char]10 + ' -or $false) {}'
+$TaskBadTokens = $null
+$TaskBadErrors = $null
+$null = [System.Management.Automation.Language.Parser]::ParseInput($TaskBadSource,
+    [ref]$TaskBadTokens, [ref]$TaskBadErrors)
+if (@($TaskBadErrors).Count -eq 0) { throw 'REAL_PARSER_MUST_REJECT_MALFORMED_EXPRESSION' }
+[ordered]@{
+    format = 'stock-and-sleeve:provider-script-parser-regression:v1'
+    production_error_count = @($TaskParseErrors).Count
+    parameter_block_present = ($null -ne $TaskAst.ParamBlock)
+    malformed_negative_rejected = (@($TaskBadErrors).Count -gt 0)
+    provider_body_executed = $false
+} | ConvertTo-Json -Compress
+"""
+        with tempfile.TemporaryDirectory(prefix='ss-provider-parser-') as temporary:
+            self.root = Path(temporary)
+            result = WindowsInstallerTests.powershell(self, body)
+        self.assertEqual(json.loads(result.stdout), {
+            'format': 'stock-and-sleeve:provider-script-parser-regression:v1',
+            'production_error_count': 0, 'parameter_block_present': False,
+            'malformed_negative_rejected': True, 'provider_body_executed': False})
 
 
 if __name__ == '__main__':
