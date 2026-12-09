@@ -13,10 +13,15 @@ from tools.trade_customer_credit_fixture import OwnedTradeCreditStations, digest
 
 
 EXPECTED_IDS = ('TCUI01', 'TCUI02', 'TCUI03', 'TCUI04')
+STAGE_IDS = ('INIT', 'FIXTURE_STARTUP', 'NATIVE_STARTUP', 'RECEIPT_CREATE',
+             'MANAGER_RELOAD', 'HISTORY_OPEN', 'HISTORY_ROW_SELECT', 'PICKER_CONFIRM',
+             'TRADE_DIALOG', 'TAG_INPUT', 'TAG_CREATE', 'CLAIM_FACTS',
+             'CUSTOMER_SELECT', 'DRAFT_SAVE', 'OFFER_VISIBLE', 'CONTROLS_READY')
 
 
 class NativeJourney:
     def __init__(self, browser, fixture):
+        self.last_stage_entered, self.last_stage_completed = 'NATIVE_STARTUP', None
         self.fixture = fixture
         self.errors, self.external, self.responses = [], [], []
         self.context = browser.new_context(viewport={'width': 1440, 'height': 1100})
@@ -32,6 +37,7 @@ class NativeJourney:
                 self.pages.append(page)
                 page.goto(row['origin'] + '/', wait_until='domcontentloaded')
                 expect(page.locator('#version')).to_have_text('2.6.0')
+            self.last_stage_completed = 'NATIVE_STARTUP'
         except BaseException:
             self.context.close()
             raise
@@ -74,27 +80,62 @@ class NativeJourney:
         expect(page.locator('#refreshSharedTrade')).to_be_enabled()
         return page
 
+    def _enter_stage(self, stage):
+        require(type(stage) is str and stage in STAGE_IDS, 'FIXED_NATIVE_STAGE_REQUIRED')
+        self.last_stage_entered = stage
+
+    def _complete_stage(self, stage):
+        require(type(stage) is str and stage in STAGE_IDS
+                and self.last_stage_entered == stage, 'MATCHING_NATIVE_STAGE_REQUIRED')
+        self.last_stage_completed = stage
+
     def prepare_trade(self, title):
+        self._enter_stage('RECEIPT_CREATE')
         receipt = self.fixture.create_trade_receipt(title)
+        self._complete_stage('RECEIPT_CREATE')
         page = self.pages[0]
+        self._enter_stage('MANAGER_RELOAD')
         page.goto(self.fixture.stations[0]['origin'] + '/', wait_until='domcontentloaded')
+        self._complete_stage('MANAGER_RELOAD')
+        self._enter_stage('HISTORY_OPEN')
         page.locator('#openHistory').click()
+        self._complete_stage('HISTORY_OPEN')
+        self._enter_stage('HISTORY_ROW_SELECT')
         page.locator('#historyList [data-open="' + receipt['id'] + '"]').click()
+        self._complete_stage('HISTORY_ROW_SELECT')
+        self._enter_stage('PICKER_CONFIRM')
         expect(page.locator('#receiptPicker')).to_have_value(receipt['id'])
+        self._complete_stage('PICKER_CONFIRM')
+        self._enter_stage('TRADE_DIALOG')
         page.locator('#openSharedTrade').click()
         expect(page.locator('#sharedTradeDialog')).to_be_visible()
+        self._complete_stage('TRADE_DIALOG')
+        self._enter_stage('TAG_INPUT')
         page.locator('#intakePhysicalReference').fill('TAG-' + receipt['id'])
         page.locator('#intakePhysicalVerified').check()
+        self._complete_stage('TAG_INPUT')
+        self._enter_stage('TAG_CREATE')
         page.locator('#createIntakeClaim').click()
+        self._complete_stage('TAG_CREATE')
+        self._enter_stage('CLAIM_FACTS')
         expect(page.locator('#intakeClaimFacts')).to_contain_text('Central tag')
+        self._complete_stage('CLAIM_FACTS')
+        self._enter_stage('CUSTOMER_SELECT')
         page.locator('[data-shared-customer="' + self.fixture.customer_id + '"]').click()
         expect(page.locator('#sharedTradeSelectedName')).to_have_text('Fictional Shared Customer')
+        self._complete_stage('CUSTOMER_SELECT')
+        self._enter_stage('DRAFT_SAVE')
         page.locator('#saveSharedTradeDraft').click()
+        self._complete_stage('DRAFT_SAVE')
+        self._enter_stage('OFFER_VISIBLE')
         expect(page.locator('#sharedTradeOffer')).to_be_visible()
+        self._complete_stage('OFFER_VISIBLE')
+        self._enter_stage('CONTROLS_READY')
         expect(page.locator('#refreshSharedTrade')).to_be_enabled()
         for kind in ('cash', 'credit'):
             expect(page.locator('[name=sharedTradeOfferType][value=' + kind + ']')).not_to_be_checked()
         expect(page.locator('#acceptSharedTrade')).to_be_disabled()
+        self._complete_stage('CONTROLS_READY')
         return receipt, page
 
     def choose_and_consent(self, page, kind):

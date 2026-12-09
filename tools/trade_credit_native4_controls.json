@@ -45,12 +45,12 @@
     {
       "path": "tools/trade_credit_native4_inputs.json",
       "bytes": 20119,
-      "sha256": "304a7139aa3629dc146701514a375568ba353a3c9ee5a76b6d9dd1c974ce6ed5"
+      "sha256": "7c9300642656b307147e3f4c4a035372603e01b52f73d8265c2b62232b192752"
     },
     {
       "path": "tools/trade_credit_native4_runtime.py",
-      "bytes": 44769,
-      "sha256": "001ba32fe60ed1dd0e7945ce3b7445156171f7418bf5f608f892b5890f67f992"
+      "bytes": 46221,
+      "sha256": "4c22cb52b44e444f29ee31055e0fdb3ff25d80ca9f4c33baf4c14486cc55fea9"
     }
   ]
 }

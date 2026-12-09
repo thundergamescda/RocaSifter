@@ -608,8 +608,8 @@
     },
     {
       "path": "tools/trade_customer_credit_browser_cases.py",
-      "bytes": 22473,
-      "sha256": "68acc3ee35f27810a63bab06d67526cc1961655058bf5fb18988655177d342a3"
+      "bytes": 24473,
+      "sha256": "70ee06a453280e499665d0e96618cdb07b3b0ee70616b5c3d895140445eb5300"
     }
   ]
 }

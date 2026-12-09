@@ -2,9 +2,9 @@
   "format": "stock-and-sleeve:trade-credit-native4-root-grant:v1",
   "execution_hold": null,
   "host_execution_admitted": true,
-  "source_manifest_sha256": "a4c3647b40482902ffe70f2e4f7ad2f065b87ac0bd1f2756b862dd28a812f807",
-  "source_review_sha256": "8254ebc465cba4ed09b83f856282d6676b60fe2db94644c6aa047bc64b8c7bbe",
-  "runtime_source_review_sha256": "8254ebc465cba4ed09b83f856282d6676b60fe2db94644c6aa047bc64b8c7bbe",
-  "node_api_scope_sha256": "021ccc76d4dc998aaa264ed252c499c16d1e9ea7ee3f65f5ba2d70cbad7e6791",
+  "source_manifest_sha256": "f6a4214f58cd331278820ac53018e8918409aa60482bc47d21e751dac28b05cd",
+  "source_review_sha256": "adb117a8a0050cfa8f89d5ff2141a303de57cfe54557d652d916deaa585f1c79",
+  "runtime_source_review_sha256": "adb117a8a0050cfa8f89d5ff2141a303de57cfe54557d652d916deaa585f1c79",
+  "node_api_scope_sha256": "70c60c7e410604d3314bbbcbc19470cabec0b5de9cdee28ad254043fbe542866",
   "foundation_scope": "fresh-github-ubuntu24-trade-credit-native4-functional-only"
 }

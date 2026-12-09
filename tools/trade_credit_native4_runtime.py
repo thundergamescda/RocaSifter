@@ -30,6 +30,10 @@ EXPECTED_IDS = ('TCUI01', 'TCUI02', 'TCUI03', 'TCUI04')
 EXPECTED_CALLBACKS = ('trade_credit_lost_reply_and_history',
     'cash_agreement_has_zero_credit_payment_or_stock',
     'keyed_correction_restart_two_origins', 'readonly_redemption_return_history')
+EXPECTED_STAGES = ('INIT', 'FIXTURE_STARTUP', 'NATIVE_STARTUP', 'RECEIPT_CREATE',
+    'MANAGER_RELOAD', 'HISTORY_OPEN', 'HISTORY_ROW_SELECT', 'PICKER_CONFIRM',
+    'TRADE_DIALOG', 'TAG_INPUT', 'TAG_CREATE', 'CLAIM_FACTS',
+    'CUSTOMER_SELECT', 'DRAFT_SAVE', 'OFFER_VISIBLE', 'CONTROLS_READY')
 REPORTS = frozenset('trade-credit-native4-' + name + '.json' for name in (
     'summary', 'cases', 'source-before', 'source-after', 'foundation', 'mappings',
     'driver', 'network', 'test-log'))
@@ -454,17 +458,22 @@ def run_cases(module, browser, network, rows, events):
             and tuple(callback.__name__ for _, callback in module.CASES) == EXPECTED_CALLBACKS
             and all(callback is module.__dict__[name] for (_, callback), name
                     in zip(module.CASES, EXPECTED_CALLBACKS)), 'TC4_LITERAL_CALLBACK_SELECTION')
+    require(type(module.STAGE_IDS) is tuple and module.STAGE_IDS == EXPECTED_STAGES,
+            'TC4_LITERAL_STAGE_SELECTION')
     require(type(rows) is list and type(events) is list and not rows and not events,
             'TC4_CALLER_OWNED_PARTIAL_RECORDS')
     for ident, callback in module.CASES:
         fixture, ctx, boundary = module.OwnedTradeCreditStations(), None, None
         row = {'id': ident, 'status': 'FAIL', 'started': time.perf_counter(),
                'stop': None, 'cleanup_complete': False, 'real_pages_closed': False,
-               'owned_server_threads_stopped': False}
+                'owned_server_threads_stopped': False,
+                'last_stage_entered': 'INIT', 'last_stage_completed': None}
         events.append({'id': ident, 'event': 'RUNNING'})
         network.begin(ident)
         try:
+            row['last_stage_entered'] = 'FIXTURE_STARTUP'
             fixture.__enter__()
+            row['last_stage_completed'] = 'FIXTURE_STARTUP'
             boundary = RequestBoundary(ident, fixture)
             class ObservedJourney(module.NativeJourney):
                 def _route(self, route):
@@ -477,6 +486,7 @@ def run_cases(module, browser, network, rows, events):
                     if allowed:
                         return super()._route(route)
                     route.abort()
+            row['last_stage_entered'] = 'NATIVE_STARTUP'
             ctx = ObservedJourney(browser, fixture)
             row['evidence'] = callback(ctx)
             require(type(row['evidence']) is dict and not boundary.denials, 'TC4_CALLBACK_EVIDENCE_AND_REQUESTS')
@@ -508,6 +518,17 @@ def run_cases(module, browser, network, rows, events):
             if ctx is not None:
                 row.update(native_response_ledger=copy.deepcopy(ctx.responses),
                            browser_errors=copy.deepcopy(ctx.errors), external_attempts=copy.deepcopy(ctx.external))
+            try:
+                entered = ctx.last_stage_entered if ctx is not None else row['last_stage_entered']
+                completed = ctx.last_stage_completed if ctx is not None else row['last_stage_completed']
+                require(type(entered) is str and entered in EXPECTED_STAGES
+                        and (completed is None or type(completed) is str and completed in EXPECTED_STAGES),
+                        'TC4_FIXED_STAGE_EVIDENCE')
+                row.update(last_stage_entered=entered, last_stage_completed=completed)
+            except BaseException:
+                # Unknown values are never exported; preserve the primary failure.
+                row['status'] = 'FAIL'
+                row['stage_evidence_error_code'] = 'TC4_FIXED_STAGE_EVIDENCE'
             row['request_boundary'] = {'requests': boundary.rows, 'denials': boundary.denials} if boundary else None
             if (not row['cleanup_complete'] or not row['real_pages_closed']
                     or not row['owned_server_threads_stopped'] or boundary is None or boundary.denials):

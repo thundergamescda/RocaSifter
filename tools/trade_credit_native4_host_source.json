@@ -46,17 +46,17 @@
     {
       "path": "tools/trade_credit_native4_inputs.json",
       "bytes": 20119,
-      "sha256": "304a7139aa3629dc146701514a375568ba353a3c9ee5a76b6d9dd1c974ce6ed5"
+      "sha256": "7c9300642656b307147e3f4c4a035372603e01b52f73d8265c2b62232b192752"
     },
     {
       "path": "tools/trade_credit_native4_runtime.py",
-      "bytes": 44769,
-      "sha256": "001ba32fe60ed1dd0e7945ce3b7445156171f7418bf5f608f892b5890f67f992"
+      "bytes": 46221,
+      "sha256": "4c22cb52b44e444f29ee31055e0fdb3ff25d80ca9f4c33baf4c14486cc55fea9"
     },
     {
       "path": "tools/trade_credit_native4_controls.json",
       "bytes": 1933,
-      "sha256": "1995fed7ec2b4f3ed3ca1e9f2a276477e9d3160a682c79993442ac34a3a558a0"
+      "sha256": "6c397c4b044e66d280115488bcacd41105576f5dfaa4e7bac59b95e06f313111"
     },
     {
       "path": "tools/trade_customer_credit_fixture.py",
@@ -65,8 +65,8 @@
     },
     {
       "path": "tools/trade_customer_credit_browser_cases.py",
-      "bytes": 22473,
-      "sha256": "68acc3ee35f27810a63bab06d67526cc1961655058bf5fb18988655177d342a3"
+      "bytes": 24473,
+      "sha256": "70ee06a453280e499665d0e96618cdb07b3b0ee70616b5c3d895140445eb5300"
     }
   ]
 }
