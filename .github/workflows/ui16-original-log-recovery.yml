@@ -1,13 +1,13 @@
-name: Recover original UI16 job log 142262959433
-run-name: Recover existing public log 142262959433 without rerunning tests
+name: Recover original UI16 job log 148163815476
+run-name: Recover existing public log 148163815476 without rerunning tests
 on:
   push:
     branches:
-      - 'stock-sleeve-ui16-log-recovery-46536282928-*'
+      - 'stock-sleeve-ui16-log-recovery-48263746240-*'
 permissions:
   actions: read
 concurrency:
-  group: fixed-log-recovery-142262959433
+  group: fixed-log-recovery-148163815476
   cancel-in-progress: false
 jobs:
   fetch:
@@ -48,9 +48,9 @@ jobs:
           from urllib.parse import urlsplit
           
           REPOSITORY = 'thundergamescda/RocaSifter'
-          RUN_ID = 46536282928
-          JOB_ID = 142262959433
-          HEAD_SHA = 'caf57ad8f9220fd6cf58d065210ca49ca2b3fb2d'
+          RUN_ID = 48263746240
+          JOB_ID = 148163815476
+          HEAD_SHA = 'd63d69fcbbd2aac7a06e9c958bb0098c79c3fb5d'
           MAX_ORIGINAL = 16777216
           MAX_GZIP = 16777216
           CHUNK = 1048576
@@ -162,10 +162,10 @@ jobs:
               base = '/repos/' + REPOSITORY + '/actions/'
               run = json.loads(fetch('api.github.com', base + 'runs/' + str(RUN_ID), api_headers))
               need(run['id'] == RUN_ID and run['run_attempt'] == 1 and run['head_sha'] == HEAD_SHA
-                   and run['status'] == 'completed' and run['conclusion'] == 'failure', 'RECOVERY_ORIGINAL_RUN')
+                   and run['status'] == 'completed' and run['conclusion'] == 'success', 'RECOVERY_ORIGINAL_RUN')
               job = json.loads(fetch('api.github.com', base + 'jobs/' + str(JOB_ID), api_headers))
               need(job['id'] == JOB_ID and job['run_id'] == RUN_ID and job['head_sha'] == HEAD_SHA
-                   and job['status'] == 'completed' and job['conclusion'] == 'failure', 'RECOVERY_ORIGINAL_JOB')
+                   and job['status'] == 'completed' and job['conclusion'] == 'success', 'RECOVERY_ORIGINAL_JOB')
               location = fetch('api.github.com', base + 'jobs/' + str(JOB_ID) + '/logs',
                                api_headers, redirect=True)
               parts = urlsplit(location)
@@ -264,7 +264,7 @@ jobs:
         id: upload
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # official v7.0.0
         with:
-          name: fixed-public-log-142262959433-${{ github.run_id }}
+          name: fixed-public-log-148163815476-${{ github.run_id }}
           path: ${{ steps.fetch.outputs.chunk_directory }}
           if-no-files-found: error
           overwrite: false
@@ -371,9 +371,9 @@ jobs:
                                     'only_existing_public_job_log'}, 'RECOVERY_MANIFEST_FIELDS')
               need(manifest['format'] == 'stock-and-sleeve:fixed-public-job-log-recovery:v1'
                    and manifest['repository'] == 'thundergamescda/RocaSifter'
-                   and manifest['original_run_id'] == 46536282928 and manifest['original_attempt'] == 1
-                   and manifest['original_job_id'] == 142262959433
-                   and manifest['original_head_sha'] == 'caf57ad8f9220fd6cf58d065210ca49ca2b3fb2d'
+                   and manifest['original_run_id'] == 48263746240 and manifest['original_attempt'] == 1
+                   and manifest['original_job_id'] == 148163815476
+                   and manifest['original_head_sha'] == 'd63d69fcbbd2aac7a06e9c958bb0098c79c3fb5d'
                    and manifest['test_rerun'] is False
                    and manifest['credential_forwarded_to_storage'] is False
                    and manifest['only_existing_public_job_log'] is True
