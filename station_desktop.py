@@ -254,6 +254,192 @@ def _stop_installed(installation):
     raise NativeEntryError('NATIVE_STOP_TIMEOUT')
 
 
+def _native_update_outcome(outcome):
+    """Report a finite transaction result, never infer readiness from selection."""
+    messages = {
+        'COMMITTED_UNSTARTED': 'The update is installed. Open the workspace shortcut when you are ready. It has not been restarted.',
+        'RECOVERED_COMMITTED': 'The completed update has been recovered. Open the workspace shortcut when you are ready.',
+        'RECOVERED_OLD': 'The previous release has been recovered. Your saved workspace was kept. It has not been restarted.',
+        'ROLLED_BACK_UNSTARTED': 'The unstarted update was rolled back. Open the workspace shortcut when you are ready.',
+        'NO_CHANGE': 'No update was installed. Your current workspace was kept.',
+    }
+    status = getattr(outcome, 'status', None)
+    if status not in messages or type(getattr(outcome, 'committed', None)) is not bool:
+        raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+    if outcome.committed != (status in {'COMMITTED_UNSTARTED', 'RECOVERED_COMMITTED'}):
+        raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+    message(messages[status])
+    return 0
+
+
+def _native_workspace_choice():
+    """Ordinary launcher choice, used only with enabled publisher policy."""
+    import tkinter as tk
+    from tkinter import ttk
+    root = tk.Tk()
+    root.title('Stock & Sleeve workspace')
+    root.resizable(False, False)
+    choice = {'value': 'cancel'}
+    frame = ttk.Frame(root, padding=20)
+    frame.grid()
+    ttk.Label(frame, text='Open this workspace or install an offline update.').grid(
+        row=0, column=0, columnspan=3, sticky='w', pady=(0, 12))
+
+    def select(value):
+        choice['value'] = value
+        root.destroy()
+
+    start = ttk.Button(frame, text='Start workspace', underline=0,
+                       command=lambda: select('start'))
+    update = ttk.Button(frame, text='Update workspace', underline=0,
+                        command=lambda: select('update'))
+    cancel = ttk.Button(frame, text='Not now', underline=0,
+                        command=lambda: select('cancel'))
+    for column, button in enumerate((start, update, cancel)):
+        button.grid(row=1, column=column, padx=4)
+    root.bind('<Alt-s>', lambda event: start.invoke())
+    root.bind('<Alt-u>', lambda event: update.invoke())
+    root.bind('<Alt-n>', lambda event: cancel.invoke())
+    root.bind('<Escape>', lambda event: cancel.invoke())
+    root.protocol('WM_DELETE_WINDOW', lambda: select('cancel'))
+    start.focus_set()
+    try:
+        root.mainloop()
+    finally:
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+    return choice['value']
+
+
+def _native_update_ui(startup):
+    """Select trusted offline inputs and consent before any updater gate."""
+    import station_native_update as native_update
+    if not native_update.publisher_enabled():
+        message('Updates aren’t available for this installation yet.')
+        return 2
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+    root = tk.Tk()
+    root.title('Stock & Sleeve update')
+    root.resizable(False, False)
+    action = {'value': 'cancel'}
+    frame = ttk.Frame(root, padding=20)
+    frame.grid()
+    ttk.Label(frame, text='Your saved workspace stays in place.\n'
+              'An update will stop this workspace after accepted work finishes.').grid(
+        row=0, column=0, columnspan=3, sticky='w', pady=(0, 12))
+
+    def select(value):
+        action['value'] = value
+        root.quit()
+
+    for row, (label, value) in enumerate((
+            ('Choose offline update', 'update'),
+            ('Recover interrupted update', 'recover'),
+            ('Roll back an unstarted update', 'rollback'),
+            ('Not now', 'cancel')), start=1):
+        ttk.Button(frame, text=label, command=lambda selected=value: select(selected)).grid(
+            row=row, column=0, sticky='ew', pady=3)
+    root.protocol('WM_DELETE_WINDOW', lambda: select('cancel'))
+    try:
+        root.mainloop()
+        selected = action['value']
+        if selected == 'cancel':
+            return 2
+        if selected == 'update':
+            archive = filedialog.askopenfilename(parent=root, title='Choose the offline update package',
+                                                 filetypes=[('Stock & Sleeve package', '*.zip')])
+            if not archive:
+                return 2
+            descriptor = filedialog.askopenfilename(parent=root, title='Choose the update release description',
+                                                    filetypes=[('Release description', '*.json')])
+            if not descriptor:
+                return 2
+            preview = native_update.preview_offline_update(startup, Path(archive), Path(descriptor))
+            text = ('Workspace: ' + preview.workspace_label + '\n\n'
+                    + 'Current release: ' + preview.current_version + '\n'
+                    + 'New release: ' + preview.candidate_version + '\n\n'
+                    + 'Close this workspace’s browser windows before continuing. '
+                    'Leave its background service running; the update will stop it after accepted work finishes. '
+                    'Install this update for the same workspace? Saved work stays in place. '
+                    'The workspace will not restart automatically.')
+            if not messagebox.askyesno('Install workspace update', text, parent=root):
+                return 2
+            outcome = native_update.perform_update(preview, consent=True)
+        elif selected == 'recover':
+            if not messagebox.askyesno('Recover interrupted update',
+                    'Close this workspace’s browser windows before continuing. Recover this workspace’s interrupted update? The workspace will not restart automatically.',
+                    parent=root):
+                return 2
+            outcome = native_update.recover_update(startup, consent=True)
+        elif selected == 'rollback':
+            if not messagebox.askyesno('Roll back unstarted update',
+                    'Close this workspace’s browser windows before continuing. Return to the retained release only if this update has never opened the workspace? '
+                    'Saved work will not be restored or replaced. The workspace will not restart automatically.',
+                    parent=root):
+                return 2
+            outcome = native_update.rollback_unstarted(startup, consent=True)
+        else:
+            raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+        return _native_update_outcome(outcome)
+    except Exception:
+        message('Stock & Sleeve could not finish this update. Your saved workspace was kept. '
+                'Do not replace or remove its files. Use this update window to recover an interrupted update.',
+                error=True)
+        return 1
+    finally:
+        root.destroy()
+
+
+def _native_update_for_installation(installation):
+    import station_native_update as native_update
+    if not native_update.publisher_enabled():
+        message('Updates aren’t available for this installation yet.')
+        return 2
+    startup = native_update.classify_startup(
+        record_path=installation.record_path, profile=installation.profile,
+        running_executable=Path(sys.executable))
+    if startup.kind != 'managed':
+        message('Updates aren’t available for this installation yet.')
+        return 2
+    return _native_update_ui(startup)
+
+
+def _prepare_native_startup(installation):
+    """Read-only classification precedes every desktop log/profile/Core effect."""
+    import station_native_update as native_update
+    raw_profile = os.environ.get('ROCA_DATA_HOME')
+    profile = _absolute_entry_path(raw_profile) if raw_profile is not None else None
+    startup = native_update.classify_startup(
+        record_path=installation.record_path if installation is not None else None,
+        profile=profile, running_executable=Path(sys.executable))
+    if startup.kind == 'legacy':
+        return None, None
+    if startup.kind != 'managed':
+        raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+    # A Stop request never impersonates a startup or takes the updater's gate.
+    if '--stop' in sys.argv[1:]:
+        return _stop_installed(native_update.selected_installation(startup)), None
+    if native_update.publisher_enabled():
+        choice = _native_workspace_choice()
+        if choice == 'cancel':
+            return 2, None
+        if choice == 'update':
+            return _native_update_ui(startup), None
+        if choice != 'start':
+            raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+    capability = native_update.acquire_startup(startup)
+    try:
+        active = native_update.begin_admission(capability)
+        for key, value in _validated_environment(active).items():
+            os.environ[key] = value
+        return None, capability
+    except BaseException:
+        capability.close()
+        raise
+
 def _native_entry(arguments):
     """Return (exit_code, install) before any core import; None code continues."""
     arguments = list(arguments)
@@ -263,7 +449,7 @@ def _native_entry(arguments):
         if '--installed-record' in arguments:
             if (len(arguments) not in (2, 3) or arguments[0] != '--installed-record'
                     or arguments[1].startswith('--')
-                    or len(arguments) == 3 and arguments[2] != '--stop'):
+                    or len(arguments) == 3 and arguments[2] not in ('--stop', '--update')):
                 return 2, None
             record = _absolute_entry_path(arguments[1])
             import station_installer as installer
@@ -272,7 +458,9 @@ def _native_entry(arguments):
             for key, value in environment.items():
                 os.environ[key] = value
             if len(arguments) == 3:
-                return _stop_installed(installation), None
+                if arguments[2] == '--stop':
+                    return _stop_installed(installation), None
+                return _native_update_for_installation(installation), None
             return None, installation
         if '--install' in arguments:
             if (len(arguments) not in (1, 2) or arguments[0] != '--install'
@@ -319,6 +507,135 @@ def _native_entry(arguments):
         return _native_entry_failure(installer, error)
 
 
+def _is_native_gui_error(error):
+    if isinstance(error, NativeEntryError):
+        return True
+    try:
+        from station_native_update import NativeUpdateError
+        return isinstance(error, NativeUpdateError)
+    except (ImportError, AttributeError):
+        return False
+
+
+def _native_gui_failure(error):
+    """Fixed consumer boundary for guard failures, including before log setup."""
+    text = ('Stock & Sleeve could not open this workspace safely. Keep its saved files '
+            'unchanged and use its installed shortcut or recovery window.')
+    try:
+        import station_native_update as native_update
+        if isinstance(error, native_update.NativeUpdateError):
+            text = native_update.safe_message(error)
+    except Exception:
+        pass
+    try:
+        message(text, error=True)
+    except Exception:
+        pass
+    return 1
+
+def _reject_managed_ancestor(path):
+    """Read-only, bounded refusal even for malformed or partial managed markers."""
+    roots = (path.absolute(), path.resolve(strict=False))
+    for root in roots:
+        ancestors = (root, *root.parents)
+        if len(ancestors) > 128:
+            raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+        for ancestor in ancestors:
+            if any(os.path.lexists(ancestor / name) for name in (
+                    'native-install.json', 'native-update-capability.json',
+                    'active-release.json', 'NativeInstall.json',
+                    'station_data/update.lock')):
+                raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+
+
+def _guard_fresh_initializer():
+    # A missing/invalid profile still follows the genuine initializer's existing
+    # refusal contract. No new profile or fallback is invented here.
+    raw_profile = os.environ.get('ROCA_DATA_HOME')
+    if raw_profile is not None:
+        _reject_managed_ancestor(_absolute_entry_path(raw_profile))
+
+
+def _diagnostic_destination(path, startup, native_update):
+    requested = path.absolute()
+    _reject_managed_ancestor(requested)
+    parent = requested.parent.resolve(strict=True)
+    destination = parent / requested.name
+    _reject_managed_ancestor(destination)
+    if startup.kind == 'managed':
+        active = native_update.selected_installation(startup)
+        origin = startup.origin.installation
+        # Protect all native profiles/receipts and both original/current program
+        # namespaces, not only files in this currently selected workspace.
+        protected = (origin.profile.parent.parent,
+                     origin.program.parent.parent.parent,
+                     active.program.parent.parent.parent)
+        for root in protected:
+            boundary = root.resolve(strict=False)
+            if destination == boundary or boundary in destination.parents:
+                raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+    if os.path.lexists(destination):
+        raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
+    return destination
+
+
+def _native_self_check(arguments):
+    """Noninteractive diagnostics: serialize managed reads, never admit startup."""
+    import argparse
+    import json
+    import station_native_update as native_update
+    parser = argparse.ArgumentParser(description='Read-only Stock & Sleeve desktop readiness check')
+    parser.add_argument('--self-check', action='store_true')
+    parser.add_argument('--report', type=Path, help='Exclusively create a safe report outside workspace/application folders')
+    args = parser.parse_args(arguments)
+    capability = None
+    try:
+        raw_profile = os.environ.get('ROCA_DATA_HOME')
+        profile = _absolute_entry_path(raw_profile) if raw_profile is not None else None
+        options = {'profile': profile, 'running_executable': Path(sys.executable)}
+        startup = native_update.classify_startup(**options)
+        if startup.kind == 'managed':
+            capability = native_update.acquire_startup(startup)
+            # Revalidate the actual selected image while the existing descriptor
+            # is held. Do NOT call begin_admission or write a sticky marker.
+            startup = native_update.classify_startup(**options)
+            if startup.kind != 'managed':
+                raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+            native_update.selected_installation(startup)
+        elif startup.kind != 'legacy':
+            raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+        destination = (_diagnostic_destination(args.report, startup, native_update)
+                       if args.report is not None else None)
+        from station_diagnostics import readiness
+        try:
+            report = readiness()
+        except RuntimeError as exc:
+            message('Stock & Sleeve could not verify this pilot.\n\n' + str(exc), error=True)
+            return 1
+        content = json.dumps(report, indent=2)
+        if destination is not None:
+            # Exclusive create never truncates or follows an existing final link.
+            # No parent mkdir, replacement, cleanup or partial overwrite.
+            with destination.open('x', encoding='utf-8') as stream:
+                stream.write(content + '\n')
+        elif sys.stdout is not None:
+            print(content)
+        return 0 if report['ready'] else 1
+    except (OSError, NativeEntryError):
+        message('Stock & Sleeve could not save this diagnostic report. Choose a new file outside the application and workspace folders.',
+                error=True)
+        return 1
+    except Exception:
+        return _native_entry_failure()[0]
+    finally:
+        if capability is not None:
+            try:
+                capability.close()
+            except Exception as error:
+                # Keep an adverse primary adverse; cleanup can never return success.
+                # The ordinary fixed GUI boundary also protects windowed diagnostics.
+                return _native_gui_failure(error)
+
 def main():
     # Explicit installer-only new-profile mode is noninteractive and never
     # upgrades an existing profile. Its completion file is the installer ACK.
@@ -326,6 +643,7 @@ def main():
         if sys.argv[1:] != ['--initialize-new-pilot-profile']:
             return 2
         try:
+            _guard_fresh_initializer()
             from station_pilot_provision import initialize_new_pilot
             initialize_new_pilot()
         except Exception:
@@ -334,26 +652,50 @@ def main():
     entry_code, installation = _native_entry(sys.argv[1:])
     if entry_code is not None:
         return entry_code
-    # Check mode exits before logging, store initialization, migrations or networking.
+    # Read-only diagnostics hold the existing managed gate without startup admission.
     if '--self-check' in sys.argv[1:]:
-        import argparse
-        import json
-        from station_diagnostics import readiness
-        parser = argparse.ArgumentParser(description='Read-only Stock & Sleeve desktop readiness check')
-        parser.add_argument('--self-check', action='store_true')
-        parser.add_argument('--report', type=Path, help='Write the safe JSON report to this file')
-        args = parser.parse_args()
+        return _native_self_check(sys.argv[1:])
+    capability = None
+    try:
         try:
-            report = readiness()
-        except RuntimeError as exc:
-            message('Stock & Sleeve could not verify this pilot.\n\n' + str(exc), error=True)
-            return 1
-        content = json.dumps(report, indent=2)
-        if args.report:
-            args.report.write_text(content + '\n', encoding='utf-8')
-        elif sys.stdout is not None:
-            print(content)
-        return 0 if report['ready'] else 1
+            startup_code, capability = _prepare_native_startup(installation)
+        except Exception:
+            return _native_entry_failure()[0]
+        if startup_code is not None:
+            return startup_code
+        return _main_admitted(capability)
+    except Exception as error:
+        return _native_gui_failure(error)
+    finally:
+        if capability is not None:
+            try:
+                capability.close()
+            except Exception as error:
+                return _native_gui_failure(error)
+
+
+def _verify_native_entry_admission(capability):
+    """Even the private worker refuses forged/absent managed admission."""
+    import station_native_update as native_update
+    raw_profile = os.environ.get('ROCA_DATA_HOME')
+    profile = _absolute_entry_path(raw_profile) if raw_profile is not None else None
+    if capability is None:
+        startup = native_update.classify_startup(
+            profile=profile, running_executable=Path(sys.executable))
+        if startup.kind != 'legacy':
+            raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+        return
+    if profile is None:
+        raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+    installation = native_update.verify_admission_capability(
+        capability, profile=profile, running_executable=Path(sys.executable))
+    for key, value in _validated_environment(installation).items():
+        if os.environ.get(key) != value:
+            raise NativeEntryError('NATIVE_ENTRY_ENVIRONMENT')
+
+
+def _main_admitted(capability):
+    _verify_native_entry_admission(capability)
     from station_paths import resolve_paths
     log_path = None
     logger = logging.getLogger('roca.desktop')
@@ -373,8 +715,14 @@ def main():
             if '--stop' in sys.argv[1:]:
                 stop_station(core)
             else:
-                core.launch_desktop_station(reuse_existing=True)
+                if capability is None:
+                    core.launch_desktop_station(reuse_existing=True)
+                else:
+                    core.launch_desktop_station(reuse_existing=True,
+                                                _native_admission=capability)
     except Exception as exc:
+        if _is_native_gui_error(exc):
+            return _native_gui_failure(exc)
         logger.exception('Roca desktop launcher could not complete')
         detail = str(exc)+'\n\n' if isinstance(exc, RuntimeError) else ''
         guidance = (f'Check {log_path} for details. ' if log_path else

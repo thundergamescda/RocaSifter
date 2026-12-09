@@ -123,6 +123,30 @@ class ValidatedInstall:
 
 
 @dataclass(frozen=True)
+class ValidatedOrigin:
+    """Immutable original installation evidence; not active-image authority."""
+    installation: ValidatedInstall
+    record_raw: bytes
+    receipt_raw: bytes
+    package_raw: bytes
+    manifest_raw: bytes
+
+    @property
+    def record(self):
+        value = _record_shape(_object(self.record_raw, 16384))
+        value['shortcuts'] = tuple(MappingProxyType(dict(row)) for row in value['shortcuts'])
+        return MappingProxyType(value)
+
+    @property
+    def shortcuts(self):
+        return self.record['shortcuts']
+
+    @property
+    def record_sha256(self):
+        return _digest_bytes(self.record_raw)
+
+
+@dataclass(frozen=True)
 class InstallOutcome:
     record_path: Path
     receipt_path: Path
@@ -231,17 +255,39 @@ def _stamp(info):
             info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+def _file_views_match(before, opened, finished, after):
+    # CPython Windows path stat adds suffix execute bits and exposes birthtime
+    # as ctime; descriptor stat has attribute mode and metadata ChangeTime.
+    # Preserve every original field within each API, never normalize an ID.
+    try:
+        if (not all(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                    for info in (before, opened, finished, after))
+                or _stamp(before) != _stamp(after)
+                or _stamp(opened) != _stamp(finished)):
+            return False
+        fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+                  'st_mtime_ns', 'st_ctime_ns')
+        if os.name == 'nt':
+            fields = ('st_dev', 'st_ino', 'st_nlink', 'st_size',
+                      'st_mtime_ns', 'st_birthtime_ns')
+        return all(getattr(before, field) == getattr(info, field)
+                   for field in fields for info in (opened, finished, after))
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def _read(path, limit):
     _ancestors(path)
     before = _normal(path, directory=False)
     if not 0 < before.st_size <= limit:
         _fail('INSTALL_METADATA_INVALID')
     with path.open('rb') as stream:
-        if _stamp(os.fstat(stream.fileno())) != _stamp(before):
+        opened = os.fstat(stream.fileno())
+        if not _file_views_match(before, opened, opened, before):
             _fail('INSTALL_PATH_INVALID')
         raw = stream.read(limit + 1)
-        after = os.fstat(stream.fileno())
-    if len(raw) != before.st_size or _stamp(after) != _stamp(before) or _stamp(_normal(path, directory=False)) != _stamp(before):
+        finished = os.fstat(stream.fileno())
+    if len(raw) != before.st_size or not _file_views_match(before, opened, finished, _normal(path, directory=False)):
         _fail('INSTALL_PATH_INVALID')
     return raw
 
@@ -253,15 +299,16 @@ def _hash_file(path):
     hashed = hashlib.sha256()
     total = 0
     with path.open('rb') as stream:
-        if _stamp(os.fstat(stream.fileno())) != _stamp(before):
+        opened = os.fstat(stream.fileno())
+        if not _file_views_match(before, opened, opened, before):
             _fail('INSTALL_PATH_INVALID')
         while chunk := stream.read(1024 * 1024):
             total += len(chunk)
             if total > MAX_FILE_BYTES:
                 _fail('INSTALL_PAYLOAD_INVALID')
             hashed.update(chunk)
-        after = os.fstat(stream.fileno())
-    if total != before.st_size or _stamp(after) != _stamp(before) or _stamp(_normal(path, directory=False)) != _stamp(before):
+        finished = os.fstat(stream.fileno())
+    if total != before.st_size or not _file_views_match(before, opened, finished, _normal(path, directory=False)):
         _fail('INSTALL_PATH_INVALID')
     return hashed.hexdigest(), total
 
@@ -461,8 +508,8 @@ def _successful_receipt(raw, record_raw, record):
     return value
 
 
-def validate_installed_record(record_path, running_executable):
-    """Read-only path/program binding. Does not create or assert current auth state."""
+def validate_native_origin(record_path):
+    """Validate the immutable origin without substituting a current EXE or writing."""
     if os.name != 'nt' or getattr(sys, 'frozen', False) is not True:
         _fail('INSTALL_COMPILED_REQUIRED')
     from station_windows_shell import known_folders
@@ -480,8 +527,7 @@ def validate_installed_record(record_path, running_executable):
     version_root = _absolute(folders.local_app_data) / 'Programs' / 'StockAndSleeve' / value['tag']
     program = version_root / 'StockAndSleeve' / 'StockAndSleeve.exe'
     if (record_path != profile / RECORD_NAME or _absolute(value['program']) != program
-            or _absolute(value['profile']) != profile or _absolute(running_executable) != program
-            or _absolute(sys.executable) != program):
+            or _absolute(value['profile']) != profile):
         _fail('INSTALL_RECORD_INVALID')
     receipt_root = _absolute(folders.local_app_data) / 'StockAndSleeve' / 'InstallReceipts'
     if (receipt_root / (value['transaction_id'] + '-failure.json')).exists():
@@ -505,8 +551,27 @@ def validate_installed_record(record_path, running_executable):
     _verify_program(program.parent, _manifest(manifest_raw), value['build_id'])
     _ancestors(profile)
     _normal(profile, directory=True)
-    return ValidatedInstall(record_path, program, profile, value['port'], value['build_id'],
-                            value['tag'], value['workspace_label'])
+    installation = ValidatedInstall(record_path, program, profile, value['port'], value['build_id'],
+                                    value['tag'], value['workspace_label'])
+    return ValidatedOrigin(installation, record_raw, receipt_raw, package_raw, manifest_raw)
+
+def validate_installed_record(record_path, running_executable):
+    """Bind the actual process to the selected release, preserving origin evidence."""
+    if os.name != 'nt' or getattr(sys, 'frozen', False) is not True:
+        _fail('INSTALL_COMPILED_REQUIRED')
+    import station_native_update as native_update
+    try:
+        startup = native_update.classify_startup(record_path=record_path,
+                                                running_executable=running_executable)
+        installation = native_update.selected_installation(startup)
+    except native_update.NativeUpdateError:
+        _fail('INSTALL_RECORD_INVALID')
+    if (type(installation) is not ValidatedInstall
+            or _absolute(running_executable) != installation.program
+            or _absolute(sys.executable) != installation.program):
+        _fail('INSTALL_RECORD_INVALID')
+    return installation
+
 
 
 def _path_budget(path, limit=258):
@@ -557,7 +622,8 @@ class _OwnedFiles:
             row = [target, (info.st_dev, info.st_ino), None]
             self.files.append(row)
             with source.open('rb') as original:
-                if _stamp(os.fstat(original.fileno())) != _stamp(before):
+                opened = os.fstat(original.fileno())
+                if not _file_views_match(before, opened, opened, before):
                     _fail('INSTALL_COPY_FAILED')
                 while chunk := original.read(1024 * 1024):
                     total += len(chunk)
@@ -565,11 +631,12 @@ class _OwnedFiles:
                         _fail('INSTALL_COPY_FAILED')
                     output.write(chunk)
                     hashed.update(chunk)
-                if _stamp(os.fstat(original.fileno())) != _stamp(before):
+                finished = os.fstat(original.fileno())
+                if not _file_views_match(before, opened, finished, before):
                     _fail('INSTALL_COPY_FAILED')
             output.flush()
             os.fsync(output.fileno())
-        if total != before.st_size or hashed.hexdigest() != expected or _stamp(_normal(source, directory=False)) != _stamp(before):
+        if total != before.st_size or hashed.hexdigest() != expected or not _file_views_match(before, opened, finished, _normal(source, directory=False)):
             _fail('INSTALL_COPY_FAILED')
         row[2] = expected
         if _hash_file(target)[0] != expected:
@@ -862,6 +929,10 @@ class InstallTransaction:
         receipts.write(staging, raw)
         if successful:
             _successful_receipt(raw, self.record_raw, _record_shape(_object(self.record_raw, 16384)))
+            # The original receipt remains immutable. Fresh gate/control
+            # provisioning must finish before its success is made visible.
+            import station_native_update as native_update
+            native_update._provision_fresh(self, self.record_raw, raw)
             # Point of no destructive rollback. A user can launch as soon as
             # this complete receipt is atomically visible. Any later failure
             # keeps the program/profile/links and records an adverse sidecar.

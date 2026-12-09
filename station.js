@@ -239,7 +239,7 @@ async function quitStation(){
   window.stationStopping=true;clearInterval(pollTimer);clearTimeout(saveTimer);clearTimeout(priceResearchTimer);window.dispatchEvent(new Event('station-stopping'));
   const dialog=document.createElement('dialog');dialog.id='quitStatusDialog';dialog.className='modal confirm-modal';
   const title=document.createElement('h2');title.textContent='Finishing your work…';
-  const detail=document.createElement('p');detail.textContent='Wait while accepted operations finish. Your saved batches and settings are kept.';
+  const detail=document.createElement('p');detail.textContent='You can close this workspace window now. Work already accepted will finish before the app stops.';
   dialog.append(title,detail);dialog.addEventListener('cancel',e=>e.preventDefault());document.body.append(dialog);dialog.showModal();
   for(let check=0;check<60;check++){
    await new Promise(resolve=>setTimeout(resolve,500));

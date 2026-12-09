@@ -630,75 +630,237 @@ from station_server import make_handler
 RocaStationHandler = make_handler(sys.modules[__name__])
 
 
-def open_station_browser(url):
+def open_station_browser(url, *, _native_launch_observer=None):
     from station_browser import open_station_browser as open_profile_browser
+    options = {'lexical_data_home': os.environ.get('ROCA_DATA_HOME') or DATA_DIR}
+    if _native_launch_observer is not None:
+        options['_native_launch_observer'] = _native_launch_observer
     return open_profile_browser(url, data_home=DATA_DIR, resources_directory=APP_DIR,
         program_directory=os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else APP_DIR,
-        lexical_data_home=os.environ.get('ROCA_DATA_HOME') or DATA_DIR)
+        **options)
 
 
-def launch_desktop_station(reuse_existing=False):
-    from roca_update import update_in_progress
-    if update_in_progress(APP_DIR) or update_in_progress(os.path.dirname(SETTINGS_FILE)):
-        raise RuntimeError('Roca is being updated. Wait for the updater to finish; it will reopen the app for you.')
-    from station_runtime import RuntimeControl, current_build, drain_station_work, read_runtime, running_status
-    url = f"http://127.0.0.1:{PORT}"
-    # Bind before opening Chrome so another installation cannot serve this window.
+def _finish_native_browser_observer(observer):
+    if observer is None:
+        return
     try:
-        server = HTTPServer(("127.0.0.1", PORT), RocaStationHandler)
-    except OSError as exc:
-        if reuse_existing:
-            # Allow a simultaneous first launch to finish initializing its runtime file.
-            import time
-            for _ in range(20):
-                record = read_runtime(sys.modules[__name__])
-                status = running_status(record) if record and record['port'] == PORT else None
-                if status:
-                    if status.get('stopping'):
-                        raise RuntimeError("Roca is stopping. Wait for it to finish before starting again.") from exc
-                    if status['version'] != APP_VERSION:
-                        raise RuntimeError("An older Roca version is running. Use Stop Roca from its folder first.") from exc
-                    if status.get('build')!=current_build(sys.modules[__name__]):
-                        raise RuntimeError('A different Stock & Sleeve build is already running. Use Quit app in that window, then open your desktop icon again.') from exc
-                    if not open_station_browser(url):
-                        raise RuntimeError("Install Google Chrome, then start Roca again.") from exc
-                    return
-                time.sleep(.1)
-        raise RuntimeError(f"Cannot start Roca {APP_VERSION}: port {PORT} is already in use. "
-                           "Use Stop Roca from the running station's folder, or close the older Roca/Python "
-                           "console window, then try again.") from exc
-    control = None
-    try:
-        from station_service import StationService
-        server.station = StationService(sys.modules[__name__])
-        control = server.runtime_control = RuntimeControl(server, sys.modules[__name__])
-        server.station.start_watcher()
-        server.station.pricing.start()
-        print(f"Stock & Sleeve release {APP_VERSION} | {os.path.abspath(__file__)}")
-        print(f"Station running at: {url}")
-        print("Use Quit app to shut down. Closing the window leaves the station running.")
-        if not open_station_browser(url):
-            if reuse_existing:
-                raise RuntimeError("Chrome could not be launched. Install Google Chrome, then restart Roca.")
-            print("Chrome could not be launched. Install Google Chrome or paste the station address "
-                  "into Chrome manually. Edge will not be opened.")
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            print("\nShutting down station.")
+        observer.seal()
+    except Exception:
+        # Missing or failed original evidence keeps updates ineligible.
+        pass
     finally:
-        if control:
-            control.stopping.set()
-        if hasattr(server, 'station'):
-            server.station.stop_event.set()
-            drain_station_work(server.station)
-            if server.station.watcher:
-                server.station.watcher.join(timeout=5)
-            if server.station.pricing.worker:
-                server.station.pricing.worker.join(timeout=5)
-        server.server_close()
-        if control:
-            control.close()
+        try:
+            observer.close()
+        except Exception:
+            pass
+
+
+def _finish_native_runtime_custody(observer, control, server, primary=None):
+    """Keep the original job/gate through runtime and bound-socket teardown."""
+    failure = primary
+    actions = []
+    if observer is not None:
+        actions.append(observer.finish_runtime)
+    if control is not None:
+        actions.append(control.close)
+    actions.append(server.server_close)
+    if observer is not None:
+        actions.append(observer.close)
+    for action in actions:
+        try:
+            action()
+        except BaseException as error:
+            if failure is None:
+                failure = error
+            else:
+                try:
+                    failure.add_note('Workspace shutdown also needs attention.')
+                except Exception:
+                    pass
+    if failure is not None and failure is not primary:
+        raise failure
+
+
+def _native_browser_launch(url, capability, runtime_record):
+    """Managed creation is contained before it can run; no Popen fallback."""
+    if capability is None:
+        return open_station_browser(url), None
+    import station_native_update as native_update
+    observer = native_update.browser_observer(capability, runtime_record)
+    try:
+        return open_station_browser(url, _native_launch_observer=observer), observer
+    except BaseException:
+        _finish_native_browser_observer(observer)
+        raise
+
+
+def _close_native_capability(capability, primary=None):
+    """Keep adverse primary identity; successful exit is not a cleanup waiver."""
+    if isinstance(primary, SystemExit):
+        code = primary.code
+        if code is None or code is False or (type(code) is int and code == 0):
+            primary = None
+    try:
+        capability.close()
+    except BaseException:
+        if primary is None:
+            raise
+        try:
+            primary.add_note('Workspace shutdown also needs attention.')
+        except Exception:
+            pass
+
+
+def _native_core_startup(capability=None):
+    """Classify every direct launch; only an owned original object skips acquire."""
+    from pathlib import Path
+    import station_native_update as native_update
+    profile = Path(SETTINGS_FILE).parent
+
+    def match_profile(installation):
+        if (profile.resolve() != installation.profile
+                or Path(DATA_DIR).resolve() != installation.profile
+                or PORT != installation.port):
+            raise RuntimeError('The selected workspace profile or port does not match this installation.')
+
+    if capability is not None:
+        installation = native_update.verify_admission_capability(
+            capability, profile=profile, running_executable=Path(sys.executable))
+        try:
+            match_profile(installation)
+            return capability
+        except BaseException:
+            _close_native_capability(capability, sys.exception())
+            raise
+    startup = native_update.classify_startup(
+        profile=profile, running_executable=Path(sys.executable))
+    if startup.kind == 'legacy':
+        return None
+    if startup.kind != 'managed':
+        raise RuntimeError('The workspace startup classification is invalid.')
+    # Reject a poisoned profile/port before admission can write its sticky marker.
+    match_profile(native_update.selected_installation(startup))
+    owned = native_update.acquire_startup(startup)
+    try:
+        installation = native_update.begin_admission(owned)
+        match_profile(installation)
+        return owned
+    except BaseException:
+        _close_native_capability(owned, sys.exception())
+        raise
+
+def launch_desktop_station(reuse_existing=False, *, _native_admission=None):
+    import station_native_update as native_update
+    capability = _native_core_startup(_native_admission)
+    try:
+        if capability is None:
+            # Only the classifier's positive genuine-legacy result reaches this probe.
+            from roca_update import update_in_progress
+            if update_in_progress(APP_DIR) or update_in_progress(os.path.dirname(SETTINGS_FILE)):
+                raise RuntimeError('Roca is being updated. Wait for the updater to finish; it will reopen the app for you.')
+        from station_runtime import RuntimeControl, current_build, drain_station_work, read_runtime, running_status
+        url = f"http://127.0.0.1:{PORT}"
+        # Bind before opening Chrome so another installation cannot serve this window.
+        try:
+            server = HTTPServer(("127.0.0.1", PORT), RocaStationHandler)
+        except OSError as exc:
+            if reuse_existing:
+                # Allow a simultaneous first launch to finish initializing its runtime file.
+                import time
+                for _ in range(20):
+                    record = read_runtime(sys.modules[__name__])
+                    status = running_status(record) if record and record['port'] == PORT else None
+                    if status:
+                        if status.get('stopping'):
+                            raise RuntimeError("Roca is stopping. Wait for it to finish before starting again.") from exc
+                        if status['version'] != APP_VERSION:
+                            raise RuntimeError("An older Roca version is running. Use Stop Roca from its folder first.") from exc
+                        if status.get('build')!=current_build(sys.modules[__name__]):
+                            raise RuntimeError('A different Stock & Sleeve build is already running. Use Quit app in that window, then open your desktop icon again.') from exc
+                        opened, reused_observer = _native_browser_launch(url, capability, record)
+                        try:
+                            if not opened:
+                                raise RuntimeError("Install Google Chrome, then start Roca again.") from exc
+                        finally:
+                            _finish_native_browser_observer(reused_observer)
+                        if capability is not None:
+                            native_update.complete_admission(capability, record, reused=True)
+                        return
+                    time.sleep(.1)
+            raise RuntimeError(f"Cannot start Roca {APP_VERSION}: port {PORT} is already in use. "
+                               "Use Stop Roca from the running station's folder, or close the older Roca/Python "
+                               "console window, then try again.") from exc
+        control = None
+        browser_observer = None
+        primary_error = None
+        try:
+            from station_service import StationService
+            server.station = StationService(sys.modules[__name__])
+            control = server.runtime_control = RuntimeControl(server, sys.modules[__name__])
+            server.station.start_watcher()
+            server.station.pricing.start()
+            print(f"Stock & Sleeve release {APP_VERSION} | {os.path.abspath(__file__)}")
+            print(f"Station running at: {url}")
+            print("Use Quit app to shut down. Closing the window leaves the station running.")
+            if capability is None:
+                opened, browser_observer = _native_browser_launch(url, capability, control.record)
+            else:
+                browser_observer = native_update.browser_observer(
+                    capability, control.record, _runtime_control=control)
+                opened = open_station_browser(url, _native_launch_observer=browser_observer)
+            if not opened:
+                if reuse_existing:
+                    raise RuntimeError("Chrome could not be launched. Install Google Chrome, then restart Roca.")
+                print("Chrome could not be launched. Install Google Chrome or paste the station address "
+                      "into Chrome manually. Edge will not be opened.")
+            if capability is not None:
+                native_update.complete_admission(capability, control.record)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                print("\nShutting down station.")
+        except BaseException as error:
+            primary_error = error
+            raise
+        finally:
+            if capability is not None:
+                try:
+                    if control:
+                        control.stopping.set()
+                    if hasattr(server, 'station'):
+                        server.station.stop_event.set()
+                        drain_station_work(server.station)
+                        if server.station.watcher:
+                            server.station.watcher.join(timeout=5)
+                        if server.station.pricing.worker:
+                            server.station.pricing.worker.join(timeout=5)
+                except BaseException as error:
+                    if primary_error is None:
+                        primary_error = error
+                    else:
+                        try:
+                            primary_error.add_note('Workspace shutdown also needs attention.')
+                        except Exception:
+                            pass
+                _finish_native_runtime_custody(browser_observer, control, server, primary_error)
+                if primary_error is not None:
+                    raise primary_error
+            else:
+                if control:
+                    control.stopping.set()
+                if hasattr(server, 'station'):
+                    server.station.stop_event.set()
+                    drain_station_work(server.station)
+                    if server.station.watcher:
+                        server.station.watcher.join(timeout=5)
+                    if server.station.pricing.worker:
+                        server.station.pricing.worker.join(timeout=5)
+                server.server_close()
+                if control:
+                    control.close()
+    finally:
+        if capability is not None:
+            _close_native_capability(capability, sys.exception())
 
 
 
@@ -730,21 +892,29 @@ def main():
         launch_desktop_station()
         return
 
-    cards = parse_roca_csv(args.csv, target_bin=args.bin, min_price=args.min_price)
-    if not cards:
-        print("[!] No cards matched the specified criteria. Exiting.")
-        sys.exit(0)
+    import station_native_update as native_update
+    capability = _native_core_startup()
+    try:
+        cards = parse_roca_csv(args.csv, target_bin=args.bin, min_price=args.min_price)
+        if not cards:
+            print("[!] No cards matched the specified criteria. Exiting.")
+            sys.exit(0)
 
-    print(f"Found {len(cards)} matching cards.")
-    generate_zebra_pdf_labels(cards, args.pdf_out, layout=args.label_layout, dpi=args.dpi)
-    generate_zebra_zpl(cards, args.zpl_out, layout=args.label_layout, dpi=args.dpi)
+        print(f"Found {len(cards)} matching cards.")
+        generate_zebra_pdf_labels(cards, args.pdf_out, layout=args.label_layout, dpi=args.dpi)
+        generate_zebra_zpl(cards, args.zpl_out, layout=args.label_layout, dpi=args.dpi)
 
-    if not args.dry_run and args.square_token:
-        env = "sandbox" if args.sandbox else "production"
-        result = upload_to_square(cards, args.square_token, environment=env, location_id=args.square_location)
-        if result["errors"]:
-            print("[!] " + "; ".join(result["errors"]), file=sys.stderr)
-            sys.exit(1)
+        if not args.dry_run and args.square_token:
+            env = "sandbox" if args.sandbox else "production"
+            result = upload_to_square(cards, args.square_token, environment=env, location_id=args.square_location)
+            if result["errors"]:
+                print("[!] " + "; ".join(result["errors"]), file=sys.stderr)
+                sys.exit(1)
+        if capability is not None:
+            native_update.complete_cli(capability)
+    finally:
+        if capability is not None:
+            _close_native_capability(capability, sys.exception())
 
 
 if __name__ == "__main__":

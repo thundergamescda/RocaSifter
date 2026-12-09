@@ -145,5 +145,56 @@ class DedicatedBrowserProfileTests(unittest.TestCase):
         self.assertEqual(second.read_bytes(), b'second-inert-source-fixture')
 
 
+    def test_managed_browser_uses_creation_time_owner_factory_without_any_popen(self):
+        from unittest.mock import Mock
+        first, second = self.root / 'first-contained.txt', self.root / 'second-contained.txt'
+        first.write_bytes(b'first-inert')
+        second.write_bytes(b'second-inert')
+        directory = self.plan().data_directory
+        owner = SimpleNamespace(launch=Mock(return_value=object()))
+        with patch.object(browser, '_chrome_candidates', return_value=[str(first), str(second)]), \
+                patch.object(browser, 'prepare_browser_data', return_value=directory), \
+                patch.object(browser.subprocess, 'Popen',
+                             side_effect=AssertionError('NO_UNCONTAINED_POPEN')) as started:
+            self.assertTrue(browser.open_station_browser('http://127.0.0.1:8877',
+                data_home=self.data, resources_directory=self.resources,
+                program_directory=self.program, _native_launch_observer=owner))
+        owner.launch.assert_called_once_with(
+            browser.browser_command(first, 'http://127.0.0.1:8877', directory))
+        started.assert_not_called()
+
+    def test_managed_creation_fault_never_falls_back_retries_or_reports_no_effect(self):
+        from unittest.mock import Mock
+        first, second = self.root / 'first-native-fault.txt', self.root / 'second-native-fault.txt'
+        first.write_bytes(b'first-inert')
+        second.write_bytes(b'second-inert')
+        directory = self.plan().data_directory
+        for fault in (RuntimeError('NU_BROWSER_PARTIAL'), OSError('native creation fault')):
+            owner = SimpleNamespace(launch=Mock(side_effect=fault))
+            with self.subTest(fault=type(fault).__name__), \
+                    patch.object(browser, '_chrome_candidates', return_value=[str(first), str(second)]), \
+                    patch.object(browser, 'prepare_browser_data', return_value=directory), \
+                    patch.object(browser.subprocess, 'Popen') as started:
+                with self.assertRaises(type(fault)):
+                    browser.open_station_browser('http://127.0.0.1:8877',
+                        data_home=self.data, resources_directory=self.resources,
+                        program_directory=self.program, _native_launch_observer=owner)
+            owner.launch.assert_called_once_with(
+                browser.browser_command(first, 'http://127.0.0.1:8877', directory))
+            started.assert_not_called()
+
+    def test_invalid_url_is_rejected_before_managed_factory_profile_or_popen(self):
+        from unittest.mock import Mock
+        owner = SimpleNamespace(launch=Mock())
+        with patch.object(browser, 'prepare_browser_data') as prepare, \
+                patch.object(browser.subprocess, 'Popen') as started:
+            with self.assertRaises(browser.BrowserProfileError):
+                browser.open_station_browser('https://unrelated.invalid/workspace',
+                    data_home=self.data, resources_directory=self.resources,
+                    program_directory=self.program, _native_launch_observer=owner)
+        owner.launch.assert_not_called()
+        prepare.assert_not_called()
+        started.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main()

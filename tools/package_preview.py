@@ -480,6 +480,26 @@ def package_preview(program_directory, output_path, *, source_root=ROOT,
             temporary.unlink()
 
 
+def verify_native_update_bundle(archive_path, descriptor_path):
+    """Verify a detached, publisher-authorized update; never install or publish."""
+    from station_native_update import NativeUpdateError, verify_bundle
+    try:
+        return verify_bundle(archive_path, descriptor_path)
+    except NativeUpdateError:
+        raise PackageError('The native update package could not be verified.') from None
+
+
+def native_update_descriptor_payload(archive_path, *, release_id, sequence, channel,
+                                     not_before, expires_at):
+    """Return unsigned bytes for an external publisher; no key or signing option."""
+    from station_native_update import NativeUpdateError, descriptor_payload_for_archive
+    try:
+        return descriptor_payload_for_archive(archive_path, release_id=release_id,
+            sequence=sequence, channel=channel, not_before=not_before, expires_at=expires_at)
+    except NativeUpdateError:
+        raise PackageError('The native update descriptor could not be prepared.') from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--program-directory', type=Path, required=True)

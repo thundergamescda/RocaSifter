@@ -338,5 +338,395 @@ class InstallerPureContractTests(unittest.TestCase):
                          installer.MESSAGES['INSTALL_NOT_COMMITTED'])
 
 
+class InstallerFileViewContractTests(unittest.TestCase):
+    @staticmethod
+    def view(**changes):
+        import stat
+        fields = dict(st_dev=17, st_ino=29, st_mode=stat.S_IFREG | 0o600,
+            st_nlink=1, st_size=31, st_mtime_ns=1000, st_ctime_ns=2000,
+            st_birthtime_ns=3000, st_file_attributes=0, st_reparse_tag=0)
+        fields.update(changes)
+        return SimpleNamespace(**fields)
+
+    @staticmethod
+    def changed(info, **changes):
+        fields = {name: getattr(info, name) for name in (
+            'st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+            'st_mtime_ns', 'st_ctime_ns', 'st_birthtime_ns',
+            'st_file_attributes', 'st_reparse_tag') if hasattr(info, name)}
+        fields.update(changes)
+        return SimpleNamespace(**fields)
+
+    def test_actual_inert_files_read_hash_and_owned_copy_preserve_bytes(self):
+        from pathlib import Path
+        import tempfile
+        # The .exe is inert fixture text. No process or executable loader is used.
+        with tempfile.TemporaryDirectory(prefix='ss-file-views-') as temporary:
+            root = Path(temporary)
+            for suffix in ('txt', 'exe'):
+                with self.subTest(suffix=suffix):
+                    raw = b'Fictional inert installer fixture: ' + suffix.encode('ascii') + b'\n'
+                    source, target = root / ('source.' + suffix), root / ('copy.' + suffix)
+                    source.write_bytes(raw)
+                    expected = hashlib.sha256(raw).hexdigest()
+                    self.assertEqual(installer._read(source, 4096), raw)
+                    self.assertEqual(installer._hash_file(source), (expected, len(raw)))
+                    owned = installer._OwnedFiles()
+                    owned.copy(source, target, expected)
+                    self.assertEqual(source.read_bytes(), raw)
+                    self.assertEqual(target.read_bytes(), raw)
+                    self.assertEqual(installer._hash_file(target), (expected, len(raw)))
+                    self.assertEqual(len(owned.files), 1)
+                    self.assertEqual(owned.files[0][0], target)
+                    self.assertEqual(owned.files[0][2], expected)
+                    self.assertEqual(source.stat().st_nlink, 1)
+                    self.assertEqual(target.stat().st_nlink, 1)
+
+    def test_file_view_contract_distinguishes_windows_representation_and_identity_drift(self):
+        import stat
+        path = self.view(st_mode=stat.S_IFREG | 0o666, st_ctime_ns=7000)
+        descriptor = self.view(st_mode=stat.S_IFREG | 0o600, st_ctime_ns=9000)
+        # Patch only this pure predicate: no Path, tempfile or OS operation runs
+        # while the synthetic platform name is installed.
+        with patch.object(installer.os, 'name', 'nt'):
+            self.assertTrue(installer._file_views_match(path, descriptor, descriptor, path))
+            self.assertTrue(installer._file_views_match(path, descriptor,
+                self.changed(descriptor), self.changed(path)))
+            changes = {'st_dev': 18, 'st_ino': 30,
+                'st_mode': stat.S_IFREG | 0o640, 'st_nlink': 2, 'st_size': 32,
+                'st_mtime_ns': 1001, 'st_ctime_ns': 9001}
+            for field, value in changes.items():
+                with self.subTest(api='descriptor', field=field):
+                    self.assertFalse(installer._file_views_match(path, descriptor,
+                        self.changed(descriptor, **{field: value}), path))
+                with self.subTest(api='path', field=field):
+                    self.assertFalse(installer._file_views_match(path, descriptor,
+                        descriptor, self.changed(path, **{field: value})))
+            for field, value in {'st_dev': 18, 'st_ino': 30, 'st_nlink': 2,
+                    'st_size': 32, 'st_mtime_ns': 1001, 'st_birthtime_ns': 3001}.items():
+                with self.subTest(common_identity=field):
+                    changed_descriptor = self.changed(descriptor, **{field: value})
+                    self.assertFalse(installer._file_views_match(path, changed_descriptor,
+                        self.changed(changed_descriptor), path))
+            for index in range(4):
+                for field in ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+                        'st_mtime_ns', 'st_ctime_ns', 'st_birthtime_ns'):
+                    with self.subTest(missing_view=index, field=field):
+                        views = [self.changed(path), self.changed(descriptor),
+                            self.changed(descriptor), self.changed(path)]
+                        delattr(views[index], field)
+                        self.assertFalse(installer._file_views_match(*views))
+                with self.subTest(nonregular_view=index):
+                    views = [self.changed(path), self.changed(descriptor),
+                        self.changed(descriptor), self.changed(path)]
+                    views[index].st_mode = stat.S_IFDIR | 0o700
+                    self.assertFalse(installer._file_views_match(*views))
+                with self.subTest(birth_drift_view=index):
+                    views = [self.changed(path), self.changed(descriptor),
+                        self.changed(descriptor), self.changed(path)]
+                    views[index].st_birthtime_ns += 1
+                    self.assertFalse(installer._file_views_match(*views))
+            self.assertFalse(installer._file_views_match(*(self.view(st_nlink=2) for _ in range(4))))
+        with patch.object(installer.os, 'name', 'posix'):
+            self.assertTrue(installer._file_views_match(path, self.changed(path),
+                self.changed(path), self.changed(path)))
+            self.assertFalse(installer._file_views_match(path, descriptor, descriptor, path))
+            for field, value in (('st_mode', stat.S_IFREG | 0o600), ('st_ctime_ns', 9000)):
+                with self.subTest(nonwindows_cross_field=field):
+                    other = self.changed(path, **{field: value})
+                    self.assertFalse(installer._file_views_match(path, other, self.changed(other), path))
+
+    def test_read_hash_and_copy_refuse_changed_or_unsafe_source_views(self):
+        from pathlib import Path
+        import tempfile
+
+        class ObservedSource:
+            def __init__(self, path, unsafe=None):
+                self.path, self.unsafe = path, unsafe
+                self.opened_fd, self.opens = None, 0
+
+            @property
+            def parents(self):
+                return self.path.parents
+
+            def lstat(self):
+                info = self.path.lstat()
+                if self.unsafe == 'hardlink_metadata':
+                    return InstallerFileViewContractTests.changed(info, st_nlink=2)
+                if self.unsafe == 'reparse_metadata':
+                    return InstallerFileViewContractTests.changed(info,
+                        st_reparse_tag=0xA0000003, st_file_attributes=0x400)
+                return info
+
+            def is_symlink(self):
+                return self.path.is_symlink()
+
+            def is_junction(self):
+                return getattr(self.path, 'is_junction', lambda: False)()
+
+            def open(self, *args, **kwargs):
+                stream = self.path.open(*args, **kwargs)
+                self.opened_fd, self.opens = stream.fileno(), self.opens + 1
+                return stream
+
+        with tempfile.TemporaryDirectory(prefix='ss-file-view-fault-') as temporary:
+            root = Path(temporary)
+            source_path = root / 'inert.exe'
+            raw = b'Fictional inert bytes; this file is never executed.\n'
+            source_path.write_bytes(raw)
+            expected = hashlib.sha256(raw).hexdigest()
+            real_fstat, real_normal = installer.os.fstat, installer._normal
+            for operation in ('read', 'hash', 'copy'):
+                for fault in ('descriptor_finished_ctime', 'path_finished_ctime', 'opened_identity'):
+                    with self.subTest(operation=operation, fault=fault):
+                        observed = ObservedSource(source_path)
+                        counters = {'descriptor': 0, 'path': 0}
+
+                        def changed_fstat(fd):
+                            info = real_fstat(fd)
+                            if fd == observed.opened_fd:
+                                counters['descriptor'] += 1
+                                if fault == 'descriptor_finished_ctime' and counters['descriptor'] == 2:
+                                    return self.changed(info, st_ctime_ns=info.st_ctime_ns + 1)
+                                if fault == 'opened_identity' and counters['descriptor'] == 1:
+                                    return self.changed(info, st_ino=info.st_ino + 1)
+                            return info
+
+                        def changed_normal(path, *, directory=None):
+                            info = real_normal(path, directory=directory)
+                            if path is observed and directory is False:
+                                counters['path'] += 1
+                                if fault == 'path_finished_ctime' and counters['path'] == 2:
+                                    return self.changed(info, st_ctime_ns=info.st_ctime_ns + 1)
+                            return info
+
+                        target = root / (operation + '-' + fault + '.txt')
+                        owned = installer._OwnedFiles()
+                        with patch.object(installer.os, 'fstat', side_effect=changed_fstat), \
+                                patch.object(installer, '_normal', side_effect=changed_normal):
+                            with self.assertRaises(installer.InstallerError) as caught:
+                                if operation == 'read':
+                                    installer._read(observed, 4096)
+                                elif operation == 'hash':
+                                    installer._hash_file(observed)
+                                else:
+                                    owned.copy(observed, target, expected)
+                        self.assertEqual(caught.exception.code,
+                            'INSTALL_COPY_FAILED' if operation == 'copy' else 'INSTALL_PATH_INVALID')
+                        self.assertEqual(source_path.read_bytes(), raw)
+                        self.assertEqual(observed.opens, 1)
+                        if operation == 'copy':
+                            self.assertTrue(target.exists())
+                            self.assertEqual(len(owned.files), 1)
+                            self.assertIsNone(owned.files[0][2])
+            for operation in ('read', 'hash', 'copy'):
+                for unsafe in ('hardlink_metadata', 'reparse_metadata'):
+                    with self.subTest(operation=operation, unsafe=unsafe):
+                        observed = ObservedSource(source_path, unsafe)
+                        target = root / (operation + '-' + unsafe + '.txt')
+                        with self.assertRaises(installer.InstallerError) as caught:
+                            if operation == 'read':
+                                installer._read(observed, 4096)
+                            elif operation == 'hash':
+                                installer._hash_file(observed)
+                            else:
+                                installer._OwnedFiles().copy(observed, target, expected)
+                        self.assertEqual(caught.exception.code, 'INSTALL_PATH_INVALID')
+                        self.assertEqual(observed.opens, 0)
+                        self.assertFalse(target.exists())
+                        self.assertEqual(source_path.read_bytes(), raw)
+            target = root / 'wrong-hash-copy.txt'
+            owned = installer._OwnedFiles()
+            with self.assertRaises(installer.InstallerError) as caught:
+                owned.copy(source_path, target, '0' * 64)
+            self.assertEqual(caught.exception.code, 'INSTALL_COPY_FAILED')
+            self.assertEqual(source_path.read_bytes(), raw)
+            self.assertEqual(target.read_bytes(), raw)
+            self.assertIsNone(owned.files[0][2])
+
+
+class NativeUpdateOriginContractTests(unittest.TestCase):
+    """Read-only origin and fresh publication order, with no native process."""
+    @staticmethod
+    def _receipt(value, raw):
+        return encoded({'format': 'stock-and-sleeve.native-install-receipt.v1', 'schema': 1,
+            'transaction_id': value['transaction_id'], 'successful': True, 'stage': 'COMPLETE',
+            'code': None, 'build_id': value['build_id'],
+            'installation_record_sha256': hashlib.sha256(raw).hexdigest(),
+            'initializer': {'started': True, 'pid': 2222, 'waited': True, 'returncode': 0,
+                            'timed_out': False, 'terminated': False},
+            'rollback': {'attempted': False, 'complete': True, 'retained_owned_entries': 0},
+            'profile_path_state': 'normal-directory', 'program_path_state': 'normal-directory',
+            'update_supported': False})
+
+    def _origin_fixture(self):
+        import contextlib
+        import sys
+        class WinPath(PureWindowsPath):
+            def exists(self):
+                return False
+        value = record()
+        package_raw, manifest_raw = encoded(package()), encoded(manifest())
+        value.update(package_metadata_sha256=hashlib.sha256(package_raw).hexdigest(),
+                     program_manifest_sha256=hashlib.sha256(manifest_raw).hexdigest())
+        raw = encoded(value)
+        profile = WinPath(value['profile'])
+        program = WinPath(value['program'])
+        record_path = profile / installer.RECORD_NAME
+        local = WinPath('C:/Users/Fictional/AppData/Local')
+        receipt_path = local / 'StockAndSleeve' / 'InstallReceipts' / (value['transaction_id'] + '.json')
+        data = {str(record_path): raw, str(receipt_path): self._receipt(value, raw),
+                str(program.parent.parent / 'package.json'): package_raw,
+                str(program.parent.parent / 'ProgramSHA256.json'): manifest_raw}
+        reads = []
+        def read(path, limit):
+            reads.append(str(path))
+            result = data[str(path)]
+            if len(result) > limit:
+                raise AssertionError('Fixture exceeded production bound')
+            return result
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(installer, 'os', SimpleNamespace(name='nt')))
+        stack.enter_context(patch.object(installer, 'sys', SimpleNamespace(
+            frozen=True, executable='C:/Fictional/new-release/StockAndSleeve.exe')))
+        stack.enter_context(patch.object(installer, '_absolute', side_effect=lambda p: WinPath(str(p))))
+        stack.enter_context(patch.object(installer, '_read', side_effect=read))
+        stack.enter_context(patch.object(installer, '_ancestors'))
+        stack.enter_context(patch.object(installer, '_normal'))
+        verify = stack.enter_context(patch.object(installer, '_verify_program'))
+        writes = stack.enter_context(patch.object(installer, '_OwnedFiles'))
+        shell = SimpleNamespace(known_folders=lambda: SimpleNamespace(local_app_data=local,
+            desktop=WinPath('C:/Fictional/desktop'), programs=WinPath('C:/Fictional/programs')))
+        stack.enter_context(patch.dict(sys.modules, {'station_windows_shell': shell}))
+        return SimpleNamespace(value=value, raw=raw, profile=profile, program=program,
+            record_path=record_path, receipt_path=receipt_path, data=data, reads=reads,
+            verify=verify, writes=writes, path_type=WinPath)
+
+    def test_immutable_origin_uses_original_receipt_and_program_without_current_image_substitution(self):
+        fixture = self._origin_fixture()
+        before = dict(fixture.data)
+        origin = installer.validate_native_origin(fixture.record_path)
+        self.assertIs(type(origin), installer.ValidatedOrigin)
+        self.assertEqual(origin.record_raw, fixture.raw)
+        self.assertEqual(origin.installation.program, fixture.program)
+        self.assertEqual(origin.installation.profile, fixture.profile)
+        self.assertEqual(origin.record_sha256, hashlib.sha256(fixture.raw).hexdigest())
+        self.assertEqual(len(origin.shortcuts), 4)
+        with self.assertRaises(TypeError):
+            origin.record['profile'] = 'different'
+        with self.assertRaises(TypeError):
+            origin.shortcuts[0]['path'] = 'different'
+        fixture.verify.assert_called_once_with(fixture.program.parent, manifest(), 'a' * 64)
+        fixture.writes.assert_not_called()
+        self.assertEqual(fixture.data, before)
+        bad_receipt = json.loads(fixture.data[str(fixture.receipt_path)])
+        bad_receipt['update_supported'] = True
+        fixture.data[str(fixture.receipt_path)] = encoded(bad_receipt)
+        fixture.verify.reset_mock()
+        with self.assertRaises(installer.InstallerError):
+            installer.validate_native_origin(fixture.record_path)
+        fixture.verify.assert_not_called()
+        fixture.writes.assert_not_called()
+
+    def test_selected_record_requires_both_actual_images_and_retains_original_workspace(self):
+        import sys
+        fixture = self._origin_fixture()
+        selected_program = fixture.path_type('C:/Users/Fictional/AppData/Local/Programs/'
+            'StockAndSleeve/u-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/StockAndSleeve/StockAndSleeve.exe')
+        selected = installer.ValidatedInstall(fixture.record_path, selected_program,
+            fixture.profile, fixture.value['port'], 'd' * 64, fixture.value['tag'],
+            fixture.value['workspace_label'])
+        class UpdateError(RuntimeError):
+            pass
+        module = SimpleNamespace(NativeUpdateError=UpdateError,
+            classify_startup=Mock(return_value=object()),
+            selected_installation=Mock(return_value=selected))
+        with patch.dict(sys.modules, {'station_native_update': module}):
+            with patch.object(installer, 'sys', SimpleNamespace(frozen=True, executable=str(selected_program))):
+                self.assertIs(installer.validate_installed_record(
+                    fixture.record_path, selected_program), selected)
+            for requested, actual in ((fixture.program, selected_program),
+                                      (selected_program, fixture.program),
+                                      (fixture.program, fixture.program)):
+                with self.subTest(requested=str(requested), actual=str(actual)), \
+                        patch.object(installer, 'sys', SimpleNamespace(frozen=True, executable=str(actual))), \
+                        self.assertRaises(installer.InstallerError) as caught:
+                    installer.validate_installed_record(fixture.record_path, requested)
+                self.assertEqual(caught.exception.code, 'INSTALL_RECORD_INVALID')
+            module.classify_startup.side_effect = UpdateError('owned-fixture')
+            with patch.object(installer, 'sys', SimpleNamespace(frozen=True, executable=str(selected_program))), \
+                    self.assertRaises(installer.InstallerError) as caught:
+                installer.validate_installed_record(fixture.record_path, selected_program)
+            self.assertEqual(caught.exception.code, 'INSTALL_RECORD_INVALID')
+        self.assertEqual(selected.profile, fixture.profile)
+        self.assertEqual(selected.port, fixture.value['port'])
+        self.assertEqual(selected.record_path, fixture.record_path)
+        fixture.writes.assert_not_called()
+
+    def test_fresh_gate_provisioning_precedes_original_success_commit_and_fault_keeps_it_unpublished(self):
+        import sys
+        fixture = self._origin_fixture()
+        events, staged = [], {}
+        fixture.data.pop(str(fixture.receipt_path))  # Fresh success is not yet published.
+        class Ledger:
+            def write(self, path, raw):
+                self_path = str(path)
+                if self_path in staged:
+                    raise FileExistsError(self_path)
+                staged[self_path] = raw
+                events.append('receipt-staged')
+            def publish(self, source, destination):
+                if str(destination) in staged:
+                    raise FileExistsError(str(destination))
+                staged[str(destination)] = staged.pop(str(source))
+                events.append('receipt-published')
+        def transaction():
+            result = object.__new__(installer.InstallTransaction)
+            result.txid = fixture.value['transaction_id']
+            result.stage = 'COMPLETE'
+            result.bundle = SimpleNamespace(build_id=fixture.value['build_id'])
+            result.profile = fixture.profile
+            result.version_root = fixture.program.parent.parent
+            result.receipt_path = fixture.receipt_path
+            result.record_raw = fixture.raw
+            result.commit_published = False
+            result.child = {'started': True, 'pid': 2222, 'waited': True,
+                            'returncode': 0, 'timed_out': False, 'terminated': False}
+            return result
+        rollback = {'attempted': False, 'complete': True, 'retained_owned_entries': 0}
+        tx = transaction()
+        def provision(original, record_raw, receipt_raw):
+            self.assertIs(original, tx)
+            self.assertEqual(record_raw, fixture.raw)
+            self.assertEqual(installer._successful_receipt(
+                receipt_raw, fixture.raw, fixture.value)['update_supported'], False)
+            self.assertFalse(tx.commit_published)
+            self.assertNotIn(str(tx.receipt_path), staged)
+            events.append('gate-provisioned')
+        module = SimpleNamespace(_provision_fresh=Mock(side_effect=provision))
+        with patch.dict(sys.modules, {'station_native_update': module}), \
+                patch.object(installer, '_OwnedFiles', return_value=Ledger()), \
+                patch.object(installer, '_presence', return_value='normal-directory'), \
+                patch.object(installer, '_read', side_effect=lambda p, limit: staged[str(p)]):
+            tx._receipt(True, None, rollback)
+        self.assertEqual(events, ['receipt-staged', 'gate-provisioned', 'receipt-published'])
+        self.assertTrue(tx.commit_published)
+        self.assertEqual(fixture.data[str(fixture.record_path)], fixture.raw)
+        events.clear()
+        staged.clear()
+        tx = transaction()
+        module._provision_fresh = Mock(side_effect=RuntimeError('owned-fault'))
+        with patch.dict(sys.modules, {'station_native_update': module}), \
+                patch.object(installer, '_OwnedFiles', return_value=Ledger()), \
+                patch.object(installer, '_presence', return_value='normal-directory'), \
+                self.assertRaises(RuntimeError):
+            tx._receipt(True, None, rollback)
+        self.assertEqual(events, ['receipt-staged'])
+        self.assertFalse(tx.commit_published)
+        self.assertNotIn(str(tx.receipt_path), staged)
+        self.assertEqual(fixture.data[str(fixture.record_path)], fixture.raw)
+
+
 if __name__ == '__main__':
     unittest.main()

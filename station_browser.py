@@ -225,7 +225,7 @@ def _chrome_candidates():
 
 
 def open_station_browser(url, *, data_home, resources_directory, program_directory,
-                         lexical_data_home=None):
+                         lexical_data_home=None, _native_launch_observer=None):
     _validated_url(url)
     directory = None
     for browser_exe in _chrome_candidates():
@@ -233,6 +233,11 @@ def open_station_browser(url, *, data_home, resources_directory, program_directo
             if directory is None:
                 directory = prepare_browser_data(data_home, resources_directory, program_directory,
                                                  lexical_data_home=lexical_data_home)
+            if _native_launch_observer is not None:
+                # The sealed owner creates this process inside its Job at creation.
+                # Unknown managed launch effects propagate; never fall back to Popen.
+                _native_launch_observer.launch(browser_command(browser_exe, url, directory))
+                return True
             try:
                 subprocess.Popen(browser_command(browser_exe, url, directory))
                 return True
