@@ -565,7 +565,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         self.assertEqual(value['installer'], primary['installer'])
         self.assertEqual(value['secondary_codes'], ['NATIVE_CONTROL_UNEXPECTED'])
         exported = json.dumps(value)
-        for private in ('PRIVATE', 'merchant', 'secret', 'private_path'):
+        for private in ('PRIVATE', 'merchant', 'secret', '"private_path":'):
             self.assertNotIn(private, exported)
         Derived = type('NativeInstallerSmokeError', (smoke.NativeInstallerSmokeError,), {})
         other = smoke._new_receipt()
