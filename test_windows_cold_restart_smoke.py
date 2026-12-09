@@ -116,5 +116,54 @@ class ColdRestartControlValidationTests(unittest.TestCase):
         self.assertFalse(cold.dedicated_browser_arguments_match(arguments, url, directory,
                                                                 image.parent))
 
+    def test_control_diagnostic_projects_only_fixed_enums_without_exception_text_or_paths(self):
+        poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=fixture-private-value'
+        known = cold.provision.FrozenCLISmokeError('NORMAL_OWNED_PATH_REQUIRED')
+        known.args = (poison,)
+        known.path = poison
+        unknown_code = cold.provision.FrozenCLISmokeError(poison)
+        disguised = type('PermissionError', (PermissionError,), {})(poison)
+        helper_subclass = type('FrozenCLISmokeError', (cold.provision.FrozenCLISmokeError,), {})(
+            'NORMAL_OWNED_PATH_REQUIRED')
+        errors = (known, unknown_code, OSError(poison), disguised, helper_subclass, Exception(poison))
+        for error in errors:
+            for stage in ('CHROME_IMAGE_STAT', poison):
+                with self.subTest(known_stage=stage == 'CHROME_IMAGE_STAT'):
+                    value = cold.control_diagnostic(stage, error)
+                    cold.validate_control_diagnostic(value, False)
+                    self.assertEqual(set(value), set(cold.CONTROL_DIAGNOSTIC_FIELDS))
+                    self.assertNotIn(poison, json.dumps(value, sort_keys=True))
+                    if stage == poison:
+                        self.assertIsNone(value['last_entered_stage'])
+                    else:
+                        self.assertEqual(value['last_entered_stage'], 'CHROME_IMAGE_STAT')
+        value = cold.control_diagnostic('CHROME_IMAGE_STAT', known)
+        self.assertEqual(value, {'last_entered_stage': 'CHROME_IMAGE_STAT',
+            'exception_class': 'FrozenCLISmokeError', 'helper_safe_code': 'NORMAL_OWNED_PATH_REQUIRED',
+            'restore_failed': False, 'restore_exception_class': None})
+        self.assertIsNone(cold.control_diagnostic('CHROME_IMAGE_STAT', unknown_code)['helper_safe_code'])
+        self.assertIsNone(cold.control_diagnostic('CHROME_IMAGE_STAT', disguised)['exception_class'])
+        self.assertIsNone(cold.control_diagnostic('CHROME_IMAGE_STAT', helper_subclass)['helper_safe_code'])
+        self.assertIsNone(cold.control_diagnostic('CHROME_IMAGE_STAT', helper_subclass)['exception_class'])
+        unknown_restore = cold.control_diagnostic('CHROME_IMAGE_STAT', known, disguised)
+        self.assertTrue(unknown_restore['restore_failed'])
+        self.assertIsNone(unknown_restore['restore_exception_class'])
+        self.assertEqual(cold.control_diagnostic('CHROME_IMAGE_READ', OSError(poison))['exception_class'],
+                         'OSError')
+        restored = cold.control_diagnostic('CHROME_IMAGE_STAT', known, PermissionError(poison))
+        self.assertTrue(restored['restore_failed'])
+        self.assertEqual(restored['restore_exception_class'], 'PermissionError')
+        self.assertNotIn(poison, json.dumps(restored))
+        for mutation in ({'last_entered_stage': poison}, {'exception_class': poison},
+                {'helper_safe_code': poison}, {'restore_exception_class': poison},
+                {'args': poison}, {'restore_failed': 1}):
+            with self.subTest(diagnostic_keys=sorted(mutation)):
+                with self.assertRaises(cold.ColdRestartSmokeError):
+                    cold.validate_control_diagnostic(dict(value, **mutation), False)
+        cold.validate_control_diagnostic(cold.control_diagnostic('FINAL_RECEIPT'), True)
+        with self.assertRaises(cold.ColdRestartSmokeError):
+            cold.validate_control_diagnostic(value, True)
+
+
 if __name__ == '__main__':
     unittest.main()

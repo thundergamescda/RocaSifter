@@ -601,6 +601,69 @@ if ($TaskRecord.successful) { exit 0 } else { exit 1 }
 MANAGED_SAFE_CODES = frozenset(["ACTUAL_BRANDED_PROGRAM_HTML_REQUIRED","ACTUAL_COMPILED_BUILD_MANIFEST_REQUIRED","ACTUAL_COMPILED_PROGRAM_MAP_REQUIRED","ACTUAL_GOOGLE_OS_TRUST_VERSION_PE_AND_HASH_REQUIRED","ACTUAL_INSTALLED_CHROME_PIN_REQUIRED","ACTUAL_PRIOR_CLI_RECEIPT_PIN_REQUIRED","ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED","AUTH_CONTEXT_HTTP200_REQUIRED","BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED","BROWSER_BIRTH_REQUIRED","CANONICAL_COLD_CONTROL_PATHS_REQUIRED","CANONICAL_PRODUCTION_CHROME_REQUIRED","CANONICAL_PROGRAMFILES_REQUIRED","CLOSED_MANAGED_COLD_INPUT_REQUIRED","CLOSED_OS_PROVIDER_METADATA_REQUIRED","COLD_RESTART_CONTROL_FAILED","COLD_START_RUNTIME_MUST_BE_ABSENT","DEDICATED_BROWSER_AND_HANDLER_SOURCE_BINDING_REQUIRED","EMPTY_PROFILE_NO_QUEUED_WORK_REQUIRED","EMPTY_PROFILE_WATCH_DISABLED_REQUIRED","EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED","EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED","FRESH_DEDICATED_BROWSER_NAMESPACE_REQUIRED","GENUINE_DURABLE_AUTH_CONTEXT_REQUIRED","GENUINE_PRIOR_CLI_PATH_CONTRACT_REQUIRED","GENUINE_RUNTIME_READY_DEADLINE","GENUINE_SIGNED_OUT_LOCAL_SETUP_REQUIRED","GENUINE_STANDARD_PROGRAM_DIRECTORIES_REQUIRED","GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED","LOCAL_SETUP_HTTP200_REQUIRED","LOOPBACK_RESPONSE_BOUND","LOOPBACK_RESPONSE_LENGTH_REQUIRED","MANAGED_COLD_CONTROL_FAILED","MANAGED_COLD_INPUT_PIN_REQUIRED","MANAGED_COLD_JSON_BOUND","NEW_NORMAL_RUNTIME_INSTANCE_REQUIRED","NORMAL_APP_EXITED_BEFORE_READINESS","NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN","NO_PRIOR_RUNTIME_ALLOWED","OBSERVED_ONLY_NOT_A_COMPLETE_CENSUS","OBSERVED_OWNED_BROWSER_DID_NOT_EXIT","ORIGINAL_APP_GRACEFULLY_STOPPED_BROWSER_NOT_CERTIFIED","ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED","ORIGINAL_APP_PROCESS_REQUIRED","ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO","OS_PROVIDER_IMAGE_BOOKENDS_CHANGED","OWNED_BROWSER_MEMBERS_BOUND","OWNED_DATA_PRESERVED","OWNED_DEDICATED_CHROME_WINDOW_REQUIRED","OWNED_PROCESS_FAMILY_BOUND","OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED","OWNED_WINDOW_CLOSE_REQUEST_FAILED","OWNED_WINDOW_IDENTITY_CHANGED","OWN_LISTENER_MUST_CLOSE","OWN_RUNTIME_PROCESS_MUST_EXIT","OWN_RUNTIME_RECORD_REMOVAL_REQUIRED","PREINSTALLED_PRODUCTION_CHROME_REQUIRED","PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED","PRODUCTION_CHROME_MUST_BE_IN_STANDARD_PROGRAMFILES","PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED","PROGRAM_BOOKENDS_CHANGED","PROVIDER_IMAGE_LENGTH_REQUIRED","QUIESCENT_READ_ONLY_DATABASE_CHANGED","QUIESCENT_SQLITE_IMAGE_REQUIRED","REVIEWED_CLOSED_ENVIRONMENT_REQUIRED","REVIEWED_PROVISION_CONTROL_HELPER_REQUIRED","REVIEWED_WINDOWS_PSUTIL_ROLE_REQUIRED","ROCA_STATION_PORT","RUNTIME_ACTUAL_BUILD_PORT_IDENTITY_REQUIRED","RUNTIME_BIRTH_AFTER_OWNED_APP_REQUIRED","RUNTIME_CLOSED_SCHEMA_REQUIRED","RUNTIME_PID_COMPILED_IMAGE_REQUIRED","RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP","SAFE_RECEIPT_BOUND","SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART","SAME_GENUINE_CLI_PROFILE_AND_BUILD_REQUIRED","SIGN_IN_REQUIRED","SS_MANAGED_COLD_INPUT","SS_MANAGED_COLD_INPUT_SHA256","TWO_GENUINE_NORMAL_STARTS_MUST_PASS","WINDOWS_AUTHENTICODE_DEFAULTS"])
 
 
+
+# Fixed metadata only: a stage is the last ENTERED operation, not a completed
+# stage, duration, native receipt or proof of the failing predicate.
+CONTROL_STAGES = frozenset((
+    'ENTRY', 'INPUT_DESCRIPTOR', 'CONTROL_SOURCE', 'CONTROL_PATHS',
+    'CLOSED_ENVIRONMENT', 'PROFILE_HOME_DIRECTORIES', 'PROGRAMFILES_DIRECTORIES',
+    'APP_CONTEXT', 'CHROME_DISCOVERY', 'CHROME_IMAGE_STAT', 'CHROME_IMAGE_READ',
+    'CHROME_IMAGE_LENGTH', 'OS_POWERSHELL_PATH', 'PROVIDER_SCRIPT_WRITE',
+    'METADATA_PROCESS', 'METADATA_WAIT', 'METADATA_READ',
+    'PROVIDER_IMAGE_POSTCHECK', 'PROVIDER_RECEIPT_WRITE', 'NORMAL_APP_CYCLES',
+    'PROVIDER_FINAL_BOOKENDS', 'RESULT_ASSERTIONS', 'RESTORE_CONTEXT',
+    'FINAL_RECEIPT'))
+CONTROL_EXCEPTION_TYPES = {
+    ColdRestartSmokeError: 'ColdRestartSmokeError',
+    provision.FrozenCLISmokeError: 'FrozenCLISmokeError',
+    OSError: 'OSError', FileNotFoundError: 'FileNotFoundError',
+    PermissionError: 'PermissionError', NotADirectoryError: 'NotADirectoryError',
+    FileExistsError: 'FileExistsError', TimeoutError: 'TimeoutError',
+    TypeError: 'TypeError', ValueError: 'ValueError', KeyError: 'KeyError',
+    AttributeError: 'AttributeError', RuntimeError: 'RuntimeError',
+    ImportError: 'ImportError', ModuleNotFoundError: 'ModuleNotFoundError'}
+CONTROL_HELPER_CODES = frozenset((
+    'DUPLICATE_JSON_KEY', 'STRICT_JSON_REQUIRED', 'NORMAL_OWNED_PATH_REQUIRED',
+    'EXPLICIT_LOCAL_ABSOLUTE_PATH_REQUIRED', 'FILE_READ_BOUND',
+    'FILE_READ_BOOKEND_CHANGED'))
+CONTROL_DIAGNOSTIC_FIELDS = frozenset((
+    'last_entered_stage', 'exception_class', 'helper_safe_code',
+    'restore_failed', 'restore_exception_class'))
+
+
+def control_diagnostic(stage, error=None, restore_error=None):
+    # Never inspect text/args/locals/paths or accept a name-only/subclass match.
+    helper_code = None
+    if type(error) is provision.FrozenCLISmokeError:
+        candidate = getattr(error, 'code', None)
+        if type(candidate) is str and candidate in CONTROL_HELPER_CODES:
+            helper_code = candidate
+    return {
+        'last_entered_stage': stage if type(stage) is str and stage in CONTROL_STAGES else None,
+        'exception_class': CONTROL_EXCEPTION_TYPES.get(type(error)),
+        'helper_safe_code': helper_code,
+        'restore_failed': restore_error is not None,
+        'restore_exception_class': CONTROL_EXCEPTION_TYPES.get(type(restore_error))}
+
+
+def validate_control_diagnostic(value, successful):
+    require(type(value) is dict and set(value) == CONTROL_DIAGNOSTIC_FIELDS
+        and type(successful) is bool and type(value['restore_failed']) is bool,
+        'CLOSED_CONTROL_DIAGNOSTIC_REQUIRED')
+    require((value['last_entered_stage'] is None or type(value['last_entered_stage']) is str
+            and value['last_entered_stage'] in CONTROL_STAGES)
+        and all(value[key] is None or type(value[key]) is str
+            and value[key] in CONTROL_EXCEPTION_TYPES.values()
+            for key in ('exception_class', 'restore_exception_class'))
+        and (value['helper_safe_code'] is None or
+            type(value['helper_safe_code']) is str and value['helper_safe_code'] in CONTROL_HELPER_CODES)
+        and (value['helper_safe_code'] is None or value['exception_class'] == 'FrozenCLISmokeError')
+        and (value['restore_failed'] or value['restore_exception_class'] is None),
+        'ENUM_ONLY_CONTROL_DIAGNOSTIC_REQUIRED')
+    require(not successful or value == control_diagnostic('FINAL_RECEIPT'),
+        'SUCCESS_REQUIRES_CLEAN_FINAL_RECEIPT_DIAGNOSTIC')
+    return dict(value)
+
 # NEW CONDITIONAL PROVIDER ROLE. This is invoked only by the managed main below,
 # after a fresh Root scope has admitted the OS trust and preinstalled-Chrome role.
 PROVIDER_FORMAT = 'stock-and-sleeve:chrome-os-provider-metadata:v1'
@@ -681,16 +744,21 @@ def _write_private_json(path, value, bound):
         os.fsync(stream.fileno())
 
 
-def _provider_metadata(chrome, environment, control, output, report):
+def _provider_metadata(chrome, environment, control, output, report, state):
+    state['last_entered_stage'] = 'CHROME_IMAGE_STAT'
     before = _provider_stamp(chrome)
+    state['last_entered_stage'] = 'CHROME_IMAGE_READ'
     raw = provision._read(chrome, 128 * 1024 * 1024)
     digest = hashlib.sha256(raw).hexdigest()
+    state['last_entered_stage'] = 'CHROME_IMAGE_LENGTH'
     require(len(raw) == before[4], 'PROVIDER_IMAGE_LENGTH_REQUIRED')
     del raw
+    state['last_entered_stage'] = 'OS_POWERSHELL_PATH'
     powershell = provision._lexical(environment['SystemRoot']) / (
         'System32/WindowsPowerShell/v1.0/powershell.exe')
     provision._ancestors(powershell.parent)
     provision._normal(powershell)
+    state['last_entered_stage'] = 'PROVIDER_SCRIPT_WRITE'
     script = control / 'chrome-provider-metadata.ps1'
     # Fixed reviewed source, not a shell command assembled from user paths.
     with script.open('x', encoding='utf-8', newline='\n') as stream:
@@ -700,6 +768,7 @@ def _provider_metadata(chrome, environment, control, output, report):
     metadata_path = control / 'chrome-provider-metadata.private.json'
     child_environment = dict(environment, SS_CHROME_PROVIDER_PATH=str(chrome),
         SS_CHROME_PROVIDER_OUTPUT=str(metadata_path))
+    state['last_entered_stage'] = 'METADATA_PROCESS'
     row = {'phase': 'chrome-os-provider-metadata', 'pid_from_Popen': None,
         'wait_completed': False, 'returncode': None, 'timeout': False,
         'direct_child_kill_requested': False, 'metadata_only': True,
@@ -711,6 +780,7 @@ def _provider_metadata(chrome, environment, control, output, report):
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW)
     row['pid_from_Popen'] = process.pid
+    state['last_entered_stage'] = 'METADATA_WAIT'
     try:
         row['returncode'] = process.wait(timeout=90)
         row['wait_completed'] = True
@@ -725,11 +795,14 @@ def _provider_metadata(chrome, environment, control, output, report):
     row['finished'] = time.monotonic()
     require(row['wait_completed'] and not row['timeout'] and row['returncode'] == 0,
             'ORIGINAL_OS_METADATA_CHILD_MUST_COMPLETE_ZERO')
+    state['last_entered_stage'] = 'METADATA_READ'
     metadata = validate_provider_metadata(
         provision._json(provision._read(metadata_path, 16384)), before[4], digest)
+    state['last_entered_stage'] = 'PROVIDER_IMAGE_POSTCHECK'
     require(_provider_stamp(chrome) == before
         and hashlib.sha256(provision._read(chrome, 128 * 1024 * 1024)).hexdigest() == digest,
         'OS_PROVIDER_IMAGE_BOOKENDS_CHANGED')
+    state['last_entered_stage'] = 'PROVIDER_RECEIPT_WRITE'
     _write_private_json(output / 'chrome-provider.json', metadata, 16384)
     report['provider'] = metadata
     return digest, before
@@ -740,10 +813,11 @@ def managed_main():
     # ROOT. No source is injected into the compiled app or added to sys.path.
     report = {'format': 'stock-and-sleeve:managed-normal-cold-control:v1',
         'successful': False, 'safe_code': 'MANAGED_COLD_CONTROL_FAILED',
-        'metadata_process': None, 'provider': None, 'normal': None,
+        'metadata_process': None, 'provider': None, 'normal': None, 'diagnostic': None,
         'complete_process_census': False, 'owned_work_preserved': True,
         'private_URL_token_or_payload_exported': False}
     output = None
+    state = {'last_entered_stage': 'ENTRY'}
     previous_cwd, previous_environment = Path.cwd(), dict(os.environ)
     try:
         require(sys.platform == 'win32' and os.name == 'nt'
@@ -753,6 +827,7 @@ def managed_main():
             and len(sys.argv) == 1 and not sys.flags.isolated
             and sys.flags.dont_write_bytecode and sys.flags.no_user_site,
             'EXACT_REVIEWED_VENV_MODULE_ENTRY_REQUIRED')
+        state['last_entered_stage'] = 'INPUT_DESCRIPTOR'
         descriptor = provision._lexical(os.environ['SS_MANAGED_COLD_INPUT'])
         provision._ancestors(descriptor.parent)
         input_raw = provision._read(descriptor, 512 * 1024)
@@ -766,6 +841,7 @@ def managed_main():
         require(type(data) is dict and set(data) == keys
             and data['format'] == 'stock-and-sleeve:managed-normal-cold-input:v1',
             'CLOSED_MANAGED_COLD_INPUT_REQUIRED')
+        state['last_entered_stage'] = 'CONTROL_SOURCE'
         project = provision._lexical(data['project_root'])
         provision._ancestors(project)
         module = Path(__file__).resolve(strict=True)
@@ -780,6 +856,7 @@ def managed_main():
             and hashlib.sha256(provision._read(module, 128 * 1024)).hexdigest()
                 == data['control_source_sha256'],
             'ACTUAL_REVIEWED_VENV_CONTROL_SOURCE_REQUIRED')
+        state['last_entered_stage'] = 'CONTROL_PATHS'
         profile = provision._lexical(data['profile_path'])
         program = provision._lexical(data['program_directory'])
         candidate_output = provision._lexical(data['output_directory'])
@@ -792,10 +869,12 @@ def managed_main():
             and control != candidate_output and not profile.is_relative_to(program),
             'PRIVATE_COLD_WORK_OUTSIDE_PROGRAM_AND_SOURCE_REQUIRED')
         output = candidate_output
+        state['last_entered_stage'] = 'CLOSED_ENVIRONMENT'
         require(type(data['closed_environment']) is dict
             and set(data['closed_environment']) == provision.ENV_KEYS,
             'REVIEWED_CLOSED_ENVIRONMENT_REQUIRED')
         environment = dict(data['closed_environment'])
+        state['last_entered_stage'] = 'PROFILE_HOME_DIRECTORIES'
         for key, value in {'USERPROFILE': profile.parent / 'home',
                 'HOME': profile.parent / 'home',
                 'APPDATA': profile.parent / 'home/AppData/Roaming',
@@ -803,6 +882,7 @@ def managed_main():
                 'TEMP': profile.parent / 'tmp', 'TMP': profile.parent / 'tmp'}.items():
             provision._ancestors(value)
             environment[key] = str(value)
+        state['last_entered_stage'] = 'PROGRAMFILES_DIRECTORIES'
         directories = data['standard_program_directories']
         require(type(directories) is dict
             and set(directories) == {'PROGRAMFILES', 'PROGRAMFILES(X86)'},
@@ -815,26 +895,32 @@ def managed_main():
         environment['ROCA_DATA_HOME'] = str(profile)
         # Match the actual app context before calling its discovery function.
         # The advisory port added by run_cold_restart_smoke is not a discovery input.
+        state['last_entered_stage'] = 'APP_CONTEXT'
         os.chdir(profile.parent)
         os.environ.clear()
         os.environ.update(environment)
+        state['last_entered_stage'] = 'CHROME_DISCOVERY'
         chrome = _production_chrome(directories)
-        chrome_sha, stamp = _provider_metadata(chrome, environment, control, output, report)
+        chrome_sha, stamp = _provider_metadata(chrome, environment, control, output, report, state)
+        state['last_entered_stage'] = 'NORMAL_APP_CYCLES'
         normal = run_cold_restart_smoke(program / 'StockAndSleeve.exe',
             data['program_hashes'], data['build_id'], profile, data['cli_receipt_path'],
             data['cli_receipt_sha256'], chrome, chrome_sha,
             data['closed_environment'], directories)
         report['normal'] = normal
+        state['last_entered_stage'] = 'PROVIDER_FINAL_BOOKENDS'
         require(_production_chrome(directories) == chrome
             and _provider_stamp(chrome) == stamp
             and hashlib.sha256(provision._read(chrome, 128 * 1024 * 1024)).hexdigest() == chrome_sha,
             'PRODUCTION_CHROME_SELECTION_AND_IMAGE_MUST_REMAIN_UNCHANGED')
+        state['last_entered_stage'] = 'RESULT_ASSERTIONS'
         require(normal.get('successful') is True and normal.get('normal_starts_requested') == 2
             and len(normal.get('cycles', [])) == 2
             and all(row.get('successful') is True for row in normal['cycles']),
             'TWO_GENUINE_NORMAL_STARTS_MUST_PASS')
         report.update(successful=True, safe_code='PASS')
     except BaseException as error:
+        report['diagnostic'] = control_diagnostic(state['last_entered_stage'], error)
         if type(error) is ColdRestartSmokeError:
             if type(error.code) is str and error.code in MANAGED_SAFE_CODES:
                 report['safe_code'] = error.code
@@ -842,12 +928,22 @@ def managed_main():
                 report['normal'] = error.receipt
         # Never stringify/serialize generic exceptions, their args or locals.
     finally:
+        state['last_entered_stage'] = 'RESTORE_CONTEXT'
         try:
             os.chdir(previous_cwd)
             os.environ.clear()
             os.environ.update(previous_environment)
-        except BaseException:
-            report.update(successful=False, safe_code='MANAGED_COLD_CONTROL_FAILED')
+        except BaseException as restore_error:
+            report['successful'] = False
+            if report['diagnostic'] is None:
+                report['safe_code'] = 'MANAGED_COLD_CONTROL_FAILED'
+                report['diagnostic'] = control_diagnostic('RESTORE_CONTEXT', restore_error, restore_error)
+            else:
+                # Retain the primary stage/class/code if restoration also fails.
+                report['diagnostic']['restore_failed'] = True
+                report['diagnostic']['restore_exception_class'] = CONTROL_EXCEPTION_TYPES.get(type(restore_error))
+    if report['diagnostic'] is None:
+        report['diagnostic'] = control_diagnostic('FINAL_RECEIPT')
     if output is not None:
         try:
             _write_private_json(output / 'normal-cold-control.json', report, 32768)
