@@ -527,7 +527,7 @@ class NativeManagedAdmissionTests(unittest.TestCase):
         fixture.probe.assert_not_called()
 
     def test_only_positive_legacy_classification_reaches_original_two_update_probes(self):
-        self.api.classify_startup.return_value = SimpleNamespace(kind='legacy')
+        self.startup = SimpleNamespace(kind='legacy')
         with patch('roca_update.update_in_progress', return_value=False) as probe, \
                 patch.object(core, 'HTTPServer', side_effect=OSError('occupied')):
             with self.assertRaisesRegex(RuntimeError, 'already in use'):
