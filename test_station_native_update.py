@@ -583,6 +583,74 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                 self.assert_code('NU_ORIGIN', fixture.startup)
                 self.assertEqual(tree_snapshot(fixture.root), before)
 
+            # Candidate-free detection must not depend on unrelated folders.
+            # All native APIs are replaced before classification; inert owned
+            # records/images and before/after file snapshots retain their roles.
+            import station_windows_shell as shell
+            with InstalledFixture(root / 'startup-local-only') as fixture:
+                legacy_profile = fixture.root / 'legacy-uninstalled-profile'
+                download = fixture.root / 'download' / 'StockAndSleeve.exe'
+                fixture.current_image = download  # Same inert running-image adapter.
+                proxy = SimpleNamespace(**dict(vars(os), name='nt'))
+                def classify(*, record=None, profile=legacy_profile, running=download):
+                    with patch.object(update, 'os', proxy), \
+                            patch.object(update.sys, 'frozen', True, create=True):
+                        return update.classify_startup(record_path=record,
+                            profile=profile, running_executable=running)
+                before = tree_snapshot(fixture.root)
+                with patch.object(shell, 'known_local_app_data', return_value=fixture.local) as local, \
+                        patch.object(shell, 'known_folders',
+                            side_effect=AssertionError('Full folder set is irrelevant to legacy detection')) as full:
+                    value = classify()
+                    self.assertEqual(value.kind, 'legacy')
+                    self.assertIsNone(value.origin)
+                    self.assertEqual(value.profile, legacy_profile)
+                    local.assert_called_once_with()
+                    full.assert_not_called()
+                self.assertFalse(legacy_profile.exists())
+                self.assertEqual(tree_snapshot(fixture.root), before)
+                denied = shell.ShellError('SHELL_KNOWN_FOLDER')
+                with patch.object(shell, 'known_local_app_data', side_effect=denied) as local, \
+                        patch.object(shell, 'known_folders',
+                            side_effect=AssertionError('No full-folder fallback is permitted')) as full:
+                    with self.assertRaises(shell.ShellError) as caught:
+                        classify()
+                    self.assertIs(caught.exception, denied)
+                    local.assert_called_once_with()
+                    full.assert_not_called()
+                self.assertEqual(tree_snapshot(fixture.root), before)
+                uncommitted_program = (fixture.local / 'Programs' / 'StockAndSleeve' /
+                    'uncommitted' / 'StockAndSleeve' / 'StockAndSleeve.exe')
+                uncommitted_profile = fixture.local / 'StockAndSleeve' / 'Profiles' / 'uncommitted'
+                with patch.object(shell, 'known_local_app_data', return_value=fixture.local) as local:
+                    self.assert_code('NU_AMBIGUOUS', lambda: classify(running=uncommitted_program))
+                    self.assert_code('NU_ORIGIN', lambda: classify(profile=uncommitted_profile))
+                    self.assertEqual(local.call_count, 2)
+                self.assertFalse(uncommitted_profile.exists())
+                self.assertEqual(tree_snapshot(fixture.root), before)
+                for marker in ('native-install.json', 'active-release.json', 'native-update-capability.json'):
+                    marked_profile = fixture.root / ('marked-' + marker)
+                    marked_profile.mkdir()
+                    (marked_profile / marker).write_bytes(b'FICTIONAL INVALID MARKER')
+                    marked_before = tree_snapshot(fixture.root)
+                    with patch.object(shell, 'known_local_app_data',
+                            side_effect=AssertionError('Marker must select managed validation')) as local:
+                        self.assert_code('NU_ORIGIN', lambda: classify(profile=marked_profile))
+                        local.assert_not_called()
+                    self.assertEqual(tree_snapshot(fixture.root), marked_before)
+                explicit_before = tree_snapshot(fixture.root)
+                fixture.current_image = fixture.program
+                with patch.object(shell, 'known_local_app_data',
+                        side_effect=AssertionError('Explicit record must retain managed validation')) as local:
+                    self.assert_code('NU_ORIGIN', lambda: classify(
+                        record=fixture.root / 'missing' / 'native-install.json'))
+                    value = classify(record=fixture.record_path,
+                        profile=fixture.profile, running=fixture.program)
+                    self.assertEqual(value.kind, 'managed')
+                    local.assert_not_called()
+                self.assertEqual(tree_snapshot(fixture.root), explicit_before)
+
+
     def test_NU02_real_two_process_gate_orders_keep_original_owner_and_block_new_admission(self):
         import multiprocessing
         import tempfile

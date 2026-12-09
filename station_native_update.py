@@ -425,10 +425,10 @@ def classify_startup(*, record_path=None, profile=None, running_executable=None)
         if any(os.path.lexists(profile_path / name) for name in markers):
             candidate = profile_path / 'native-install.json'
     if candidate is None and os.name == 'nt' and getattr(sys, 'frozen', False) is True:
-        from station_windows_shell import known_folders
-        folders = known_folders()
-        programs = folders.local_app_data / 'Programs/StockAndSleeve'
-        profiles = folders.local_app_data / 'StockAndSleeve/Profiles'
+        from station_windows_shell import known_local_app_data
+        local_app_data = known_local_app_data()
+        programs = local_app_data / 'Programs/StockAndSleeve'
+        profiles = local_app_data / 'StockAndSleeve/Profiles'
         running_absolute = _absolute(running)
         if running_absolute.is_relative_to(programs):
             program_record = running_absolute.parent.parent / 'native-install.json'

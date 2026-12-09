@@ -621,6 +621,28 @@ def known_folders() -> KnownFolders:
         raise ShellError("SHELL_OPERATION_FAILED") from None
 
 
+def _local_app_data_with_adapter(api):
+    # Startup detection consumes only this existing fixed OS folder. Do not
+    # query unrelated Desktop/Programs or weaken the full installer contract.
+    with _Session(api):
+        result, value = api.known_folder("f1b32785-6fba-4fcf-9d55-7b8e7f157091")
+        _ok(result, "SHELL_KNOWN_FOLDER")
+        return _windows_path(
+            value, _KNOWN_FOLDER_UNITS, "SHELL_KNOWN_FOLDER", local=False,
+        )
+
+
+def known_local_app_data() -> Path:
+    """Return only the OS LocalAppData path; never create or infer a fallback."""
+    try:
+        return _local_app_data_with_adapter(_runtime_api())
+    except ShellError:
+        raise
+    except Exception:
+        raise ShellError("SHELL_OPERATION_FAILED") from None
+
+
+
 def create_shortcut(path, *, target, arguments: str, working_directory,
                     icon_path, icon_index: int = 0, description: str,
                     show_command: int = 1) -> ShortcutInfo:

@@ -407,6 +407,82 @@ class NativeBoundaryWithoutNativeCalls(unittest.TestCase):
                 self.assertEqual(freed, [ctypes.addressof(buffer)])
 
 
+    def test_local_app_data_resolver_is_fixed_balanced_and_fail_closed(self):
+        selected = "f1b32785-6fba-4fcf-9d55-7b8e7f157091"
+        poison = "FICTIONAL_PRIVATE C:\\never-export\\profile"
+        for public in (False, True):
+            with self.subTest(public=public):
+                api = FakeAPI()
+                api.folders["local_app_data"] = r"C:\Users\Fictional\Redirected\AppData\Local"
+                original = api.known_folder
+                def only_selected(folder_id):
+                    self.assertEqual(folder_id, selected)
+                    return original(folder_id)
+                api.known_folder = mock.Mock(side_effect=only_selected)
+                with mock.patch.object(shell, "_runtime_api", return_value=api):
+                    actual = (shell.known_local_app_data() if public else
+                              shell._local_app_data_with_adapter(api))
+                self.assertEqual(str(actual), api.folders["local_app_data"])
+                api.known_folder.assert_called_once_with(selected)
+                self.assertEqual(api.events, [
+                    ("initialize",), ("folder", "local_app_data"), ("uninitialize",)])
+                self.assertFalse(any(row[0] in ("create", "query", "save", "load")
+                                     for row in api.events))
+        for result, value in ((0x80004005, poison), (1, ""),
+                (0, ""), (0, r"C:\Users\Fictional\..\not-canonical")):
+            with self.subTest(result=result, empty=value == ""):
+                api = FakeAPI()
+                api.known_folder = mock.Mock(return_value=(result, value))
+                with mock.patch.object(shell, "_runtime_api", return_value=api):
+                    with self.assertRaises(shell.ShellError) as caught:
+                        shell.known_local_app_data()
+                self.assertEqual(caught.exception.code, "SHELL_KNOWN_FOLDER")
+                self.assertNotIn(poison, str(caught.exception))
+                api.known_folder.assert_called_once_with(selected)
+                self.assertEqual(api.events, [("initialize",), ("uninitialize",)])
+        api = FakeAPI()
+        api.initialize_result = 1  # S_FALSE still owns one balanced COM call.
+        with mock.patch.object(shell, "_runtime_api", return_value=api):
+            shell.known_local_app_data()
+        self.assertEqual(api.events.count(("uninitialize",)), 1)
+        api = FakeAPI()
+        api.initialize_result = 0x80010106
+        with mock.patch.object(shell, "_runtime_api", return_value=api):
+            with self.assertRaises(shell.ShellError) as caught:
+                shell.known_local_app_data()
+        self.assertEqual(caught.exception.code, "SHELL_COM_APARTMENT")
+        self.assertEqual(api.events, [("initialize",)])
+        api = FakeAPI()
+        api.cleanup_failures.add("uninitialize")
+        with mock.patch.object(shell, "_runtime_api", return_value=api):
+            with self.assertRaises(shell.ShellError) as caught:
+                shell.known_local_app_data()
+        self.assertEqual(caught.exception.code, "SHELL_COM_CLEANUP")
+        self.assertEqual(api.events.count(("uninitialize",)), 1)
+        original_error = shell.ShellError("SHELL_KNOWN_FOLDER")
+        with mock.patch.object(shell, "_runtime_api", side_effect=original_error):
+            with self.assertRaises(shell.ShellError) as caught:
+                shell.known_local_app_data()
+        self.assertIs(caught.exception, original_error)
+        with mock.patch.object(shell, "_runtime_api", side_effect=OSError(poison)):
+            with self.assertRaises(shell.ShellError) as caught:
+                shell.known_local_app_data()
+        self.assertEqual(str(caught.exception), "SHELL_OPERATION_FAILED")
+        self.assertIsNone(caught.exception.__cause__)
+        with mock.patch.object(shell.sys, "platform", "linux"), \
+                mock.patch.object(shell, "_Win32", side_effect=AssertionError("MUST_NOT_LOAD")):
+            with self.assertRaises(shell.ShellError) as caught:
+                shell.known_local_app_data()
+        self.assertEqual(caught.exception.code, "SHELL_WINDOWS_REQUIRED")
+        with mock.patch.object(shell.sys, "platform", "win32"), \
+                mock.patch.object(shell.threading, "current_thread", return_value=object()), \
+                mock.patch.object(shell, "_Win32", side_effect=AssertionError("MUST_NOT_LOAD")):
+            with self.assertRaises(shell.ShellError) as caught:
+                shell.known_local_app_data()
+        self.assertEqual(caught.exception.code, "SHELL_MAIN_THREAD_REQUIRED")
+
+
+
 # Inert toolkit/SDK doubles below exercise the product mirror's actual gates.
 # They do not prove TkChild native text interoperability on Windows.
 class _TextWidget:
