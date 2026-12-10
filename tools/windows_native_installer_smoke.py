@@ -31,7 +31,7 @@ STOP_TITLE = 'Stock & Sleeve'
 STOP_CONFIRM = ('Save your card edits and close the Stock & Sleeve window before stopping.\n\n'
                 'Stop this installed workspace? Accepted work will finish first.')
 STOP_COMPLETE = 'Stock & Sleeve has stopped. Saved receipts and settings are kept.'
-FORMAT = 'stock-and-sleeve:native-installer-managed-smoke:v1'
+FORMAT = 'stock-and-sleeve:native-installer-managed-smoke:v2'
 HASH = re.compile(r'[a-f0-9]{64}\Z')
 LABEL = re.compile(r'Native QA [a-f0-9]{12}\Z')
 HELPER_PINS = {
@@ -348,6 +348,9 @@ class _Win32:
         self.user.SendInput.restype = wintypes.UINT
         require(ctypes.sizeof(INPUT) == 40, 'WINDOWS_X64_INPUT_ABI_REQUIRED')
         self.input_events = 0
+        self.confirmation_navigation_requested = False
+        self.confirmation_navigation_completed = False
+        self.confirmation_navigation_events = 0
 
     def _pid(self, hwnd):
         pid = wintypes.DWORD()
@@ -397,9 +400,10 @@ class _Win32:
             time.sleep(.1)
         raise NativeInstallerSmokeError('OWNED_WINDOW_DEADLINE')
 
-    def _wait_dialog_focus(self, hwnd, pid, birth, exe):
-        # Observation only: the caller made at most its ONE existing foreground
-        # request. Never repeat activation or input to make a dialog match.
+    def _wait_dialog_focus(self, hwnd, pid, birth, exe, *, allow_confirm_cancel=False):
+        # Observation only: at most the ONE original foreground request was
+        # made before this pass. Post-navigation rejoin never activates again.
+        require(type(allow_confirm_cancel) is bool, 'CLOSED_CONFIRM_FOCUS_ROLE_REQUIRED')
         deadline = time.monotonic() + 2
         for sample in range(21):
             require(self.cold._same(self.ps, pid, birth, exe)
@@ -427,7 +431,7 @@ class _Win32:
                 code = 'STOP_DIALOG_FOCUS_NONBUTTON'
             else:
                 button = self.user.GetDlgCtrlID(focus)
-                if button == 1:
+                if button == 1 or button == 2 and allow_confirm_cancel:
                     ready = True
                     code = 'STOP_DIALOG_READY_DEADLINE'
                 elif button == 2:
@@ -442,16 +446,19 @@ class _Win32:
             time.sleep(.1)
 
 
-
-    def focus(self, hwnd, pid, birth, exe, image_sha, *, dialog=False):
+    def focus(self, hwnd, pid, birth, exe, image_sha, *, dialog=False,
+            confirmation_choice=False, activate=True):
+        require(type(confirmation_choice) is bool and type(activate) is bool
+            and (not confirmation_choice or dialog), 'CLOSED_CONFIRM_FOCUS_ROLE_REQUIRED')
         require(self.cold._same(self.ps, pid, birth, exe) and self._pid(hwnd)[0] == pid,
                 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
         require(digest(self.provision._read(exe, 512 * 1024 * 1024)) == image_sha,
                 'WINDOW_IMAGE_BOOKEND_REQUIRED')
-        if self.user.GetForegroundWindow() != hwnd:
+        if activate and self.user.GetForegroundWindow() != hwnd:
             require(self.user.SetForegroundWindow(hwnd), 'SET_OWNED_FOREGROUND_REQUIRED')
         if dialog:
-            self._wait_dialog_focus(hwnd, pid, birth, exe)
+            self._wait_dialog_focus(hwnd, pid, birth, exe,
+                allow_confirm_cancel=confirmation_choice)
         owner, thread = self._pid(hwnd)
         require(owner == pid and type(thread) is int and thread > 0,
                 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
@@ -461,6 +468,8 @@ class _Win32:
         focus = gui.hwndFocus
         focused = bool(focus and self._pid(focus)[0] == pid
                        and (focus == hwnd or self.user.IsChild(hwnd, focus)))
+        if dialog:
+            require(focused, 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED')
         children = self._enum(hwnd) if dialog else []
         buttons, messages = [], []
         for child in children:
@@ -477,45 +486,86 @@ class _Win32:
             'foreground': self.user.GetForegroundWindow() == hwnd, 'focus_owned': focused,
             'title': self._text(hwnd, 256), 'class_name': self._class(hwnd),
             'button_ids': sorted(buttons)}
+        button = None
         if dialog:
             require(len(messages) == 1, 'EXACT_DIALOG_STATIC_REQUIRED')
-            require(self._class(focus) == 'Button' and self.user.GetDlgCtrlID(focus) == 1,
+            require(self._class(focus) == 'Button', 'FOCUSED_OWNED_IDOK_REQUIRED')
+            button = self.user.GetDlgCtrlID(focus)
+            require(button in ((1, 2) if confirmation_choice else (1,)),
                     'FOCUSED_OWNED_IDOK_REQUIRED')
             value['message'] = messages[0]
         validate_focus(value, pid, birth, image_sha, dialog=dialog)
+        if confirmation_choice:
+            # ID2 is eligible for the sole navigation only under the complete
+            # original confirmation contract, never a title/focus-only match.
+            validate_dialog(value, pid, birth, image_sha, 'confirm')
         require(self.cold._same(self.ps, pid, birth, exe), 'FINAL_KEY_OWNER_REQUIRED')
-        return value
+        return (value, button) if confirmation_choice else value
+
 
     def send(self, hwnd, pid, birth, exe, image_sha, token, *, phase=None):
-        snapshot = self.focus(hwnd, pid, birth, exe, image_sha, dialog=phase is not None)
+        if phase is not None:
+            require(token == ('ENTER',) and phase in ('confirm', 'complete'),
+                    'CLOSED_KEY_TOKEN_REQUIRED')
+        if phase == 'confirm':
+            snapshot, focused_button = self.focus(hwnd, pid, birth, exe, image_sha,
+                dialog=True, confirmation_choice=True)
+        else:
+            snapshot = self.focus(hwnd, pid, birth, exe, image_sha, dialog=phase is not None)
+            focused_button = None
         if phase is not None:
             validate_dialog(snapshot, pid, birth, image_sha, phase)
-        items = []
-        def key(vk, scan=0, flags=0):
-            item = self.input_type()
-            item.type = 1
-            item.ki = self.key_type(vk, scan, flags, 0, 0)
-            items.append(item)
-        if token[0] in ('ALT', 'CTRL'):
-            modifier = 0x12 if token[0] == 'ALT' else 0x11
-            key(modifier); key(ord(token[1])); key(ord(token[1]), flags=2); key(modifier, flags=2)
-        elif token[0] == 'TEXT':
-            require(LABEL.fullmatch(token[1]), 'OWNED_WORKSPACE_LABEL_REQUIRED')
-            raw = token[1].encode('utf-16-le')
-            for offset in range(0, len(raw), 2):
-                unit = int.from_bytes(raw[offset:offset + 2], 'little')
-                key(0, unit, 4); key(0, unit, 4 | 2)
-        else:
-            require(token == ('ENTER',) and phase in ('confirm', 'complete'), 'CLOSED_KEY_TOKEN_REQUIRED')
-            key(0x0D); key(0x0D, flags=2)
-        require(items and self.input_events + len(items) <= 128, 'SENDINPUT_EVENT_BOUND')
-        array = (self.input_type * len(items))(*items)
-        require(self.user.GetForegroundWindow() == hwnd
-            and self.cold._same(self.ps, pid, birth, exe), 'IMMEDIATE_KEY_OWNER_REQUIRED')
-        sent = self.user.SendInput(len(items), array, ctypes.sizeof(self.input_type))
-        self.input_events += int(sent)
-        require(sent == len(items), 'ORIGINAL_SENDINPUT_COMPLETE_REQUIRED')
-        time.sleep(.15)
+
+        def insert(selected, *, navigation=False):
+            items = []
+            def key(vk, scan=0, flags=0):
+                item = self.input_type()
+                item.type = 1
+                item.ki = self.key_type(vk, scan, flags, 0, 0)
+                items.append(item)
+            if navigation:
+                require(phase == 'confirm' and focused_button == 2
+                    and selected == ('SHIFT_TAB',) and not self.confirmation_navigation_requested,
+                    'SINGLE_CONFIRM_NAVIGATION_REQUIRED')
+                key(0x10); key(0x09); key(0x09, flags=2); key(0x10, flags=2)
+            elif selected[0] in ('ALT', 'CTRL'):
+                modifier = 0x12 if selected[0] == 'ALT' else 0x11
+                key(modifier); key(ord(selected[1])); key(ord(selected[1]), flags=2); key(modifier, flags=2)
+            elif selected[0] == 'TEXT':
+                require(LABEL.fullmatch(selected[1]), 'OWNED_WORKSPACE_LABEL_REQUIRED')
+                raw = selected[1].encode('utf-16-le')
+                for offset in range(0, len(raw), 2):
+                    unit = int.from_bytes(raw[offset:offset + 2], 'little')
+                    key(0, unit, 4); key(0, unit, 4 | 2)
+            else:
+                require(selected == ('ENTER',) and phase in ('confirm', 'complete'),
+                        'CLOSED_KEY_TOKEN_REQUIRED')
+                key(0x0D); key(0x0D, flags=2)
+            require(items and self.input_events + len(items) <= 128, 'SENDINPUT_EVENT_BOUND')
+            array = (self.input_type * len(items))(*items)
+            require(self.user.GetForegroundWindow() == hwnd
+                and self.cold._same(self.ps, pid, birth, exe), 'IMMEDIATE_KEY_OWNER_REQUIRED')
+            if navigation:
+                # A throwing API leaves a truthful unknown insertion count.
+                # Completed means four accepted events, not a focus transition.
+                self.confirmation_navigation_requested = True
+                self.confirmation_navigation_events = None
+            sent = self.user.SendInput(len(items), array, ctypes.sizeof(self.input_type))
+            if navigation:
+                self.confirmation_navigation_events = int(sent)
+                self.confirmation_navigation_completed = sent == 4
+            self.input_events += int(sent)
+            require(sent == len(items), 'ORIGINAL_SENDINPUT_COMPLETE_REQUIRED')
+            time.sleep(.15)
+
+        if phase == 'confirm' and focused_button == 2:
+            insert(('SHIFT_TAB',), navigation=True)
+            # No extra SetForeground request. The observed transition must
+            # independently reach IDOK under every original full dialog gate.
+            snapshot = self.focus(hwnd, pid, birth, exe, image_sha, dialog=True, activate=False)
+            validate_dialog(snapshot, pid, birth, image_sha, 'confirm')
+        insert(token)
+
 
     def action(self, hwnd, pid, birth, exe, image_sha, action, label=''):
         for token in action_keys(action, label):
@@ -870,6 +920,8 @@ def _new_receipt():
             'durable_profile_unchanged': False, 'browser_closed': False},
         'stop': {'link_opened': False, 'returned_handle_available': False, 'pid': None, 'birth': None,
             'image_argv_bound': False, 'confirmation_enter_count': 0, 'completion_enter_count': 0,
+            'confirmation_navigation_requested': False, 'confirmation_navigation_completed': False,
+            'confirmation_navigation_events': 0,
             'original_waited': False, 'returncode': None},
         'cleanup': {'handles_closed': False, 'owned_processes_terminal': False,
             'program_profile_links_retained': True, 'staging_retained': True,
@@ -897,6 +949,9 @@ def validate_public_receipt(value, require_pass=False):
             current = value[section][key]
             if type(default) is bool:
                 require(type(current) is bool, 'PUBLIC_BOOLEAN_REQUIRED')
+            elif section == 'stop' and key == 'confirmation_navigation_events':
+                require(current is None or type(current) is int and 0 <= current <= 4,
+                        'PUBLIC_NAVIGATION_EVENT_COUNT_REQUIRED')
             elif type(default) is int:
                 require(type(current) is int and 0 <= current <= 128, 'PUBLIC_COUNT_BOUND')
             elif default is None:
@@ -905,6 +960,14 @@ def validate_public_receipt(value, require_pass=False):
                 else:
                     require(current is None or type(current) is int and current >= 0
                         or key.endswith('birth') and _number(current), 'PUBLIC_PROCESS_SCALAR_REQUIRED')
+    navigation = value['stop']
+    requested = navigation['confirmation_navigation_requested']
+    completed = navigation['confirmation_navigation_completed']
+    inserted = navigation['confirmation_navigation_events']
+    require((requested or not completed and type(inserted) is int and inserted == 0)
+        and (not completed or requested and type(inserted) is int and inserted == 4)
+        and (inserted is not None or requested and not completed and value['successful'] is False),
+        'PUBLIC_NAVIGATION_FACTS_REQUIRED')
     waits = value['runtime']['original_waits']
     require(type(waits) is list and len(waits) <= 2, 'BOUNDED_ORIGINAL_WAITS_REQUIRED')
     for row in waits:
@@ -947,7 +1010,9 @@ def validate_public_receipt(value, require_pass=False):
             and len(actual_identities) == len(waits) and actual_identities == expected_identities,
             'NATIVE_PASS_EXACT_RUNTIME_WAIT_IDENTITIES_REQUIRED')
         require(value['runtime']['opened_original_handles'] == len(waits)
-            and value['installer']['sendinput_events'] == 72
+            and requested == completed and type(inserted) is int
+            and inserted == (4 if completed else 0)
+            and value['installer']['sendinput_events'] == 72 + 4 * int(completed)
             and all(value['installation'][key] is not None for key in
                 ('record_sha256', 'success_receipt_sha256', 'ack_sha256'))
             and value['runtime']['html_sha256'] is not None, 'NATIVE_PASS_IDENTITY_HASH_AND_KEY_COUNTS_REQUIRED')
@@ -1250,6 +1315,9 @@ def run(value, output):
         # destructive rollback. Incomplete owned programs remain recorded.
         if ui is not None:
             receipt['installer']['sendinput_events'] = ui.input_events
+            receipt['stop'].update(confirmation_navigation_requested=ui.confirmation_navigation_requested,
+                confirmation_navigation_completed=ui.confirmation_navigation_completed,
+                confirmation_navigation_events=ui.confirmation_navigation_events)
             receipt['runtime']['opened_original_handles'] = len(registered_runtime_handles)
             _close_owned_handles(ui, shell_handles + registered_runtime_handles, receipt)
         try:

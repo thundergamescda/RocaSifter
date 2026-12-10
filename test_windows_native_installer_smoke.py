@@ -41,10 +41,13 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
         _anonymous_ = ('u',)
         _fields_ = [('type', wintypes.DWORD), ('u', UNION)]
     state = {'clock': 0.0, 'sleeps': [], 'gui_calls': 0, 'foreground_calls': 0,
-             'same_calls': 0, 'events': []}
+             'same_calls': 0, 'events': [], 'batches': [], 'navigation_inserted': False,
+             'post_top_calls': 0}
+    navigation_cases = ('nav_to_ok', 'nav_no_transition', 'nav_throw', 'nav_partial_0', 'nav_partial_1', 'nav_partial_2', 'nav_partial_3', 'post_drift', 'nav_final_unowned_focus', 'nav_post_final_unowned_focus', 'nav_wrong_message', 'nav_wrong_buttons', 'nav_post_wrong_message', 'nav_post_buttons', 'nav_post_foreground_loss', 'nav_post_owner_change', 'nav_post_foreign_pair', 'nav_post_zero_pair', 'nav_post_final_foreign_pair', 'nav_post_final_zero_pair')
     def same(*args):
         state['same_calls'] += 1
-        return not (case == 'owner_change' and state['same_calls'] >= 3)
+        return not ((case == 'owner_change' and state['same_calls'] >= 3)
+            or case == 'nav_post_owner_change' and state['navigation_inserted'])
     def gui_info(thread, output):
         state['gui_calls'] += 1
         state['gui_threads'].append(thread)
@@ -65,21 +68,36 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
             focus = 204
         elif case == 'owner_change':
             focus = 0
+        if case in navigation_cases:
+            focus = 201 if state['navigation_inserted'] else 202
+            if state['navigation_inserted'] and (case == 'nav_no_transition'
+                    or case == 'post_drift' and state['gui_calls'] >= 4):
+                focus = 202
+        if (case == 'nav_final_unowned_focus' and state['gui_calls'] == 2
+                or case == 'nav_post_final_unowned_focus' and state['gui_calls'] == 4):
+            focus = 777
         if case == 'late_ready':
             state['clock'] = 3.0
         ctypes.cast(output, ctypes.POINTER(GUI)).contents.hwndFocus = focus
         return True
     def foreground():
         state['foreground_calls'] += 1
-        if case == 'foreground_loss':
+        if case == 'foreground_loss' or case == 'nav_post_foreground_loss' and state['navigation_inserted']:
             return 0
         if case == 'immediate_loss' and state['foreground_calls'] >= 4:
             return 0
         return 0 if state['foreground_calls'] == 1 else 100
     def send(count, events, size):
-        state['events'].extend((int(item.ki.wVk), int(item.ki.wScan), int(item.ki.dwFlags))
-                               for item in events)
-        return count
+        batch = [(int(item.ki.wVk), int(item.ki.wScan), int(item.ki.dwFlags)) for item in events]
+        state['batches'].append(batch)
+        navigation = batch == [(0x10, 0, 0), (0x09, 0, 0), (0x09, 0, 2), (0x10, 0, 2)]
+        if navigation and case == 'nav_throw':
+            raise OSError('FICTIONAL_PRIVATE_UNOBSERVED_INSERTION')
+        accepted = int(case.rsplit('_', 1)[1]) if navigation and case.startswith('nav_partial_') else count
+        state['events'].extend(batch[:accepted])
+        if navigation and accepted == 4:
+            state['navigation_inserted'] = True
+        return accepted
     def sleep(seconds):
         state['clock'] += seconds
         state['sleeps'].append(seconds)
@@ -90,6 +108,9 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
     ui.provision = SimpleNamespace(_read=Mock(return_value=raw))
     ui.gui_type, ui.key_type, ui.input_type = GUI, KEY, INPUT
     ui.input_events = 0
+    ui.confirmation_navigation_requested = False
+    ui.confirmation_navigation_completed = False
+    ui.confirmation_navigation_events = 0
     ui.user = SimpleNamespace(GetGUIThreadInfo=Mock(side_effect=gui_info),
         GetForegroundWindow=Mock(side_effect=foreground),
         SetForegroundWindow=Mock(return_value=True),
@@ -103,6 +124,13 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
         if hwnd == 100:
             state['top_pid_calls'] += 1
             call = state['top_pid_calls']
+            if state['navigation_inserted']:
+                state['post_top_calls'] += 1
+                post = state['post_top_calls']
+                if post == 3 and case in ('nav_post_foreign_pair', 'nav_post_zero_pair'):
+                    return (9999, 88) if case == 'nav_post_foreign_pair' else (1234, 0)
+                if post == 4 and case in ('nav_post_final_foreign_pair', 'nav_post_final_zero_pair'):
+                    return (9999, 88) if case == 'nav_post_final_foreign_pair' else (1234, 0)
             if call == 3 and case in ('wait_foreign_owner', 'wait_zero_thread'):
                 return (9999, 88) if case == 'wait_foreign_owner' else (1234, 0)
             if call == 4 and case in ('final_foreign_owner', 'final_zero_thread'):
@@ -118,9 +146,15 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
     def text(hwnd, limit=4096):
         if hwnd == 100:
             return 'Other application' if case == 'wrong_dialog' else smoke.STOP_TITLE
-        return 'FICTIONAL_PRIVATE_WRONG_MESSAGE' if case == 'wrong_message' else message
+        wrong = case in ('wrong_message', 'nav_wrong_message') or (case == 'nav_post_wrong_message' and state['navigation_inserted'])
+        return 'FICTIONAL_PRIVATE_WRONG_MESSAGE' if wrong else message
     ui._text = Mock(side_effect=text)
-    ui._enum = Mock(return_value=[201, 202, 203] if phase == 'confirm' else [201, 203])
+    def children(parent):
+        values = [201, 202, 203] if phase == 'confirm' else [201, 203]
+        if case == 'nav_wrong_buttons' or case == 'nav_post_buttons' and state['navigation_inserted']:
+            values = values + [204]
+        return values
+    ui._enum = Mock(side_effect=children)
     stack.enter_context(patch.object(smoke.time, 'monotonic', side_effect=lambda: state['clock']))
     stack.enter_context(patch.object(smoke.time, 'sleep', side_effect=sleep))
     return ui, smoke.digest(raw), state
@@ -234,9 +268,10 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             ('invisible', 'STOP_DIALOG_NOT_VISIBLE'))
         for case, code in failures:
             with self.subTest(adapter_state=case), ExitStack() as stack:
-                ui, image_sha, state = _dialog_adapter(stack, case)
+                selected_phase = 'complete' if case == 'cancel' else 'confirm'
+                ui, image_sha, state = _dialog_adapter(stack, case, selected_phase)
                 with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
-                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase=selected_phase)
                 self.assertEqual(caught.exception.code, code)
                 self.assertLessEqual(state['gui_calls'], 21)
                 self.assertLessEqual(state['sleeps'].count(.1), 20)
@@ -273,6 +308,59 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertEqual(state['sleeps'], [])
                 self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
 
+        # Existing family: actual adapter/send path must report returned
+        # partial insertions and a throwing call without inventing zero input.
+        navigation = [(0x10, 0, 0), (0x09, 0, 0), (0x09, 0, 2), (0x10, 0, 2)]
+        for accepted in range(4):
+            with self.subTest(partial_navigation=accepted), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'nav_partial_' + str(accepted))
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, 'ORIGINAL_SENDINPUT_COMPLETE_REQUIRED')
+                self.assertEqual(state['batches'], [navigation])
+                self.assertEqual(state['events'], navigation[:accepted])
+                self.assertEqual(ui.input_events, accepted)
+                self.assertTrue(ui.confirmation_navigation_requested)
+                self.assertFalse(ui.confirmation_navigation_completed)
+                self.assertEqual(ui.confirmation_navigation_events, accepted)
+                self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'nav_throw')
+            with self.assertRaises(OSError):
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(state['batches'], [navigation])
+            self.assertTrue(ui.confirmation_navigation_requested)
+            self.assertFalse(ui.confirmation_navigation_completed)
+            self.assertIsNone(ui.confirmation_navigation_events)
+            self.assertEqual(ui.user.SendInput.call_count, 1)
+        for case, code in (
+                ('nav_no_transition', 'STOP_DIALOG_FOCUS_CANCEL'),
+                ('nav_post_wrong_message', 'EXACT_STOP_DIALOG_REQUIRED'),
+                ('nav_post_buttons', 'EXACT_STOP_DIALOG_REQUIRED'),
+                ('nav_post_foreground_loss', 'STOP_DIALOG_NOT_FOREGROUND'),
+                ('nav_post_owner_change', 'ORIGINAL_WINDOW_PROCESS_REQUIRED'),
+                ('nav_post_final_unowned_focus', 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED'),
+                ('nav_post_foreign_pair', 'ORIGINAL_WINDOW_PROCESS_REQUIRED'),
+                ('nav_post_zero_pair', 'ORIGINAL_WINDOW_PROCESS_REQUIRED'),
+                ('nav_post_final_foreign_pair', 'ORIGINAL_WINDOW_PROCESS_REQUIRED'),
+                ('nav_post_final_zero_pair', 'ORIGINAL_WINDOW_PROCESS_REQUIRED')):
+            with self.subTest(post_navigation=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(state['events'], navigation)
+                self.assertEqual(ui.user.SendInput.call_count, 1)
+                self.assertTrue(ui.confirmation_navigation_completed)
+                self.assertEqual(ui.confirmation_navigation_events, 4)
+                self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+                self.assertLessEqual(state['gui_calls'], 44)
+                self.assertLessEqual(state['sleeps'].count(.1), 40)
+                if case in ('nav_post_foreign_pair', 'nav_post_zero_pair'):
+                    self.assertEqual(state['gui_threads'], [77, 77])
+                if case in ('nav_post_final_foreign_pair', 'nav_post_final_zero_pair'):
+                    self.assertEqual(state['gui_threads'], [77, 77, 77])
+                self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
 
     def test_focus_rejects_unknown_fields_bad_types_and_wrong_window(self):
         variants = (self.focus | {'extra': True}, self.focus | {'pid': True},
@@ -313,7 +401,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertEqual(state['sleeps'], [.15])
         # A successful readiness sample never bypasses the original full
         # dialog contract, focused-IDOK rejoin, or immediate foreground gate.
-        for case, code in (('drift', 'FOCUSED_OWNED_IDOK_REQUIRED'),
+        for case, code in (('post_drift', 'FOCUSED_OWNED_IDOK_REQUIRED'),
                 ('immediate_loss', 'IMMEDIATE_KEY_OWNER_REQUIRED'),
                 ('wrong_message', 'EXACT_STOP_DIALOG_REQUIRED')):
             with self.subTest(final_gate=case), ExitStack() as stack:
@@ -321,8 +409,13 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
                     ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
                 self.assertEqual(caught.exception.code, code)
-                self.assertFalse(state['events'])
-                ui.user.SendInput.assert_not_called()
+                if case == 'post_drift':
+                    self.assertEqual(state['events'], [(0x10, 0, 0), (0x09, 0, 0), (0x09, 0, 2), (0x10, 0, 2)])
+                    self.assertTrue(ui.confirmation_navigation_completed)
+                    self.assertEqual(ui.user.SendInput.call_count, 1)
+                else:
+                    self.assertFalse(state['events'])
+                    ui.user.SendInput.assert_not_called()
         with ExitStack() as stack:
             ui, image_sha, state = _dialog_adapter(stack, 'ready', 'confirm')
             with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
@@ -347,6 +440,55 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertEqual(state['sleeps'], [])
                 self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
 
+        navigation = [(0x10, 0, 0), (0x09, 0, 0), (0x09, 0, 2), (0x10, 0, 2)]
+        enter = [(0x0D, 0, 0), (0x0D, 0, 2)]
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'nav_to_ok')
+            ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(state['batches'], [navigation, enter])
+            self.assertEqual(state['events'], navigation + enter)
+            self.assertEqual(ui.input_events, 6)
+            self.assertTrue(ui.confirmation_navigation_requested)
+            self.assertTrue(ui.confirmation_navigation_completed)
+            self.assertEqual(ui.confirmation_navigation_events, 4)
+            self.assertEqual(state['gui_calls'], 4)
+            self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+            self.assertEqual(ui.provision._read.call_count, 2)
+            self.assertEqual(ui._enum.call_count, 2)
+            self.assertEqual(state['sleeps'], [.15, .15])
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'ready')
+            ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(state['batches'], [enter])
+            self.assertFalse(ui.confirmation_navigation_requested)
+            self.assertFalse(ui.confirmation_navigation_completed)
+            self.assertEqual(ui.confirmation_navigation_events, 0)
+        for case in ('nav_wrong_message', 'nav_wrong_buttons', 'nav_final_unowned_focus'):
+            with self.subTest(before_navigation_contract=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError):
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertFalse(ui.confirmation_navigation_requested)
+                ui.user.SendInput.assert_not_called()
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_FOCUS_CANCEL')
+            self.assertFalse(ui.confirmation_navigation_requested)
+            ui.user.SendInput.assert_not_called()
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'nav_to_ok')
+            ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            # Model another observed owned Cancel state after the first real
+            # adapter path. The retained request fact forbids a second batch.
+            state['navigation_inserted'] = False
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(caught.exception.code, 'SINGLE_CONFIRM_NAVIGATION_REQUIRED')
+            self.assertEqual(state['batches'], [navigation, enter])
+            self.assertEqual(ui.user.SendInput.call_count, 2)
+            self.assertEqual(ui.input_events, 6)
 
     def test_action_vocabulary_is_finite_and_keeps_name_text_separate(self):
         self.assertEqual(smoke.action_keys('WIZARD_NAME', self.label), (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', self.label)))
@@ -365,6 +507,17 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                       'Native QA ' + '\ud800' * 12):
             with self.subTest(label_length=len(label)), self.assertRaises(smoke.NativeInstallerSmokeError):
                 smoke.action_keys('WIZARD_NAME', label)
+
+        from contextlib import ExitStack
+        # SHIFT_TAB is a private, full-confirmation-conditioned insertion;
+        # neither the public action vocabulary nor an arbitrary send exposes it.
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.action_keys('STOP_CONFIRM_SHIFT_TAB')
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'ready')
+            with self.assertRaises(smoke.NativeInstallerSmokeError):
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('SHIFT_TAB',), phase='confirm')
+            ui.user.SendInput.assert_not_called()
 
     def test_initializer_receipt_binds_exact_record_hash_and_real_success_shape(self):
         before = deepcopy(self.receipt)
@@ -560,6 +713,72 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             candidate[section][key] = replacement
             with self.subTest(section=section, key=key), self.assertRaises(smoke.NativeInstallerSmokeError):
                 smoke.validate_public_receipt(candidate, require_pass=True)
+
+        # v2 PASS is an equation tied to exact observed navigation facts,
+        # not an unjoined whitelist containing 72 and 76.
+        navigated = self.complete_public_fixture()
+        navigated['stop'].update(confirmation_navigation_requested=True,
+            confirmation_navigation_completed=True, confirmation_navigation_events=4)
+        navigated['installer']['sendinput_events'] = 76
+        smoke.validate_public_receipt(navigated, require_pass=True)
+        for base, changes, total in (
+                (complete, {}, 76), (navigated, {}, 72),
+                (complete, {'confirmation_navigation_requested': True}, 72),
+                (complete, {'confirmation_navigation_completed': True}, 76),
+                (complete, {'confirmation_navigation_events': 4}, 76),
+                (navigated, {'confirmation_navigation_completed': False}, 76),
+                (navigated, {'confirmation_navigation_events': 3}, 76),
+                (navigated, {'confirmation_navigation_events': None}, 76)):
+            candidate = deepcopy(base)
+            candidate['stop'].update(changes)
+            candidate['installer']['sendinput_events'] = total
+            with self.subTest(nav_facts=changes, total=total), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate, require_pass=True)
+        for events in (-1, 5, True, 4.0, '4'):
+            candidate = smoke._new_receipt()
+            candidate['stop']['confirmation_navigation_events'] = events
+            with self.subTest(bad_nav_count=events), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate)
+        for events in (None, 0, 1, 2, 3, 4):
+            candidate = smoke._new_receipt()
+            candidate['stop'].update(confirmation_navigation_requested=True,
+                confirmation_navigation_completed=events == 4,
+                confirmation_navigation_events=events)
+            smoke.validate_public_receipt(candidate)
+            with self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate, require_pass=True)
+        candidate = smoke._new_receipt()
+        candidate['stop'].update(confirmation_navigation_requested=True,
+            confirmation_navigation_completed=True, confirmation_navigation_events=4)
+        candidate.update(safe_code='STOP_DIALOG_FOCUS_CANCEL', stage='STOP_LINK', finalized=True)
+        smoke.validate_public_receipt(candidate)  # Fully inserted, no observed transition/Enter/PASS.
+        self.assertEqual(candidate['stop']['confirmation_enter_count'], 0)
+        serialized = json.dumps(candidate, sort_keys=True)
+        self.assertNotIn('FICTIONAL_PRIVATE', serialized)
+        self.assertNotIn('hwnd', serialized)
+        self.assertNotIn('focus_id', serialized)
+        old = self.complete_public_fixture()
+        old['format'] = 'stock-and-sleeve:native-installer-managed-smoke:v1'
+        with self.assertRaises(smoke.NativeInstallerSmokeError):
+            smoke.validate_public_receipt(old)
+        for key in ('confirmation_navigation_requested', 'confirmation_navigation_completed'):
+            for bad in (None, 0, 1, 'true'):
+                candidate = smoke._new_receipt()
+                candidate['stop'][key] = bad
+                with self.subTest(nav_boolean=key, bad=bad), self.assertRaises(smoke.NativeInstallerSmokeError):
+                    smoke.validate_public_receipt(candidate)
+        for key in ('confirmation_navigation_requested', 'confirmation_navigation_completed',
+                'confirmation_navigation_events'):
+            candidate = smoke._new_receipt()
+            del candidate['stop'][key]
+            with self.subTest(missing_nav_fact=key), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate)
+        for requested, completed, events in ((False, False, None), (False, True, 4), (True, True, 3)):
+            candidate = smoke._new_receipt()
+            candidate['stop'].update(confirmation_navigation_requested=requested,
+                confirmation_navigation_completed=completed, confirmation_navigation_events=events)
+            with self.subTest(adverse_nav_facts=(requested, completed, events)), self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke.validate_public_receipt(candidate)
 
     def test_public_receipt_rejects_unknown_top_section_and_wait_row_fields(self):
         with self.assertRaises(smoke.NativeInstallerSmokeError):
