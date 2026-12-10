@@ -275,7 +275,11 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
                     ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase=selected_phase)
                 self.assertEqual(caught.exception.code, code)
-                self.assertLessEqual(state['gui_calls'], 21)
+                if case == 'cancel':
+                    self.assertEqual(selected_phase, 'complete')
+                    self.assertEqual(state['gui_calls'], 22)  #21wait + ONE reserved follow-up.
+                else:
+                    self.assertLessEqual(state['gui_calls'], 21)
                 self.assertLessEqual(state['sleeps'].count(.1), 20)
                 self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
                 self.assertFalse(state['events'])
