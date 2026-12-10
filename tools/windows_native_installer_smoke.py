@@ -183,9 +183,20 @@ def validate_focus(value, expected_pid, expected_birth, expected_image_sha, dial
 def validate_dialog(value, pid, birth, image_sha, phase):
     require(phase in ('confirm', 'complete'), 'STOP_DIALOG_PHASE_REQUIRED')
     validate_focus(value, pid, birth, image_sha, dialog=True)
-    require(value['message'] == (STOP_CONFIRM if phase == 'confirm' else STOP_COMPLETE)
-        and value['button_ids'] == ([1, 2] if phase == 'confirm' else [1]),
-        'EXACT_STOP_DIALOG_REQUIRED')
+    expected_message = STOP_CONFIRM if phase == 'confirm' else STOP_COMPLETE
+    message_matches = value['message'] == expected_message
+    buttons_match = value['button_ids'] == ([1, 2] if phase == 'confirm' else [1])
+    if not message_matches or not buttons_match:
+        if not message_matches and not buttons_match:
+            code = 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'
+        elif not message_matches:
+            code = ('STOP_DIALOG_MESSAGE_CRLF_MISMATCH'
+                if type(value['message']) is str and '\n' in expected_message
+                and value['message'] == expected_message.replace('\n', '\r\n')
+                else 'STOP_DIALOG_MESSAGE_MISMATCH')
+        else:
+            code = 'STOP_DIALOG_BUTTONS_MISMATCH'
+        raise NativeInstallerSmokeError(code)
     return True
 
 

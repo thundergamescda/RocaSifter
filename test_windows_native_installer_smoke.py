@@ -43,7 +43,7 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
     state = {'clock': 0.0, 'sleeps': [], 'gui_calls': 0, 'foreground_calls': 0,
              'same_calls': 0, 'events': [], 'batches': [], 'navigation_inserted': False,
              'post_top_calls': 0}
-    navigation_cases = ('nav_to_ok', 'nav_no_transition', 'nav_throw', 'nav_partial_0', 'nav_partial_1', 'nav_partial_2', 'nav_partial_3', 'post_drift', 'nav_final_unowned_focus', 'nav_post_final_unowned_focus', 'nav_wrong_message', 'nav_wrong_buttons', 'nav_post_wrong_message', 'nav_post_buttons', 'nav_post_foreground_loss', 'nav_post_owner_change', 'nav_post_foreign_pair', 'nav_post_zero_pair', 'nav_post_final_foreign_pair', 'nav_post_final_zero_pair')
+    navigation_cases = ('nav_to_ok', 'nav_crlf_message', 'nav_no_transition', 'nav_throw', 'nav_partial_0', 'nav_partial_1', 'nav_partial_2', 'nav_partial_3', 'post_drift', 'nav_final_unowned_focus', 'nav_post_final_unowned_focus', 'nav_wrong_message', 'nav_wrong_buttons', 'nav_post_wrong_message', 'nav_post_buttons', 'nav_post_foreground_loss', 'nav_post_owner_change', 'nav_post_foreign_pair', 'nav_post_zero_pair', 'nav_post_final_foreign_pair', 'nav_post_final_zero_pair')
     def same(*args):
         state['same_calls'] += 1
         return not ((case == 'owner_change' and state['same_calls'] >= 3)
@@ -147,6 +147,8 @@ def _dialog_adapter(stack, case='delayed', phase='confirm'):
         if hwnd == 100:
             return 'Other application' if case == 'wrong_dialog' else smoke.STOP_TITLE
         wrong = case in ('wrong_message', 'nav_wrong_message') or (case == 'nav_post_wrong_message' and state['navigation_inserted'])
+        if case == 'nav_crlf_message':
+            return message.replace('\n', '\r\n')
         return 'FICTIONAL_PRIVATE_WRONG_MESSAGE' if wrong else message
     ui._text = Mock(side_effect=text)
     def children(parent):
@@ -335,8 +337,8 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             self.assertEqual(ui.user.SendInput.call_count, 1)
         for case, code in (
                 ('nav_no_transition', 'STOP_DIALOG_FOCUS_CANCEL'),
-                ('nav_post_wrong_message', 'EXACT_STOP_DIALOG_REQUIRED'),
-                ('nav_post_buttons', 'EXACT_STOP_DIALOG_REQUIRED'),
+                ('nav_post_wrong_message', 'STOP_DIALOG_MESSAGE_MISMATCH'),
+                ('nav_post_buttons', 'STOP_DIALOG_BUTTONS_MISMATCH'),
                 ('nav_post_foreground_loss', 'STOP_DIALOG_NOT_FOREGROUND'),
                 ('nav_post_owner_change', 'ORIGINAL_WINDOW_PROCESS_REQUIRED'),
                 ('nav_post_final_unowned_focus', 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED'),
@@ -403,7 +405,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         # dialog contract, focused-IDOK rejoin, or immediate foreground gate.
         for case, code in (('post_drift', 'FOCUSED_OWNED_IDOK_REQUIRED'),
                 ('immediate_loss', 'IMMEDIATE_KEY_OWNER_REQUIRED'),
-                ('wrong_message', 'EXACT_STOP_DIALOG_REQUIRED')):
+                ('wrong_message', 'STOP_DIALOG_MESSAGE_MISMATCH')):
             with self.subTest(final_gate=case), ExitStack() as stack:
                 ui, image_sha, state = _dialog_adapter(stack, case)
                 with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
@@ -420,7 +422,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             ui, image_sha, state = _dialog_adapter(stack, 'ready', 'confirm')
             with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
                 ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
-            self.assertEqual(caught.exception.code, 'EXACT_STOP_DIALOG_REQUIRED')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH')
             ui.user.SendInput.assert_not_called()
 
 
@@ -489,6 +491,52 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             self.assertEqual(state['batches'], [navigation, enter])
             self.assertEqual(ui.user.SendInput.call_count, 2)
             self.assertEqual(ui.input_events, 6)
+
+        # Failure-only diagnostics classify existing snapshot values. Exact LF
+        # remains the only accepted message; even the exact CRLF form is adverse.
+        crlf = smoke.STOP_CONFIRM.replace('\n', '\r\n')
+        diagnostics = (
+            (confirm | {'message': 'FICTIONAL_PRIVATE_DIAGNOSTIC'}, 'confirm',
+             'STOP_DIALOG_MESSAGE_MISMATCH'),
+            (confirm | {'button_ids': [1]}, 'confirm',
+             'STOP_DIALOG_BUTTONS_MISMATCH'),
+            (confirm | {'message': 'FICTIONAL_PRIVATE_DIAGNOSTIC', 'button_ids': [1]}, 'confirm',
+             'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+            (confirm | {'message': crlf}, 'confirm',
+             'STOP_DIALOG_MESSAGE_CRLF_MISMATCH'),
+            (confirm | {'message': crlf, 'button_ids': [1]}, 'confirm',
+             'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+            (confirm, 'complete', 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'))
+        for value, phase, code in diagnostics:
+            with self.subTest(dialog_diagnostic=code, phase=phase), self.assertRaises(
+                    smoke.NativeInstallerSmokeError) as caught:
+                smoke.validate_dialog(value, 1234, 987654321, 'f' * 64, phase)
+            self.assertEqual(caught.exception.code, code)
+            self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+            partial = smoke._new_receipt()
+            smoke._failure(partial, caught.exception)
+            self.assertEqual(partial['safe_code'], code)
+            self.assertNotIn('FICTIONAL_PRIVATE', json.dumps(partial))
+        for message in (smoke.STOP_CONFIRM.replace('\n', '\r\n', 1),
+                smoke.STOP_CONFIRM.replace('\n', '\r'),
+                smoke.STOP_CONFIRM.replace('\n', '\r\r\n'),
+                crlf + 'FICTIONAL_PRIVATE_SUFFIX'):
+            with self.subTest(nonstandard_newline=True), self.assertRaises(
+                    smoke.NativeInstallerSmokeError) as caught:
+                smoke.validate_dialog(confirm | {'message': message},
+                    1234, 987654321, 'f' * 64, 'confirm')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_MESSAGE_MISMATCH')
+        self.assertTrue(smoke.validate_dialog(confirm, 1234, 987654321, 'f' * 64, 'confirm'))
+        self.assertTrue(smoke.validate_dialog(complete, 1234, 987654321, 'f' * 64, 'complete'))
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'nav_crlf_message')
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_MESSAGE_CRLF_MISMATCH')
+            self.assertFalse(ui.confirmation_navigation_requested)
+            self.assertEqual(state['events'], [])
+            ui.user.SendInput.assert_not_called()
+
 
     def test_action_vocabulary_is_finite_and_keeps_name_text_separate(self):
         self.assertEqual(smoke.action_keys('WIZARD_NAME', self.label), (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', self.label)))
