@@ -179,10 +179,20 @@ def _browser(ps, app, app_exe, chrome, url, data):
     return None
 
 
-def _browser_members(ps, main, main_birth, chrome):
+def _browser_members(ps, main, main_birth, chrome, state=None):
+    _lifecycle_phase(state, 'BROWSER_CLOSE_MEMBER_IDENTITY')
     if not _same(ps, main.pid, main_birth, chrome):
         return {}
-    values = [main] + main.children(recursive=True)
+    _lifecycle_phase(state, 'BROWSER_CLOSE_MEMBER_CHILDREN')
+    try:
+        values = [main] + main.children(recursive=True)
+    except ps.NoSuchProcess:
+        _lifecycle_phase(state, 'BROWSER_CLOSE_MEMBER_GONE_RECHECK')
+        # A disappearing root adds no NEW members only after positive absence
+        # of the original identity. Prior observed identities stay with caller.
+        if _gone(ps, main.pid, main_birth):
+            return {}
+        raise
     require(len(values) <= 128, 'OWNED_BROWSER_MEMBERS_BOUND')
     result = {}
     for process in values:
@@ -192,6 +202,7 @@ def _browser_members(ps, main, main_birth, chrome):
         except ps.NoSuchProcess:
             continue
     return result
+
 
 
 def _windows(ps, members, chrome):
@@ -222,28 +233,37 @@ def _windows(ps, members, chrome):
             if _same(ps, pid, members[pid], chrome)]
 
 
-def _close_browser(ps, main, birth, chrome, observed):
+def _close_browser(ps, main, birth, chrome, observed, state=None):
+    _lifecycle_phase(state, 'BROWSER_CLOSE_ENTRY')
     user = ctypes.windll.user32
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.PostMessageW.restype = wintypes.BOOL
     sent = 0
     members = dict(observed)
-    members.update(_browser_members(ps, main, birth, chrome))
+    _lifecycle_phase(state, 'BROWSER_CLOSE_MEMBER_REFRESH')
+    members.update(_browser_members(ps, main, birth, chrome, state=state))
+    _lifecycle_phase(state, 'BROWSER_CLOSE_WINDOWS')
     for window, pid in _windows(ps, members, chrome):
         # Rejoin actual PID/birth immediately before WM_CLOSE; no titles/content.
+        _lifecycle_phase(state, 'BROWSER_CLOSE_REJOIN')
         current = wintypes.DWORD()
         user.GetWindowThreadProcessId(window, ctypes.byref(current))
         require(current.value == pid and _same(ps, pid, members[pid], chrome),
                 'OWNED_WINDOW_IDENTITY_CHANGED')
+        _lifecycle_phase(state, 'BROWSER_CLOSE_WM_CLOSE')
         require(user.PostMessageW(window, 0x0010, 0, 0), 'OWNED_WINDOW_CLOSE_REQUEST_FAILED')
         sent += 1
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
-        members.update(_browser_members(ps, main, birth, chrome))
+        _lifecycle_phase(state, 'BROWSER_CLOSE_EXIT_MEMBERS')
+        members.update(_browser_members(ps, main, birth, chrome, state=state))
+        _lifecycle_phase(state, 'BROWSER_CLOSE_EXIT_IDENTITIES')
         if all(_gone(ps, pid, created) for pid, created in members.items()):
+            _lifecycle_phase(state, 'BROWSER_CLOSE_COMPLETE')
             return sent, len(members)
         time.sleep(.1)
     raise ColdRestartSmokeError('OBSERVED_OWNED_BROWSER_DID_NOT_EXIT')
+
 
 
 def _empty_work(profile):
@@ -353,6 +373,74 @@ def _probe_exception(error, shell_error_type=None):
         if actual is known:
             return label
     return 'ShellError' if shell_error_type is not None and actual is shell_error_type else None
+
+
+LIFECYCLE_PROBE_FORMAT = 'stock-and-sleeve:normal-lifecycle-diagnostic:v1'
+LIFECYCLE_PHASES = (
+    'NOT_ENTERED', 'APP_SHUTDOWN', 'BROWSER_CLOSE_ENTRY',
+    'BROWSER_CLOSE_MEMBER_REFRESH', 'BROWSER_CLOSE_MEMBER_IDENTITY',
+    'BROWSER_CLOSE_MEMBER_CHILDREN', 'BROWSER_CLOSE_MEMBER_GONE_RECHECK',
+    'BROWSER_CLOSE_WINDOWS', 'BROWSER_CLOSE_REJOIN', 'BROWSER_CLOSE_WM_CLOSE',
+    'BROWSER_CLOSE_EXIT_MEMBERS', 'BROWSER_CLOSE_EXIT_IDENTITIES',
+    'BROWSER_CLOSE_COMPLETE', 'PROFILE_POSTCHECK', 'PROGRAM_BOOKENDS')
+LIFECYCLE_EXCEPTION_LABELS = PROBE_EXCEPTION_LABELS + (
+    'NoSuchProcess', 'AccessDenied', 'ZombieProcess', 'RuntimeError')
+
+
+def _new_lifecycle_state():
+    return {'last_entered_phase': 'NOT_ENTERED'}
+
+
+def _lifecycle_phase(state, phase):
+    # Optional metadata has no authority over actions or completion. Invalid
+    # metadata becomes unavailable, and cannot interrupt an original action.
+    try:
+        if type(state) is dict:
+            state['last_entered_phase'] = (phase if type(phase) is str
+                and phase in LIFECYCLE_PHASES else None)
+    except BaseException:
+        pass
+
+
+def _lifecycle_exception(error, ps=None):
+    label = _probe_exception(error)
+    if label is not None:
+        return label
+    actual = type(error)
+    if actual is RuntimeError:
+        return 'RuntimeError'
+    if ps is not None:
+        # ps is the already admitted pinned control-process module; only its
+        # fixed classes are read. Never consult the incoming type's name/eq/hash.
+        for name, fixed in (('NoSuchProcess', 'NoSuchProcess'),
+                ('AccessDenied', 'AccessDenied'), ('ZombieProcess', 'ZombieProcess')):
+            if actual is getattr(ps, name, None):
+                return fixed
+    return None
+
+
+def validate_lifecycle_probe(value):
+    require(type(value) is dict and set(value) == {
+            'format', 'last_entered_phase', 'exception_class'}
+        and type(value['format']) is str and value['format'] == LIFECYCLE_PROBE_FORMAT
+        and (value['last_entered_phase'] is None
+             or type(value['last_entered_phase']) is str
+             and value['last_entered_phase'] in LIFECYCLE_PHASES)
+        and (value['exception_class'] is None or type(value['exception_class']) is str
+             and value['exception_class'] in LIFECYCLE_EXCEPTION_LABELS),
+        'SAFE_RECEIPT_BOUND')
+    return value
+
+
+def _lifecycle_projection(state, error=None, ps=None):
+    phase = None
+    if type(state) is dict and set(state) == {'last_entered_phase'}:
+        candidate = state['last_entered_phase']
+        if type(candidate) is str and candidate in LIFECYCLE_PHASES:
+            phase = candidate
+    return validate_lifecycle_probe({'format': LIFECYCLE_PROBE_FORMAT,
+        'last_entered_phase': phase, 'exception_class': _lifecycle_exception(error, ps)})
+
 
 
 def _new_readiness_probe():
@@ -619,14 +707,18 @@ def _owned_log_failure_probe(profile):
     return validate_log_probe(value)
 
 
-def _readiness_failure_projection(probe, profile, app_environment):
+def _readiness_failure_projection(probe, profile, app_environment, lifecycle=None, error=None, ps=None):
     # Secondary collection cannot replace the primary failure or promote PASS.
-    value = {'format': 'stock-and-sleeve:normal-failure-probe:v1',
-        'readiness': None, 'known_folders': None, 'owned_log': None,
+    value = {'format': 'stock-and-sleeve:normal-failure-probe:v2',
+        'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None,
         'known_folder_environment': None, 'environment_restore_failed': False,
         'collection_failed': False}
     try:
         value['readiness'] = dict(validate_readiness_probe(probe))
+    except BaseException:
+        value['collection_failed'] = True
+    try:
+        value['lifecycle'] = _lifecycle_projection(lifecycle, error, ps)
     except BaseException:
         value['collection_failed'] = True
     # This quiescent control process temporarily uses the EXACT existing child
@@ -658,8 +750,8 @@ def _readiness_failure_projection(probe, profile, app_environment):
         require(len(json.dumps(value, allow_nan=False).encode('utf-8')) <= 6144,
                 'SAFE_RECEIPT_BOUND')
     except BaseException:
-        value = {'format': 'stock-and-sleeve:normal-failure-probe:v1',
-            'readiness': None, 'known_folders': None, 'owned_log': None,
+        value = {'format': 'stock-and-sleeve:normal-failure-probe:v2',
+            'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None,
             'known_folder_environment': None,
             'environment_restore_failed': value['environment_restore_failed'],
             'collection_failed': True}
@@ -679,6 +771,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
         'cleanup': 'OWNED_DATA_PRESERVED'}
     process = app = record = browser = None
     probe = None
+    lifecycle = None
     runtime_path = None
     ps = None
     chrome = exe = None
@@ -760,6 +853,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
         last_instance = last_token = None
         for cycle in range(2):
             probe = None
+            lifecycle = _new_lifecycle_state()
             row = {'cycle': cycle + 1, 'successful': False, 'started': time.monotonic()}
             receipt['cycles'].append(row)
             require(not os.path.lexists(runtime_path), 'COLD_START_RUNTIME_MUST_BE_ABSENT')
@@ -805,12 +899,14 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
                 time.sleep(.1)
             require(browser is not None and row.get('owned_native_visible_style_windows', 0) > 0,
                     'OWNED_DEDICATED_CHROME_WINDOW_REQUIRED')
+            _lifecycle_phase(lifecycle, 'APP_SHUTDOWN')
             _shutdown(ps, process, app, exe, record, runtime_path)
             row.update(shutdown_http202=True, original_app_returncode=process.returncode,
                        runtime_record_removed=True)
-            closes, observed = _close_browser(ps, browser, browser_birth, chrome, members)
+            closes, observed = _close_browser(ps, browser, browser_birth, chrome, members, state=lifecycle)
             row.update(owned_window_close_requests=closes, observed_browser_members_at_close=observed,
                        observed_owned_browser_members_exited=True)
+            _lifecycle_phase(lifecycle, 'PROFILE_POSTCHECK')
             _, current_auth, current_policy = _auth(profile)
             require(current_auth == auth_hash and current_policy == policy_hash,
                     'SAME_DURABLE_PROFILE_MUST_SURVIVE_NORMAL_RESTART')
@@ -818,6 +914,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
             row.update(durable_profile_unchanged=True, empty_work_guard=True,
                        successful=True, finished=time.monotonic())
             process = app = record = browser = None
+        _lifecycle_phase(lifecycle, 'PROGRAM_BOOKENDS')
         require(provision._tree(exe.parent, 256 * 1024 * 1024, 512 * 1024 * 1024, 2048) == before,
                 'PROGRAM_BOOKENDS_CHANGED')
         receipt.update(successful=True, safe_code='PASS', build_id=build_id,
@@ -833,13 +930,14 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
                        failure_cleanup='NOT_CONFIRMED_OWNED_PROCESS_MAY_REMAIN')
         if probe is not None:
             try:
-                if probe['exception_class'] is None:
+                if probe['last_entered_check'] != 'PASS' and probe['exception_class'] is None:
                     probe['exception_class'] = _probe_exception(error)
-                receipt['failure_probe'] = _readiness_failure_projection(probe, profile, environment)
+                receipt['failure_probe'] = _readiness_failure_projection(probe, profile, environment,
+                    lifecycle=lifecycle, error=error, ps=ps)
             except BaseException:
                 receipt['failure_probe'] = {
-                    'format': 'stock-and-sleeve:normal-failure-probe:v1',
-                    'readiness': None, 'known_folders': None, 'owned_log': None,
+                    'format': 'stock-and-sleeve:normal-failure-probe:v2',
+                    'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None,
                     'known_folder_environment': None, 'environment_restore_failed': False,
                     'collection_failed': True}
         if ps is not None and process is not None and app is not None and record is not None:

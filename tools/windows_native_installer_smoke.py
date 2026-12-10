@@ -36,7 +36,7 @@ HASH = re.compile(r'[a-f0-9]{64}\Z')
 LABEL = re.compile(r'Native QA [a-f0-9]{12}\Z')
 HELPER_PINS = {
     'tools/windows_frozen_cli_smoke.py': 'e00aff4d84bf65fae06bb178f706c44a59fc8bfc4a11b6da0cee78414fa9e6e8',
-    'tools/windows_cold_restart_smoke.py': '18ebd1d4802d91f5b216127cd72cb78123d31548f54dc73c51b06b8ad38a3ccd',
+    'tools/windows_cold_restart_smoke.py': 'a7b2bd1242a35c150f7dc163cf6799acba54f0fd4550e0f39ca5f8314c885c4c',
     'station_windows_shell.py': 'ddf5a4a79e83d7c37dd818c522e91a495f6eb8831cdea3eda1ba6f239502b29d',
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_desktop.py': '0b9a61067b0a3b1972a8083c47ba1c44231843db681969407bf78318b21fc3fa',

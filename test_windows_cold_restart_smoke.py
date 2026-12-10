@@ -116,6 +116,82 @@ class ColdRestartControlValidationTests(unittest.TestCase):
         self.assertFalse(cold.dedicated_browser_arguments_match(arguments, url, directory,
                                                                 image.parent))
 
+        # Pure process-disappearance schedules; no Process/Win32 call escapes
+        # the mocks below. Absence is the original PID/birth, not a new owner.
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        class Missing(Exception):
+            pass
+        class Denied(Exception):
+            pass
+        class Zombie(Missing):
+            pass
+        ps = SimpleNamespace(NoSuchProcess=Missing, AccessDenied=Denied,
+                             ZombieProcess=Zombie, Process=Mock())
+        birth = 10.0
+        main = SimpleNamespace(pid=101, children=Mock())
+        original = Missing('FICTIONAL_PRIVATE')
+        for observation in ('gone', 'live', 'denied', 'reused'):
+            with self.subTest(root_observation=observation):
+                main.children = Mock(side_effect=original)
+                replacement = SimpleNamespace(create_time=Mock(return_value=(
+                    birth + 1 if observation == 'reused' else birth)), exe=Mock())
+                ps.Process = Mock(side_effect=(Missing() if observation == 'gone'
+                    else Denied() if observation == 'denied' else None),
+                    return_value=replacement)
+                state = cold._new_lifecycle_state()
+                with patch.object(cold, '_same', return_value=True):
+                    if observation in ('gone', 'reused'):
+                        self.assertEqual(cold._browser_members(ps, main, birth, image, state), {})
+                    else:
+                        with self.assertRaises(Missing) as caught:
+                            cold._browser_members(ps, main, birth, image, state)
+                        self.assertIs(caught.exception, original)
+                main.children.assert_called_once_with(recursive=True)
+                ps.Process.assert_called_once_with(main.pid)
+                replacement.exe.assert_not_called()
+                self.assertEqual(state['last_entered_phase'], 'BROWSER_CLOSE_MEMBER_GONE_RECHECK')
+        main.children = Mock(side_effect=Denied('FICTIONAL_PRIVATE'))
+        ps.Process = Mock(side_effect=AssertionError('No absence inference for AccessDenied'))
+        with patch.object(cold, '_same', return_value=True):
+            with self.assertRaises(Denied):
+                cold._browser_members(ps, main, birth, image)
+        ps.Process.assert_not_called()
+        observed = {main.pid: birth, 202: 20.0}
+        for child in ('live', 'denied', 'gone'):
+            with self.subTest(retained_child=child):
+                main.children = Mock(side_effect=Missing())
+                def process(pid):
+                    if pid == 202 and child == 'live':
+                        return SimpleNamespace(create_time=lambda: 20.0)
+                    if pid == 202 and child == 'denied':
+                        raise Denied()
+                    raise Missing()
+                ps.Process = Mock(side_effect=process)
+                user = SimpleNamespace(PostMessageW=Mock())
+                state = cold._new_lifecycle_state()
+                with patch.object(cold.ctypes, 'windll',
+                        SimpleNamespace(user32=user), create=True), \
+                        patch.object(cold, '_same', return_value=True), \
+                        patch.object(cold, '_windows', return_value=[]) as windows, \
+                        patch.object(cold.time, 'monotonic', side_effect=[0, 0, 21]), \
+                        patch.object(cold.time, 'sleep') as sleep:
+                    if child == 'gone':
+                        self.assertEqual(cold._close_browser(ps, main, birth, image, observed,
+                                                           state=state), (0, 2))
+                        self.assertEqual(state['last_entered_phase'], 'BROWSER_CLOSE_COMPLETE')
+                        sleep.assert_not_called()
+                    else:
+                        with self.assertRaises(cold.ColdRestartSmokeError) as caught:
+                            cold._close_browser(ps, main, birth, image, observed, state=state)
+                        self.assertEqual(caught.exception.code, 'OBSERVED_OWNED_BROWSER_DID_NOT_EXIT')
+                        self.assertEqual(state['last_entered_phase'], 'BROWSER_CLOSE_EXIT_IDENTITIES')
+                        sleep.assert_called_once_with(.1)
+                self.assertEqual(windows.call_args.args[1], observed)
+                self.assertEqual(observed, {101: 10.0, 202: 20.0})
+                user.PostMessageW.assert_not_called()
+
+
     def test_control_diagnostic_projects_only_fixed_enums_without_exception_text_or_paths(self):
         poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=fixture-private-value'
         known = cold.provision.FrozenCLISmokeError('NORMAL_OWNED_PATH_REQUIRED')
@@ -589,6 +665,75 @@ if (@($TaskBadErrors).Count -eq 0) { throw 'REAL_PARSER_MUST_REJECT_MALFORMED_EX
         self.assertIsNotNone(failure['readiness'])
         self.assertNotIn(poison, json.dumps(failure))
 
+
+
+        # Lifecycle metadata is distinct from the successfully completed
+        # readiness window; incoming names/hash/equality never choose a label.
+        class Missing(Exception):
+            pass
+        class Denied(Exception):
+            pass
+        class Zombie(Missing):
+            pass
+        ps = SimpleNamespace(NoSuchProcess=Missing, AccessDenied=Denied, ZombieProcess=Zombie)
+        state = cold._new_lifecycle_state()
+        cold._lifecycle_phase(state, 'BROWSER_CLOSE_MEMBER_CHILDREN')
+        for error, label in ((Missing(poison), 'NoSuchProcess'), (Denied(poison), 'AccessDenied'),
+                (Zombie(poison), 'ZombieProcess'), (RuntimeError(poison), 'RuntimeError')):
+            result = cold._lifecycle_projection(state, error, ps)
+            cold.validate_lifecycle_probe(result)
+            self.assertEqual(result['last_entered_phase'], 'BROWSER_CLOSE_MEMBER_CHILDREN')
+            self.assertEqual(result['exception_class'], label)
+            self.assertNotIn(poison, json.dumps(result))
+        class HostileMeta(type):
+            def __hash__(cls):
+                raise AssertionError('Incoming type hash must not run')
+            def __eq__(cls, other):
+                raise AssertionError('Incoming type equality must not run')
+        class Unknown(Exception, metaclass=HostileMeta):
+            pass
+        disguised = type('NoSuchProcess', (Missing,), {})(poison)
+        for error in (disguised, Unknown(poison)):
+            self.assertIsNone(cold._lifecycle_projection(state, error, ps)['exception_class'])
+        bad_state = {'last_entered_phase': poison}
+        self.assertIsNone(cold._lifecycle_projection(bad_state, Missing(), ps)['last_entered_phase'])
+        cold._lifecycle_phase(state, 'BROWSER_CLOSE_COMPLETE')
+        fresh = cold._new_lifecycle_state()
+        self.assertEqual(fresh, {'last_entered_phase': 'NOT_ENTERED'})
+        self.assertIsNot(state, fresh)
+        cold._lifecycle_phase(state, poison)
+        self.assertIsNone(state['last_entered_phase'])
+        result = cold._lifecycle_projection(fresh, Missing(), ps)
+        for mutation in ({'format': True}, {'last_entered_phase': poison},
+                {'exception_class': poison}, {'raw_error': poison}):
+            with self.assertRaises(cold.ColdRestartSmokeError):
+                cold.validate_lifecycle_probe(dict(result, **mutation))
+        ready = cold._new_readiness_probe()
+        ready.update(last_entered_check='PASS', app_alive=True, http_status=200)
+        expected_ready = dict(ready)
+        cold._lifecycle_phase(state, 'PROFILE_POSTCHECK')
+        with patch.object(cold, '_known_folder_failure_probe', return_value=unavailable), \
+                patch.object(cold, '_owned_log_failure_probe', return_value=value):
+            failure = cold._readiness_failure_projection(ready, profile, child_environment,
+                lifecycle=state, error=Denied(poison), ps=ps)
+        self.assertEqual(failure['format'], 'stock-and-sleeve:normal-failure-probe:v2')
+        self.assertEqual(failure['readiness'], expected_ready)
+        self.assertEqual(ready, expected_ready)
+        self.assertIsNone(failure['readiness']['exception_class'])
+        self.assertEqual(failure['lifecycle']['last_entered_phase'], 'PROFILE_POSTCHECK')
+        self.assertEqual(failure['lifecycle']['exception_class'], 'AccessDenied')
+        self.assertNotIn('successful', failure)
+        self.assertNotIn('safe_code', failure)
+        self.assertNotIn(poison, json.dumps(failure))
+        with patch.object(cold, '_known_folder_failure_probe', return_value=unavailable), \
+                patch.object(cold, '_owned_log_failure_probe', return_value=value), \
+                patch.object(cold, '_lifecycle_projection', side_effect=OSError(poison)):
+            failure = cold._readiness_failure_projection(ready, profile, child_environment,
+                lifecycle=state, error=Denied(poison), ps=ps)
+        self.assertTrue(failure['collection_failed'])
+        self.assertIsNone(failure['lifecycle'])
+        self.assertEqual(failure['readiness'], expected_ready)
+        self.assertNotIn(poison, json.dumps(failure))
 
 
 if __name__ == '__main__':
