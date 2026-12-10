@@ -72,11 +72,63 @@ PRIMARY_CLASSES = frozenset(('NativeInstallerSmokeError', 'FrozenCLISmokeError',
     'TypeError', 'KeyError', 'ValueError', 'RuntimeError', 'ImportError',
     'FileNotFoundError', 'PermissionError', 'NotADirectoryError', 'IsADirectoryError',
     'BadZipFile', 'LargeZipFile', 'ArgumentError', 'UnexpectedError'))
-COMPLETION_FOCUS_DIAGNOSTICS = frozenset((
+COMPLETION_SNAPSHOT_MARKERS = frozenset((
+    'STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_SNAPSHOT_NOT_RETURNED'))
+COMPLETION_STATIC_BUCKETS = frozenset((
+    'STOP_COMPLETE_STATIC_UNREACHED', 'STOP_COMPLETE_STATIC_ZERO',
+    'STOP_COMPLETE_STATIC_ONE', 'STOP_COMPLETE_STATIC_MANY'))
+COMPLETION_GUARD_LABELS = (
+    ('CLOSED_ADVERSE_FOCUS_ROLE_REQUIRED', 'STOP_COMPLETE_GUARD_ADVERSE_ROLE'),
+    ('ORIGINAL_WINDOW_PROCESS_REQUIRED', 'STOP_COMPLETE_GUARD_ORIGINAL_PROCESS'),
+    ('OWNED_FOCUS_QUERY_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_QUERY'),
+    ('EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_OWNER'),
+    ('WINDOW_CALLBACK_COMPLETION_REQUIRED', 'STOP_COMPLETE_GUARD_CALLBACK'),
+    ('BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED', 'STOP_COMPLETE_GUARD_ENUM_BOUND'),
+    ('DIALOG_CHILD_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_CHILD_OWNER'),
+    ('OWNED_WINDOW_CLASS_REQUIRED', 'STOP_COMPLETE_GUARD_WINDOW_CLASS'),
+    ('OWNED_WINDOW_TEXT_BOUND', 'STOP_COMPLETE_GUARD_TEXT_BOUND'),
+    ('OWNED_WINDOW_TEXT_READ_REQUIRED', 'STOP_COMPLETE_GUARD_TEXT_READ'),
+    ('EXACT_DIALOG_STATIC_REQUIRED', 'STOP_COMPLETE_GUARD_STATIC'),
+    ('FOCUSED_OWNED_IDOK_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_BUTTON'),
+    ('CLOSED_FOCUS_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_SHAPE'),
+    ('EXPECTED_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_EXPECTED_OWNER'),
+    ('EXACT_WINDOW_CONTRACT_REQUIRED', 'STOP_COMPLETE_GUARD_WINDOW_CONTRACT'),
+    ('FINAL_KEY_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_FINAL_OWNER'),
+)
+COMPLETION_EXCEPTION_LABELS = (
+    ('FrozenCLISmokeError', 'STOP_COMPLETE_ERROR_FROZEN_CLI'),
+    ('InstallerError', 'STOP_COMPLETE_ERROR_INSTALLER'),
+    ('ColdRestartSmokeError', 'STOP_COMPLETE_ERROR_COLD'),
+    ('OSError', 'STOP_COMPLETE_ERROR_OS'),
+    ('TimeoutExpired', 'STOP_COMPLETE_ERROR_TIMEOUT'),
+    ('ProcessLookupError', 'STOP_COMPLETE_ERROR_PROCESS_LOOKUP'),
+    ('AccessDenied', 'STOP_COMPLETE_ERROR_ACCESS_DENIED'),
+    ('NoSuchProcess', 'STOP_COMPLETE_ERROR_NO_SUCH_PROCESS'),
+    ('AttributeError', 'STOP_COMPLETE_ERROR_ATTRIBUTE'),
+    ('TypeError', 'STOP_COMPLETE_ERROR_TYPE'),
+    ('KeyError', 'STOP_COMPLETE_ERROR_KEY'),
+    ('ValueError', 'STOP_COMPLETE_ERROR_VALUE'),
+    ('RuntimeError', 'STOP_COMPLETE_ERROR_RUNTIME'),
+    ('ImportError', 'STOP_COMPLETE_ERROR_IMPORT'),
+    ('FileNotFoundError', 'STOP_COMPLETE_ERROR_FILE_NOT_FOUND'),
+    ('PermissionError', 'STOP_COMPLETE_ERROR_PERMISSION'),
+    ('NotADirectoryError', 'STOP_COMPLETE_ERROR_NOT_DIRECTORY'),
+    ('IsADirectoryError', 'STOP_COMPLETE_ERROR_IS_DIRECTORY'),
+    ('BadZipFile', 'STOP_COMPLETE_ERROR_BAD_ZIP'),
+    ('LargeZipFile', 'STOP_COMPLETE_ERROR_LARGE_ZIP'),
+    ('ArgumentError', 'STOP_COMPLETE_ERROR_ARGUMENT'),
+    ('UnexpectedError', 'STOP_COMPLETE_ERROR_UNEXPECTED'),
+)
+COMPLETION_DETAIL_LABELS = frozenset((
     'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY',
     'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY',
     'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE',
-    'STOP_COMPLETE_FOLLOWUP_UNKNOWN'))
+    'STOP_COMPLETE_FOLLOWUP_VALID_UNRECOGNIZED_FAMILY',
+    'STOP_COMPLETE_NATIVE_ERROR_OPAQUE',
+    *(label for unused, label in COMPLETION_GUARD_LABELS),
+    *(label for unused, label in COMPLETION_EXCEPTION_LABELS)))
+COMPLETION_FOCUS_DIAGNOSTICS = (
+    COMPLETION_SNAPSHOT_MARKERS | COMPLETION_DETAIL_LABELS | COMPLETION_STATIC_BUCKETS)
 STAGING_METADATA_FORMAT = 'stock-and-sleeve:native-staging-artifact-metadata:v1'
 STAGING_METADATA_LIMIT = 2 * 1024 * 1024
 
@@ -210,13 +262,10 @@ def validate_dialog(value, pid, birth, image_sha, phase):
 
 
 def _completion_focus_family(value, pid, birth, image_sha):
-    # A fresh adverse snapshot, never the identity/phase of the failed sample.
-    unknown = 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'
-    try:
-        validate_focus(value, pid, birth, image_sha, dialog=True)
-        require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
-    except BaseException:
-        return unknown
+    # RETURNED means only the snapshot helper returned, never atomic readiness.
+    # Validation/type faults must reach the outer typed diagnostic handler.
+    validate_focus(value, pid, birth, image_sha, dialog=True)
+    require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
     message, buttons = value['message'], value['button_ids']
     if message == STOP_CONFIRM and buttons == [1, 2]:
         return 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY'
@@ -224,7 +273,28 @@ def _completion_focus_family(value, pid, birth, image_sha):
         return 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY'
     if message == STOP_PUBLIC_FAILURE and buttons == [1]:
         return 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE'
-    return unknown
+    return 'STOP_COMPLETE_FOLLOWUP_VALID_UNRECOGNIZED_FAMILY'
+
+
+def _completion_focus_error_label(error):
+    if type(error) is NativeInstallerSmokeError:
+        args = error.args
+        if type(args) is tuple and len(args) == 1 and type(args[0]) is str:
+            for guard, label in COMPLETION_GUARD_LABELS:
+                if args[0] == guard:
+                    return label
+        return 'STOP_COMPLETE_NATIVE_ERROR_OPAQUE'
+    # The existing classifier uses exact type identity, never incoming
+    # class hash/equality or arbitrary exception attributes/names/messages.
+    try:
+        kind = _exception_class(error)
+    except BaseException:
+        return 'STOP_COMPLETE_ERROR_UNEXPECTED'
+    if type(kind) is str:
+        for trusted, label in COMPLETION_EXCEPTION_LABELS:
+            if kind == trusted:
+                return label
+    return 'STOP_COMPLETE_ERROR_UNEXPECTED'
 
 
 def action_keys(action, label=''):
@@ -509,14 +579,21 @@ class _Win32:
                 if (expected_phase == 'complete' and type(error) is NativeInstallerSmokeError
                         and type(args) is tuple and len(args) == 1
                         and type(args[0]) is str and args[0] == 'STOP_DIALOG_FOCUS_CANCEL'):
-                    self._completion_focus_secondary = (error, 'STOP_COMPLETE_FOLLOWUP_UNKNOWN')
+                    returned = False
+                    self._completion_static_bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
                     try:
                         value = self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
                             dialog=True, adverse_cancel=True)
-                        self._completion_focus_secondary = (
-                            error, _completion_focus_family(value, pid, birth, image_sha))
-                    except BaseException:
-                        pass  # Keep the primary and fixed UNKNOWN, never exception details.
+                        returned = True
+                        detail = _completion_focus_family(value, pid, birth, image_sha)
+                    except BaseException as diagnostic_error:
+                        detail = _completion_focus_error_label(diagnostic_error)
+                    bucket = self.__dict__.get('_completion_static_bucket')
+                    if type(bucket) is not str or bucket not in COMPLETION_STATIC_BUCKETS:
+                        bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
+                    marker = ('STOP_COMPLETE_SNAPSHOT_RETURNED' if returned
+                        else 'STOP_COMPLETE_SNAPSHOT_NOT_RETURNED')
+                    self._completion_focus_secondary = (error, (marker, detail, bucket))
                 raise
         return self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
             dialog=dialog, confirmation_choice=confirmation_choice)
@@ -524,6 +601,8 @@ class _Win32:
 
     def _focus_snapshot(self, hwnd, pid, birth, exe, image_sha, *, dialog=False,
             confirmation_choice=False, adverse_cancel=False):
+        if adverse_cancel is True:
+            self._completion_static_bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
         require(type(adverse_cancel) is bool
             and (not adverse_cancel or dialog and not confirmation_choice),
             'CLOSED_ADVERSE_FOCUS_ROLE_REQUIRED')
@@ -551,6 +630,10 @@ class _Win32:
                 text = self._text(child)
                 if text:
                     messages.append(text)
+        if adverse_cancel:
+            self._completion_static_bucket = ('STOP_COMPLETE_STATIC_ZERO' if not messages
+                else 'STOP_COMPLETE_STATIC_ONE' if len(messages) == 1
+                else 'STOP_COMPLETE_STATIC_MANY')
         value = {'pid': owner, 'birth': birth, 'image_sha256': image_sha,
             'visible': bool(self.user.IsWindowVisible(hwnd)),
             'foreground': self.user.GetForegroundWindow() == hwnd, 'focus_owned': focused,
@@ -579,12 +662,20 @@ class _Win32:
 
     def _publish_completion_focus_diagnostic(self, receipt, primary):
         value = self.__dict__.pop('_completion_focus_secondary', None)
+        self.__dict__.pop('_completion_static_bucket', None)
         if (type(value) is tuple and len(value) == 2
                 and value[0] is primary and type(primary) is NativeInstallerSmokeError
-                and type(value[1]) is str and value[1] in COMPLETION_FOCUS_DIAGNOSTICS
+                and type(value[1]) is tuple and len(value[1]) == 3
+                and all(type(label) is str and label in COMPLETION_FOCUS_DIAGNOSTICS
+                        for label in value[1])
+                and value[1][0] in COMPLETION_SNAPSHOT_MARKERS
+                and value[1][1] in COMPLETION_DETAIL_LABELS
+                and value[1][2] in COMPLETION_STATIC_BUCKETS
                 and type(receipt) is dict and type(receipt.get('secondary_codes')) is list):
-            # Publish after handle cleanup; this observation is not a close failure.
-            _failure(receipt, NativeInstallerSmokeError(value[1]), secondary=True)
+            # Validate the ENTIRE tuple before publishing its bounded prefix.
+            # A clipped prefix does not establish diagnostic completeness.
+            for label in value[1]:
+                _failure(receipt, NativeInstallerSmokeError(label), secondary=True)
 
 
     def send(self, hwnd, pid, birth, exe, image_sha, token, *, phase=None):

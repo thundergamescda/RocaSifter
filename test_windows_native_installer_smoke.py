@@ -598,27 +598,33 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         # Only an explicit COMPLETE wait-Cancel gets one fresh adverse full
         # rejoin in the already reserved22nd GUI slot. It can never send input.
         import ctypes
+        from unittest.mock import patch
         families = (
-            ('confirm', 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY'),
-            ('complete', 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY'),
-            ('public', 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE'),
-            ('unknown', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('message-type', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('multiple-static', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('button-type', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('child-bound', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('child-owner', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('owner', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('zero-thread', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('query-fault', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('query-false', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('foreign-focus', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('not-visible', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('not-foreground', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('wrong-title', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-            ('final-owner', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'))
-        for kind, expected_label in families:
+            ('confirm', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY', 'STOP_COMPLETE_STATIC_ONE')),
+            ('complete', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY', 'STOP_COMPLETE_STATIC_ONE')),
+            ('public', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE', 'STOP_COMPLETE_STATIC_ONE')),
+            ('unknown', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_VALID_UNRECOGNIZED_FAMILY', 'STOP_COMPLETE_STATIC_ONE')),
+            ('message-type', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_STATIC', 'STOP_COMPLETE_STATIC_ONE')),
+            ('multiple-static', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_STATIC', 'STOP_COMPLETE_STATIC_MANY')),
+            ('zero-static', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_STATIC', 'STOP_COMPLETE_STATIC_ZERO')),
+            ('button-type', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_WINDOW_CONTRACT', 'STOP_COMPLETE_STATIC_ONE')),
+            ('child-bound', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_ENUM_BOUND', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('child-owner', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_CHILD_OWNER', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('owner', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_ORIGINAL_PROCESS', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('zero-thread', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_ORIGINAL_PROCESS', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('query-fault', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_ERROR_OS', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('query-false', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_FOCUS_QUERY', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('text-fault', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_ERROR_OS', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('foreign-focus', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_FOCUS_OWNER', 'STOP_COMPLETE_STATIC_UNREACHED')),
+            ('not-visible', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_FOCUS_OWNER', 'STOP_COMPLETE_STATIC_ONE')),
+            ('not-foreground', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_FOCUS_OWNER', 'STOP_COMPLETE_STATIC_ONE')),
+            ('wrong-title', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_WINDOW_CONTRACT', 'STOP_COMPLETE_STATIC_ONE')),
+            ('final-owner', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_FINAL_OWNER', 'STOP_COMPLETE_STATIC_ONE')),
+        )
+        seen_buckets = set()
+        for kind, expected_labels in families:
             with self.subTest(complete_adverse_followup=kind), ExitStack() as stack:
+                seen_buckets.add(expected_labels[2])
                 ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
                 old_gui = ui.user.GetGUIThreadInfo.side_effect
                 def query(thread, output):
@@ -646,6 +652,8 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                     if hwnd == 100:
                         return ('Other window' if kind == 'wrong-title'
                             and state['gui_calls'] >= 22 else smoke.STOP_TITLE)
+                    if hwnd == 203 and kind == 'text-fault':
+                        raise OSError('FICTIONAL_PRIVATE_TEXT_READ')
                     return (smoke.STOP_CONFIRM if kind == 'confirm' else
                         smoke.STOP_COMPLETE if kind == 'complete' else
                         smoke.STOP_PUBLIC_FAILURE if kind == 'public' else
@@ -655,6 +663,8 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 ui._class.side_effect = lambda hwnd: 'Static' if hwnd == 205 else old_class(hwnd)
                 if kind in ('complete', 'public'):
                     children = [201, 203]
+                elif kind == 'zero-static':
+                    children = [201, 202]
                 elif kind == 'multiple-static':
                     children = [201, 202, 203, 205]
                 elif kind == 'child-bound':
@@ -681,7 +691,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertEqual(primary.args, ('STOP_DIALOG_FOCUS_CANCEL',))
                 private = ui.__dict__['_completion_focus_secondary']
                 self.assertIs(private[0], primary)
-                self.assertEqual(private[1], expected_label)
+                self.assertEqual(private[1], expected_labels)
                 self.assertEqual(state['gui_calls'], 21 if kind in ('owner', 'zero-thread') else 22)
                 self.assertTrue(all(thread == 77 for thread in state['gui_threads']))
                 self.assertLessEqual(len(state['sleeps']), 20)
@@ -705,7 +715,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
                 self.assertEqual(partial['primary_class'], 'NativeInstallerSmokeError')
                 self.assertFalse(partial['successful'])
-                self.assertEqual(partial['secondary_codes'], [expected_label])
+                self.assertEqual(partial['secondary_codes'], list(expected_labels))
                 self.assertNotIn('FICTIONAL_PRIVATE', json.dumps(partial))
                 self.assertNotIn('Followup', json.dumps(partial))
                 self.assertNotIn(smoke.STOP_CONFIRM, json.dumps(partial))
@@ -713,12 +723,20 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertNotIn('_completion_focus_secondary', ui.__dict__)
                 # A second publication cannot duplicate an already consumed carrier.
                 ui._publish_completion_focus_diagnostic(partial, primary)
-                self.assertEqual(partial['secondary_codes'], [expected_label])
-                full = smoke._new_receipt()
-                full['secondary_codes'] = ['EXISTING_SECONDARY'] * 8
-                ui._completion_focus_secondary = (primary, expected_label)
-                ui._publish_completion_focus_diagnostic(full, primary)
-                self.assertEqual(len(full['secondary_codes']), 8)
+                self.assertEqual(partial['secondary_codes'], list(expected_labels))
+                for occupied in range(5, 9):
+                    full = smoke._new_receipt()
+                    prior = ['EXISTING_SECONDARY'] * occupied
+                    full['secondary_codes'] = list(prior)
+                    ui._completion_focus_secondary = (primary, expected_labels)
+                    ui._publish_completion_focus_diagnostic(full, primary)
+                    self.assertEqual(full['secondary_codes'],
+                        prior + list(expected_labels[:8 - occupied]))
+                    self.assertNotIn('_completion_static_bucket', ui.__dict__)
+        self.assertEqual(seen_buckets, {
+            'STOP_COMPLETE_STATIC_UNREACHED', 'STOP_COMPLETE_STATIC_ZERO',
+            'STOP_COMPLETE_STATIC_ONE', 'STOP_COMPLETE_STATIC_MANY'})
+
 
         class Poison:
             def __eq__(self, unused):
@@ -728,29 +746,170 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             def __hash__(self):
                 raise AssertionError('Never hash a nonexact label')
 
+        valid_labels = ('STOP_COMPLETE_SNAPSHOT_RETURNED',
+            'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY', 'STOP_COMPLETE_STATIC_ONE')
         with ExitStack() as stack:
             ui, image_sha, state = _dialog_adapter(stack, 'ready')
             primary = smoke.NativeInstallerSmokeError('STOP_DIALOG_FOCUS_CANCEL')
             other = smoke.NativeInstallerSmokeError('STOP_DIALOG_FOCUS_CANCEL')
-            for carrier in ((other, 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-                    (Poison(), 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
-                    (primary, PoisonLabel('STOP_COMPLETE_FOLLOWUP_UNKNOWN')),
-                    (primary, 'FICTIONAL_PRIVATE_NOT_ALLOWLISTED'), ['wrong-shape']):
+            bad_carriers = (
+                (other, valid_labels), (Poison(), valid_labels),
+                (primary, 'STOP_COMPLETE_SNAPSHOT_RETURNED'),
+                (primary, list(valid_labels)), (primary, valid_labels[:2]),
+                (primary, valid_labels + ('STOP_COMPLETE_STATIC_ONE',)),
+                (primary, (valid_labels[0], PoisonLabel(valid_labels[1]), valid_labels[2])),
+                (primary, (valid_labels[0], 'FICTIONAL_PRIVATE_NOT_ALLOWED', valid_labels[2])),
+                (primary, (valid_labels[1], valid_labels[0], valid_labels[2])),
+                (primary, (valid_labels[0], valid_labels[1], valid_labels[0])),
+                ['wrong-shape'])
+            for carrier in bad_carriers:
                 ui._completion_focus_secondary = carrier
+                ui._completion_static_bucket = 'STOP_COMPLETE_STATIC_MANY'
                 partial = smoke._new_receipt()
                 smoke._failure(partial, primary)
                 ui._publish_completion_focus_diagnostic(partial, primary)
                 self.assertEqual(partial['secondary_codes'], [])
                 self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
                 self.assertNotIn('_completion_focus_secondary', ui.__dict__)
-            # A stale carrier is reset before a new successful COMPLETE pass.
-            ui._completion_focus_secondary = (other, 'STOP_COMPLETE_FOLLOWUP_UNKNOWN')
+                self.assertNotIn('_completion_static_bucket', ui.__dict__)
+            # Existing cleanup diagnostics retain priority and their close fact.
+            partial = smoke._new_receipt()
+            smoke._failure(partial, primary)
+            ui.close_handle = Mock(side_effect=smoke.NativeInstallerSmokeError('OWNED_HANDLE_CLOSE_REQUIRED'))
+            smoke._close_owned_handles(ui, [999], partial)
+            self.assertFalse(partial['cleanup']['handles_closed'])
+            ui._completion_focus_secondary = (primary, valid_labels)
+            ui._publish_completion_focus_diagnostic(partial, primary)
+            self.assertEqual(partial['secondary_codes'],
+                ['OWNED_HANDLE_CLOSE_REQUIRED', *valid_labels])
+            self.assertFalse(partial['cleanup']['handles_closed'])
+            self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
+            # A stale carrier never follows a successful normal COMPLETE pass.
+            ui._completion_focus_secondary = (other, valid_labels)
             ui._text.side_effect = lambda hwnd, limit=4096: (
                 smoke.STOP_TITLE if hwnd == 100 else smoke.STOP_COMPLETE)
             ui._enum.side_effect = lambda parent: [201, 203]
             ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
             self.assertIsNone(ui._completion_focus_secondary)
             self.assertEqual(len(state['batches']), 1)
+
+        # Processing-stage oracles inject only an inert error/result at the
+        # one already selected snapshot/classifier seam; no OS provider runs.
+        def processing_fault(error, detail, *, classifier=False, malformed_return=False):
+            with ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+                if malformed_return:
+                    ui._focus_snapshot = Mock(return_value={'FICTIONAL_PRIVATE': 'poison'})
+                elif classifier:
+                    stack.enter_context(patch.object(smoke, '_completion_focus_family', side_effect=error))
+                else:
+                    ui._focus_snapshot = Mock(side_effect=error)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+                primary = caught.exception
+                self.assertEqual(primary.args, ('STOP_DIALOG_FOCUS_CANCEL',))
+                marker = ('STOP_COMPLETE_SNAPSHOT_RETURNED' if classifier or malformed_return
+                    else 'STOP_COMPLETE_SNAPSHOT_NOT_RETURNED')
+                bucket = 'STOP_COMPLETE_STATIC_ONE' if classifier else 'STOP_COMPLETE_STATIC_UNREACHED'
+                wanted = (marker, detail, bucket)
+                self.assertIs(ui._completion_focus_secondary[0], primary)
+                self.assertEqual(ui._completion_focus_secondary[1], wanted)
+                self.assertEqual(state['gui_calls'], 22 if classifier else 21)
+                self.assertEqual(ui.provision._read.call_count, 1)
+                self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+                self.assertEqual(state['batches'], [])
+                self.assertEqual(state['events'], [])
+                ui.user.SendInput.assert_not_called()
+                self.assertFalse(ui.confirmation_navigation_requested)
+                partial = smoke._new_receipt()
+                smoke._failure(partial, primary)
+                smoke._close_owned_handles(ui, [], partial)
+                ui._publish_completion_focus_diagnostic(partial, primary)
+                self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
+                self.assertEqual(partial['secondary_codes'], list(wanted))
+                self.assertFalse(partial['successful'])
+                self.assertNotIn('FICTIONAL_PRIVATE', json.dumps(partial))
+                self.assertNotIn('_completion_static_bucket', ui.__dict__)
+
+        guard_cases = (
+            ('CLOSED_ADVERSE_FOCUS_ROLE_REQUIRED', 'STOP_COMPLETE_GUARD_ADVERSE_ROLE'),
+            ('ORIGINAL_WINDOW_PROCESS_REQUIRED', 'STOP_COMPLETE_GUARD_ORIGINAL_PROCESS'),
+            ('OWNED_FOCUS_QUERY_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_QUERY'),
+            ('EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_OWNER'),
+            ('WINDOW_CALLBACK_COMPLETION_REQUIRED', 'STOP_COMPLETE_GUARD_CALLBACK'),
+            ('BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED', 'STOP_COMPLETE_GUARD_ENUM_BOUND'),
+            ('DIALOG_CHILD_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_CHILD_OWNER'),
+            ('OWNED_WINDOW_CLASS_REQUIRED', 'STOP_COMPLETE_GUARD_WINDOW_CLASS'),
+            ('OWNED_WINDOW_TEXT_BOUND', 'STOP_COMPLETE_GUARD_TEXT_BOUND'),
+            ('OWNED_WINDOW_TEXT_READ_REQUIRED', 'STOP_COMPLETE_GUARD_TEXT_READ'),
+            ('EXACT_DIALOG_STATIC_REQUIRED', 'STOP_COMPLETE_GUARD_STATIC'),
+            ('FOCUSED_OWNED_IDOK_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_BUTTON'),
+            ('CLOSED_FOCUS_REQUIRED', 'STOP_COMPLETE_GUARD_FOCUS_SHAPE'),
+            ('EXPECTED_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_EXPECTED_OWNER'),
+            ('EXACT_WINDOW_CONTRACT_REQUIRED', 'STOP_COMPLETE_GUARD_WINDOW_CONTRACT'),
+            ('FINAL_KEY_OWNER_REQUIRED', 'STOP_COMPLETE_GUARD_FINAL_OWNER'),
+        )
+        for guard, expected_detail in guard_cases:
+            with self.subTest(mapped_owned_guard=guard):
+                error = smoke.NativeInstallerSmokeError(guard)
+                error.code = 'FICTIONAL_PRIVATE_IGNORED_CODE_ATTRIBUTE'
+                processing_fault(error, expected_detail)
+        processing_fault(smoke.NativeInstallerSmokeError('CLOSED_FOCUS_REQUIRED'),
+            'STOP_COMPLETE_GUARD_FOCUS_SHAPE', classifier=True)
+        processing_fault(RuntimeError('FICTIONAL_PRIVATE_CLASSIFIER'),
+            'STOP_COMPLETE_ERROR_RUNTIME', classifier=True)
+        processing_fault(None, 'STOP_COMPLETE_GUARD_FOCUS_SHAPE', malformed_return=True)
+
+        class DerivedOS(OSError):
+            pass
+
+        hooks = []
+        class HostileMeta(type):
+            def __hash__(cls):
+                hooks.append('hash')
+                raise AssertionError('Never hash incoming exception type')
+            def __eq__(cls, unused):
+                hooks.append('equality')
+                raise AssertionError('Never equality-match incoming exception type')
+
+        class HostileError(RuntimeError, metaclass=HostileMeta):
+            pass
+
+        class OpaqueError(Exception):
+            def __getattribute__(self, name):
+                if name in ('code', 'message', '__class__'):
+                    hooks.append('attribute')
+                    raise AssertionError('Never inspect arbitrary exception attributes')
+                return super().__getattribute__(name)
+            def __str__(self):
+                hooks.append('string')
+                raise AssertionError('Never render arbitrary exception')
+
+        for case, error, detail in (
+                ('exact-os', OSError('FICTIONAL_PRIVATE_OS'), 'STOP_COMPLETE_ERROR_OS'),
+                ('exact-value', ValueError('FICTIONAL_PRIVATE_VALUE'), 'STOP_COMPLETE_ERROR_VALUE'),
+                ('exact-permission', PermissionError('FICTIONAL_PRIVATE_PERMISSION'), 'STOP_COMPLETE_ERROR_PERMISSION'),
+                ('subclass', DerivedOS('FICTIONAL_PRIVATE_SUBCLASS'), 'STOP_COMPLETE_ERROR_UNEXPECTED'),
+                ('hostile-type', HostileError('FICTIONAL_PRIVATE_HOSTILE'), 'STOP_COMPLETE_ERROR_UNEXPECTED'),
+                ('opaque', OpaqueError('FICTIONAL_PRIVATE_OPAQUE'), 'STOP_COMPLETE_ERROR_UNEXPECTED')):
+            with self.subTest(exception_taxonomy=case):
+                processing_fault(error, detail)
+        self.assertEqual(hooks, [])
+
+        for args in ((), ('ORIGINAL_WINDOW_PROCESS_REQUIRED', 'extra'), (123,),
+                (PoisonLabel('ORIGINAL_WINDOW_PROCESS_REQUIRED'),),
+                ('FICTIONAL_PRIVATE_UNLISTED_GUARD',)):
+            error = smoke.NativeInstallerSmokeError('unused')
+            error.args = args
+            error.code = 'FICTIONAL_PRIVATE_CODE_ATTRIBUTE'
+            processing_fault(error, 'STOP_COMPLETE_NATIVE_ERROR_OPAQUE')
+        with patch.object(smoke, '_exception_class', side_effect=RuntimeError('FICTIONAL_PRIVATE_MAP')):
+            self.assertEqual(smoke._completion_focus_error_label(OSError('private')),
+                'STOP_COMPLETE_ERROR_UNEXPECTED')
+        with patch.object(smoke, '_exception_class', return_value=PoisonLabel('OSError')):
+            self.assertEqual(smoke._completion_focus_error_label(OSError('private')),
+                'STOP_COMPLETE_ERROR_UNEXPECTED')
+        self.assertEqual(hooks, [])
 
         # Old direct/confirmation and post-navigation contexts get no follow-up.
         with ExitStack() as stack:
