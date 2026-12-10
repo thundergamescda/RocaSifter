@@ -886,6 +886,136 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 smoke.validate_public_receipt(candidate, require_pass=True)
             self.assertEqual(caught.exception.code, 'NATIVE_PASS_EXACT_RUNTIME_WAIT_IDENTITIES_REQUIRED')
 
+
+        # Exercise the real private endgate, not a copy of its set predicate.
+        from unittest.mock import patch
+        from tools import windows_cold_restart_smoke as cold_source
+        code = 'ORIGINAL_OWNED_TERMINALS_AND_RUNTIME_REMOVAL_REQUIRED'
+        staged = self.root / 'staged' / 'StockAndSleeve.exe'
+        installed = self.root / 'installed' / 'StockAndSleeve.exe'
+        chrome = self.root / 'chrome.exe'
+        runtime_path = self.root / 'profile' / 'runtime.json'
+        installer = (101, 1001.0, staged)
+        runtime = (102, 1002.0, installed)
+        root = (103, 1003.0, installed)
+        stop = (104, 1004.0, installed)
+        browsers = [(201, 2001.0, chrome), (202, 2002.0, chrome)]
+        queries = []
+        gone_queries = []
+        states = {}
+
+        class Missing(Exception):
+            pass
+
+        class Denied(Exception):
+            pass
+
+        def process_for(pid):
+            queries.append(pid)
+            state = states[pid]
+            if state == 'missing':
+                raise Missing()
+            if state in ('denied', 'original-denied'):
+                raise Denied()
+            return SimpleNamespace(create_time=lambda: state)
+
+        ps = SimpleNamespace(Process=process_for, NoSuchProcess=Missing, AccessDenied=Denied)
+
+        def gone(provider, pid, birth):
+            gone_queries.append((pid, birth))
+            return cold_source._gone(provider, pid, birth)
+
+        cold = SimpleNamespace(_gone=gone)
+        for runtimes in ([runtime], [runtime, root]):
+            expected = [installer, *runtimes, stop]
+            observed = [installer, *runtimes, *browsers, stop]
+            completed = [stop, installer, *reversed(runtimes)]
+            for original_state in ('visible', 'original-denied'):
+                with self.subTest(private_originals=len(expected), retained=original_state):
+                    states.clear()
+                    states.update({item[0]: (item[1] if original_state == 'visible'
+                        else original_state) for item in expected})
+                    states.update({item[0]: 'missing' for item in browsers})
+                    queries.clear()
+                    gone_queries.clear()
+                    before = (list(observed), list(expected), list(completed))
+                    with patch.object(smoke.os.path, 'lexists', return_value=False) as exists:
+                        smoke._require_original_owned_terminals(observed, expected, completed,
+                            chrome, runtime_path, ps, cold)
+                    exists.assert_called_once_with(runtime_path)
+                    self.assertEqual(queries, [201, 202])
+                    self.assertEqual(gone_queries, [(201, 2001.0), (202, 2002.0)])
+                    self.assertEqual((observed, expected, completed), before)
+
+        expected = [installer, runtime, root, stop]
+        observed = [installer, runtime, root, *browsers, stop]
+        completed = [stop, root, installer, runtime]
+        shell_identity = (301, 3001.0, installed)
+        invalid = [
+            ('missing', observed, expected, completed[:-1]),
+            ('wrong-pid', observed, expected, [(105, stop[1], installed), *completed[1:]]),
+            ('wrong-birth', observed, expected, [(stop[0], stop[1] + 1, installed), *completed[1:]]),
+            ('wrong-image', observed, expected, [(stop[0], stop[1], staged), *completed[1:]]),
+            ('extra', observed, expected, [*completed, shell_identity]),
+            ('duplicate-completed', observed, expected, [completed[0], *completed[1:3], completed[0]]),
+            ('bool-pid', observed, expected, [(True, stop[1], installed), *completed[1:]]),
+            ('nan-birth', observed, expected, [(stop[0], float('nan'), installed), *completed[1:]]),
+            ('string-image', observed, expected, [(stop[0], stop[1], str(installed)), *completed[1:]]),
+            ('relative-image', observed, expected, [(stop[0], stop[1], Path('relative.exe')), *completed[1:]]),
+            ('missing-observation', observed[:-1], expected, completed),
+            ('duplicate-observation', [*observed, browsers[0]], expected, completed),
+            ('duplicate-expected', observed, [installer, runtime, root, root], completed),
+            ('unwaited-nonchrome', [*observed, shell_identity], expected, completed),
+            ('wrong-chrome-image', [installer, runtime, root, (201, 2001.0, staged),
+                browsers[1], stop], expected, completed),
+            ('list-identity', observed, expected, [list(stop), *completed[1:]]),
+            ('outer-tuple', tuple(observed), expected, completed),
+            ('shell-cannot-replace-stop', observed, expected, [shell_identity, *completed[1:]]),
+            ('shell-cannot-replace-runtime', observed, expected, [*completed[:-1], shell_identity]),
+        ]
+        for name, seen, wanted, done in invalid:
+            with self.subTest(private_case=name):
+                queries.clear()
+                gone_queries.clear()
+                with patch.object(smoke.os.path, 'lexists', return_value=False) as exists:
+                    with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                        smoke._require_original_owned_terminals(seen, wanted, done,
+                            chrome, runtime_path, ps, cold)
+                    self.assertEqual(caught.exception.code, code)
+                    exists.assert_not_called()
+                self.assertEqual(queries, [])
+                self.assertEqual(gone_queries, [])
+
+        for name, state in (('chrome-live', 2001.0), ('chrome-denied', 'denied'),
+                ('chrome-missing', 'missing')):
+            with self.subTest(private_case=name):
+                states.clear()
+                states.update({item[0]: 'original-denied' for item in expected})
+                states.update({201: state, 202: 'missing'})
+                queries.clear()
+                gone_queries.clear()
+                with patch.object(smoke.os.path, 'lexists', return_value=False):
+                    if state == 'missing':
+                        smoke._require_original_owned_terminals(observed, expected, completed,
+                            chrome, runtime_path, ps, cold)
+                    else:
+                        with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                            smoke._require_original_owned_terminals(observed, expected, completed,
+                                chrome, runtime_path, ps, cold)
+                        self.assertEqual(caught.exception.code, code)
+                self.assertEqual(queries, [201, 202] if state == 'missing' else [201])
+                self.assertEqual(gone_queries,
+                    [(201, 2001.0), (202, 2002.0)] if state == 'missing' else [(201, 2001.0)])
+        queries.clear()
+        gone_queries.clear()
+        with patch.object(smoke.os.path, 'lexists', return_value=True) as exists:
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                smoke._require_original_owned_terminals(observed, expected, completed,
+                    chrome, runtime_path, ps, cold)
+            self.assertEqual(caught.exception.code, code)
+            exists.assert_called_once_with(runtime_path)
+        self.assertEqual(queries, [])
+        self.assertEqual(gone_queries, [])
     def test_process_handle_registers_before_recheck_and_cleanup_preserves_primary(self):
         for recheck in (False, OSError('FICTIONAL_OWNER_OBSERVATION_FAILURE')):
             for close_ok in (True, False):

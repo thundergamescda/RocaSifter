@@ -36,7 +36,7 @@ HASH = re.compile(r'[a-f0-9]{64}\Z')
 LABEL = re.compile(r'Native QA [a-f0-9]{12}\Z')
 HELPER_PINS = {
     'tools/windows_frozen_cli_smoke.py': 'e00aff4d84bf65fae06bb178f706c44a59fc8bfc4a11b6da0cee78414fa9e6e8',
-    'tools/windows_cold_restart_smoke.py': 'a7b2bd1242a35c150f7dc163cf6799acba54f0fd4550e0f39ca5f8314c885c4c',
+    'tools/windows_cold_restart_smoke.py': 'e9244058ca001392b6f25261f582d9c6f7c6d476da45b5f6bee6354b3f512672',
     'station_windows_shell.py': 'ddf5a4a79e83d7c37dd818c522e91a495f6eb8831cdea3eda1ba6f239502b29d',
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_desktop.py': '0b9a61067b0a3b1972a8083c47ba1c44231843db681969407bf78318b21fc3fa',
@@ -1074,6 +1074,41 @@ def _observe_installer(process, executable, receipt, ps, cold):
     return birth
 
 
+def _require_original_owned_terminals(observed, expected_original, completed_original,
+        chrome, runtime_path, ps, cold):
+    # Only exact original-handle zero waits discharge original identities.
+    # A retained handle can leave a terminated original object observable.
+    code = 'ORIGINAL_OWNED_TERMINALS_AND_RUNTIME_REMOVAL_REQUIRED'
+    require(type(chrome) is type(Path()) and chrome.is_absolute()
+        and type(runtime_path) is type(Path()) and runtime_path.is_absolute(), code)
+    require(type(observed) is list and type(expected_original) is list
+        and type(completed_original) is list
+        and 3 <= len(expected_original) <= 4
+        and 3 <= len(completed_original) <= 4
+        and len(expected_original) < len(observed) <= 132, code)
+
+    def identity(value):
+        return (type(value) is tuple and len(value) == 3
+            and type(value[0]) is int and value[0] > 0 and _number(value[1])
+            and type(value[2]) is type(chrome) and value[2].is_absolute())
+
+    require(all(identity(item) for rows in (observed, expected_original, completed_original)
+        for item in rows), code)
+    observed_set, expected_set, completed_set = (
+        set(observed), set(expected_original), set(completed_original))
+    require(len(observed_set) == len(observed)
+        and len(expected_set) == len(expected_original)
+        and len(completed_set) == len(completed_original)
+        and expected_set <= observed_set and completed_set == expected_set
+        and all(image != chrome for unused, unused_birth, image in expected_original), code)
+    browsers = [item for item in observed if item not in expected_set]
+    require(1 <= len(browsers) <= 128
+        and all(image == chrome for unused, unused_birth, image in browsers), code)
+    # Optional Start ShellExecute waits have no identity and discharge nothing.
+    # Chrome has its earlier close proof but no original-handle wait witness.
+    require(not os.path.lexists(runtime_path)
+        and all(cold._gone(ps, pid, birth) for pid, birth, unused in browsers), code)
+
 def run(value, output):
     # Native imports remain inside the separately scoped entry, never pure tests.
     from tools import windows_frozen_cli_smoke as provision
@@ -1084,6 +1119,7 @@ def run(value, output):
     receipt = _new_receipt()
     ui = process = None
     handles, registered_runtime_handles, shell_handles, observed = [], [], [], []
+    expected_original, completed_original = [], []
     installer_owner = None
     saved_environment = dict(os.environ)
     previous_cwd = Path.cwd()
@@ -1150,6 +1186,7 @@ def run(value, output):
         birth = _observe_installer(process, executable, receipt, ps, cold)
         installer_owner = (process.pid, birth, executable)
         observed.append(installer_owner)
+        expected_original.append(installer_owner)
         window = ui.find(process.pid, birth, executable, TITLE, timeout=60)
         receipt['stage'] = 'PRECONSENT'
         ui.action(window, process.pid, birth, executable, image_sha, 'WIZARD_PRECONSENT')
@@ -1196,6 +1233,7 @@ def run(value, output):
             raise
         receipt['installer'].update(original_waited=True, returncode=code)
         require(type(code) is int and code == 0, 'ORIGINAL_NATIVE_INSTALLER_WAIT_ZERO_REQUIRED')
+        completed_original.append(installer_owner)
         receipt['stage'] = 'SHORTCUT_INSPECTION'
         before_links = _inspect_four(shell, record, folders)
         receipt['links'].update(real_com_observations=4, all_four_direct_exe=True)
@@ -1235,6 +1273,7 @@ def run(value, output):
             identity = (item.pid, item.create_time(), installed_exe)
             handles.append((ui.process_handle(*identity, registered=registered_runtime_handles), identity))
             observed.append(identity)
+            expected_original.append(identity)
         receipt['runtime'].update(pid=runtime.pid, birth=runtime_birth, root_pid=app.pid, root_birth=app_birth,
             opened_original_handles=len(handles), listener_owned=True, private_record_bound=True)
         status, unused, raw = cold._http(record['port'], 'GET', '/api/runtime', limit=4096)
@@ -1281,7 +1320,9 @@ def run(value, output):
         expected_args = ['--installed-record', str(record_path), '--stop']
         require(stop_birth >= dispatch and cold._same(ps, stop_pid, stop_birth, installed_exe)
             and stop_process.cmdline()[1:] == expected_args, 'EXACT_ORIGINAL_STOP_ENTRY_REQUIRED')
-        observed.append((stop_pid, stop_birth, installed_exe))
+        stop_owner = (stop_pid, stop_birth, installed_exe)
+        observed.append(stop_owner)
+        expected_original.append(stop_owner)
         receipt['stop'].update(pid=stop_pid, birth=stop_birth, image_argv_bound=True)
         confirmation = ui.find(stop_pid, stop_birth, installed_exe, STOP_TITLE, dialog=True)
         ui.send(confirmation, stop_pid, stop_birth, installed_exe, image_sha, ('ENTER',), phase='confirm')
@@ -1293,18 +1334,20 @@ def run(value, output):
         ui.send(completion, stop_pid, stop_birth, installed_exe, image_sha, ('ENTER',), phase='complete')
         receipt['stop']['completion_enter_count'] = 1
         ui.wait_zero(stop_handle, 30)
+        completed_original.append(stop_owner)
         receipt['stop'].update(original_waited=True, returncode=0)
         waits = []
         for handle, identity in handles:
             ui.wait_zero(handle, 30)
+            completed_original.append(identity)
             waits.append({'pid': identity[0], 'birth': identity[1], 'original_waited': True, 'returncode': 0})
         if shell_handles[0]:
             # This is only the actual ShellExecuteEx returned handle. Its PID
             # is never labeled as the app or substituted for runtime ownership.
             ui.wait_zero(shell_handles[0], 30)
             receipt['runtime'].update(start_shell_wait_completed=True, start_shell_returncode=0)
-        require(not os.path.lexists(runtime_path) and all(cold._gone(ps, pid, seen_birth)
-            for pid, seen_birth, unused in observed), 'ORIGINAL_OWNED_TERMINALS_AND_RUNTIME_REMOVAL_REQUIRED')
+        _require_original_owned_terminals(observed, expected_original, completed_original,
+            chrome, runtime_path, ps, cold)
         receipt['runtime'].update(original_waits=waits, runtime_removed=True)
         unused, final_auth, final_policy = cold._auth(profile)
         require((final_auth, final_policy) == (auth_hash, policy_hash), 'INSTALLED_DURABLE_PROFILE_CONTINUITY_REQUIRED')

@@ -192,6 +192,156 @@ class ColdRestartControlValidationTests(unittest.TestCase):
                 user.PostMessageW.assert_not_called()
 
 
+        # The real shutdown helper must use its retained original Popen wait,
+        # not disappearance of a still-observable terminated process object.
+        # All process/HTTP/file/socket/entry providers below are inert.
+        from contextlib import ExitStack
+        from unittest.mock import MagicMock
+        actual_runtime_owner = cold._runtime_owner
+        def shutdown_schedule(case):
+            state = {'wait_returned': False, 'post_wait_queries': []}
+            record = runtime_record()
+            child_case = case.startswith('child_')
+            if child_case:
+                record['pid'] = 2222
+            if case == 'runtime_unowned':
+                record['pid'] = 7777
+            birth = 10.0
+            connection = SimpleNamespace(status='LISTEN',
+                laddr=SimpleNamespace(ip='127.0.0.1', port=record['port']))
+            child_process = SimpleNamespace(pid=2222, create_time=Mock(return_value=20.0),
+                exe=Mock(return_value=str(image)),
+                net_connections=Mock(return_value=[connection]))
+            app = SimpleNamespace(pid=1234, create_time=Mock(return_value=birth),
+                exe=Mock(return_value=str(image)),
+                children=Mock(return_value=[child_process] if child_case else []),
+                net_connections=Mock(return_value=[] if case == 'runtime_listener_missing' else [connection]))
+            def observe(pid):
+                if state['wait_returned']:
+                    state['post_wait_queries'].append(pid)
+                    if case in ('original_denied', 'child_denied'):
+                        raise Denied('FICTIONAL_PRIVATE')
+                    if case == 'child_missing':
+                        raise Missing('FICTIONAL_PRIVATE')
+                if pid == app.pid:
+                    return app
+                if child_case and pid == child_process.pid:
+                    return child_process
+                raise Missing('FICTIONAL_PRIVATE')
+            owner_ps = SimpleNamespace(NoSuchProcess=Missing, AccessDenied=Denied,
+                CONN_LISTEN='LISTEN', Process=Mock(side_effect=observe))
+            def original_wait(timeout):
+                self.assertEqual(timeout, 30)
+                if case == 'wait_timeout':
+                    raise cold.subprocess.TimeoutExpired('FICTIONAL_EXE', timeout)
+                state['wait_returned'] = True
+                return 1 if case == 'wait_nonzero' else 0
+            requested_pid = {'pid_mismatch': 1235, 'pid_zero': 0, 'pid_bool': True}.get(case, 1234)
+            original_popen = SimpleNamespace(pid=requested_pid, wait=Mock(side_effect=original_wait))
+            latest = dict(record)
+            if case == 'record_mismatch':
+                latest['instance'] = 'd' * 48
+            http = Mock(return_value=(202, 'application/json', json.dumps(
+                {'status': 'other' if case == 'http_wrong_body' else 'stopping'}).encode('ascii')))
+            runtime_owner = (Mock(return_value=birth + 1) if case == 'birth_mismatch'
+                else Mock(wraps=actual_runtime_owner))
+            listener = MagicMock()
+            listener.__enter__.return_value = listener
+            listener.connect_ex.return_value = 0 if case == 'listener_open' else 111
+            failure = {
+                'pid_mismatch': 'ORIGINAL_APP_PROCESS_REQUIRED',
+                'pid_zero': 'ORIGINAL_APP_PROCESS_REQUIRED',
+                'pid_bool': 'ORIGINAL_APP_PROCESS_REQUIRED',
+                'birth_mismatch': 'ORIGINAL_RUNTIME_BIRTH_REQUIRED',
+                'record_mismatch': 'EXACT_CURRENT_RUNTIME_BEFORE_SHUTDOWN_REQUIRED',
+                'runtime_unowned': 'RUNTIME_PID_MUST_BELONG_TO_ORIGINAL_APP',
+                'runtime_listener_missing': 'OWNED_RUNTIME_LOOPBACK_LISTENER_REQUIRED',
+                'http_wrong_body': 'GENUINE_TOKENIZED_GRACEFUL_SHUTDOWN_REQUIRED',
+                'wait_nonzero': 'ORIGINAL_APP_GRACEFUL_EXIT_ZERO_REQUIRED',
+                'child_live': 'OWN_RUNTIME_PROCESS_MUST_EXIT',
+                'child_denied': 'OWN_RUNTIME_PROCESS_MUST_EXIT',
+                'record_still_present': 'OWN_RUNTIME_RECORD_REMOVAL_REQUIRED',
+                'listener_open': 'OWN_LISTENER_MUST_CLOSE'}.get(case)
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(cold.provision, '_read',
+                    return_value=json.dumps(latest).encode('ascii')))
+                stack.enter_context(patch.object(cold, '_runtime_owner', runtime_owner))
+                stack.enter_context(patch.object(cold, '_http', http))
+                removed = stack.enter_context(patch.object(cold.os.path, 'lexists',
+                    return_value=case == 'record_still_present'))
+                socket_factory = stack.enter_context(patch.object(cold.socket, 'socket',
+                    return_value=listener))
+                if case == 'wait_timeout':
+                    with self.assertRaises(cold.subprocess.TimeoutExpired):
+                        cold._shutdown(owner_ps, original_popen, app, image, record, Path('inert-runtime.json'))
+                elif failure:
+                    with self.assertRaises(cold.ColdRestartSmokeError) as caught:
+                        cold._shutdown(owner_ps, original_popen, app, image, record, Path('inert-runtime.json'))
+                    self.assertEqual(caught.exception.code, failure)
+                else:
+                    cold._shutdown(owner_ps, original_popen, app, image, record, Path('inert-runtime.json'))
+                pre_http = case in ('pid_mismatch', 'pid_zero', 'pid_bool', 'birth_mismatch',
+                    'record_mismatch', 'runtime_unowned', 'runtime_listener_missing')
+                if pre_http:
+                    http.assert_not_called()
+                    original_popen.wait.assert_not_called()
+                else:
+                    http.assert_called_once_with(record['port'], 'POST', '/api/shutdown',
+                        {'token': record['shutdownToken']}, limit=4096)
+                    if case == 'http_wrong_body':
+                        original_popen.wait.assert_not_called()
+                    else:
+                        original_popen.wait.assert_called_once_with(timeout=30)
+                if case in ('held_original', 'original_denied'):
+                    self.assertEqual(state['post_wait_queries'], [])
+                    listener.settimeout.assert_called_once_with(1)
+                    listener.connect_ex.assert_called_once_with(('127.0.0.1', record['port']))
+                elif child_case:
+                    self.assertEqual(state['post_wait_queries'], [child_process.pid])
+                else:
+                    self.assertEqual(state['post_wait_queries'], [])
+                if failure or case == 'wait_timeout':
+                    if case != 'listener_open':
+                        socket_factory.assert_not_called()
+                if case in ('wait_nonzero', 'wait_timeout', 'child_live', 'child_denied'):
+                    removed.assert_not_called()
+                if case in ('pid_mismatch', 'pid_zero', 'pid_bool', 'record_mismatch'):
+                    runtime_owner.assert_not_called()
+        for case in ('held_original', 'original_denied', 'pid_mismatch', 'pid_zero', 'pid_bool',
+                'birth_mismatch', 'record_mismatch', 'runtime_unowned', 'runtime_listener_missing',
+                'http_wrong_body', 'wait_nonzero', 'wait_timeout', 'child_live', 'child_denied',
+                'child_missing', 'record_still_present', 'listener_open'):
+            with self.subTest(original_shutdown=case):
+                shutdown_schedule(case)
+
+        # Exercise the real managed catch/projection on an owned first-guard
+        # injected failure. No provider/input path is reached, no real cwd or
+        # environment is changed, and no output file can be opened.
+        original_require = cold.require
+        for code, expected in (('ORIGINAL_RUNTIME_BIRTH_REQUIRED', 'ORIGINAL_RUNTIME_BIRTH_REQUIRED'),
+                ('FICTIONAL_PRIVATE_UNKNOWN', 'MANAGED_COLD_CONTROL_FAILED')):
+            calls = []
+            def refuse_entry(condition, safe_code):
+                calls.append(safe_code)
+                if len(calls) == 1:
+                    raise cold.ColdRestartSmokeError(code)
+                return original_require(condition, safe_code)
+            with self.subTest(managed_projection=code), ExitStack() as stack:
+                stack.enter_context(patch.object(cold, 'require', side_effect=refuse_entry))
+                stack.enter_context(patch.object(cold.Path, 'cwd', return_value=image.parent))
+                stack.enter_context(patch.object(cold.os, 'environ', {'FICTIONAL_ONLY': 'inert'}))
+                changed = stack.enter_context(patch.object(cold.os, 'chdir'))
+                output = stack.enter_context(patch('builtins.print'))
+                private_write = stack.enter_context(patch.object(cold, '_write_private_json'))
+                self.assertEqual(cold.managed_main(), 1)
+                self.assertEqual(json.loads(output.call_args.args[0]),
+                    {'successful': False, 'safe_code': expected})
+                private_write.assert_not_called()
+                changed.assert_called_once_with(image.parent)
+            self.assertIsNone(cold.control_diagnostic('ENTRY',
+                cold.ColdRestartSmokeError(code))['helper_safe_code'])
+
+
     def test_control_diagnostic_projects_only_fixed_enums_without_exception_text_or_paths(self):
         poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=fixture-private-value'
         known = cold.provision.FrozenCLISmokeError('NORMAL_OWNED_PATH_REQUIRED')
