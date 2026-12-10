@@ -16,6 +16,117 @@ from unittest.mock import Mock
 from tools import windows_native_installer_smoke as smoke
 
 
+def _dialog_adapter(stack, case='delayed', phase='confirm'):
+    """ctypes-owned SDK data/functions only; no DLL, window or input API runs."""
+    import ctypes
+    from ctypes import wintypes
+    from unittest.mock import patch
+    class GUI(ctypes.Structure):
+        _fields_ = [('cbSize', wintypes.DWORD), ('flags', wintypes.DWORD),
+            ('hwndActive', wintypes.HWND), ('hwndFocus', wintypes.HWND),
+            ('hwndCapture', wintypes.HWND), ('hwndMenuOwner', wintypes.HWND),
+            ('hwndMoveSize', wintypes.HWND), ('hwndCaret', wintypes.HWND), ('rcCaret', wintypes.RECT)]
+    class KEY(ctypes.Structure):
+        _fields_ = [('wVk', wintypes.WORD), ('wScan', wintypes.WORD),
+            ('dwFlags', wintypes.DWORD), ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t)]
+    class MOUSE(ctypes.Structure):
+        _fields_ = [('dx', wintypes.LONG), ('dy', wintypes.LONG),
+            ('mouseData', wintypes.DWORD), ('dwFlags', wintypes.DWORD),
+            ('time', wintypes.DWORD), ('dwExtraInfo', ctypes.c_size_t)]
+    class HARDWARE(ctypes.Structure):
+        _fields_ = [('uMsg', wintypes.DWORD), ('wParamL', wintypes.WORD), ('wParamH', wintypes.WORD)]
+    class UNION(ctypes.Union):
+        _fields_ = [('ki', KEY), ('mi', MOUSE), ('hi', HARDWARE)]
+    class INPUT(ctypes.Structure):
+        _anonymous_ = ('u',)
+        _fields_ = [('type', wintypes.DWORD), ('u', UNION)]
+    state = {'clock': 0.0, 'sleeps': [], 'gui_calls': 0, 'foreground_calls': 0,
+             'same_calls': 0, 'events': []}
+    def same(*args):
+        state['same_calls'] += 1
+        return not (case == 'owner_change' and state['same_calls'] >= 3)
+    def gui_info(thread, output):
+        state['gui_calls'] += 1
+        state['gui_threads'].append(thread)
+        if case == 'query_failure':
+            return False
+        focus = 201
+        if case == 'delayed' and state['gui_calls'] <= 2:
+            focus = 0
+        elif case == 'null':
+            focus = 0
+        elif case == 'unowned':
+            focus = 777
+        elif case == 'nonbutton':
+            focus = 203
+        elif case == 'cancel' or (case == 'drift' and state['gui_calls'] >= 2):
+            focus = 202
+        elif case == 'other_button':
+            focus = 204
+        elif case == 'owner_change':
+            focus = 0
+        if case == 'late_ready':
+            state['clock'] = 3.0
+        ctypes.cast(output, ctypes.POINTER(GUI)).contents.hwndFocus = focus
+        return True
+    def foreground():
+        state['foreground_calls'] += 1
+        if case == 'foreground_loss':
+            return 0
+        if case == 'immediate_loss' and state['foreground_calls'] >= 4:
+            return 0
+        return 0 if state['foreground_calls'] == 1 else 100
+    def send(count, events, size):
+        state['events'].extend((int(item.ki.wVk), int(item.ki.wScan), int(item.ki.dwFlags))
+                               for item in events)
+        return count
+    def sleep(seconds):
+        state['clock'] += seconds
+        state['sleeps'].append(seconds)
+    raw = b'FICTIONAL COMPILED IMAGE IDENTITY'
+    ui = object.__new__(smoke._Win32)
+    ui.ps = object()
+    ui.cold = SimpleNamespace(_same=Mock(side_effect=same))
+    ui.provision = SimpleNamespace(_read=Mock(return_value=raw))
+    ui.gui_type, ui.key_type, ui.input_type = GUI, KEY, INPUT
+    ui.input_events = 0
+    ui.user = SimpleNamespace(GetGUIThreadInfo=Mock(side_effect=gui_info),
+        GetForegroundWindow=Mock(side_effect=foreground),
+        SetForegroundWindow=Mock(return_value=True),
+        IsWindowVisible=Mock(return_value=case != 'invisible'),
+        IsChild=Mock(side_effect=lambda parent, child: child in (201, 202, 203, 204)),
+        GetDlgCtrlID=Mock(side_effect=lambda hwnd: {201: 1, 202: 2, 204: 7}.get(hwnd, 0)),
+        SendInput=Mock(side_effect=send))
+    state['top_pid_calls'] = 0
+    state['gui_threads'] = []
+    def owned_pid(hwnd):
+        if hwnd == 100:
+            state['top_pid_calls'] += 1
+            call = state['top_pid_calls']
+            if call == 3 and case in ('wait_foreign_owner', 'wait_zero_thread'):
+                return (9999, 88) if case == 'wait_foreign_owner' else (1234, 0)
+            if call == 4 and case in ('final_foreign_owner', 'final_zero_thread'):
+                return (9999, 88) if case == 'final_foreign_owner' else (1234, 0)
+        return (9999, 88) if hwnd == 777 else (1234, 77)
+    ui._pid = Mock(side_effect=owned_pid)
+    def window_class(hwnd):
+        if hwnd == 777:
+            raise AssertionError('Never read an unowned focus class')
+        return '#32770' if hwnd == 100 else 'Static' if hwnd == 203 else 'Button'
+    ui._class = Mock(side_effect=window_class)
+    message = smoke.STOP_CONFIRM if phase == 'confirm' else smoke.STOP_COMPLETE
+    def text(hwnd, limit=4096):
+        if hwnd == 100:
+            return 'Other application' if case == 'wrong_dialog' else smoke.STOP_TITLE
+        return 'FICTIONAL_PRIVATE_WRONG_MESSAGE' if case == 'wrong_message' else message
+    ui._text = Mock(side_effect=text)
+    ui._enum = Mock(return_value=[201, 202, 203] if phase == 'confirm' else [201, 203])
+    stack.enter_context(patch.object(smoke.time, 'monotonic', side_effect=lambda: state['clock']))
+    stack.enter_context(patch.object(smoke.time, 'sleep', side_effect=sleep))
+    return ui, smoke.digest(raw), state
+
+
+
 class NativeInstallerSmokeHelperTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='native-installer-pure-')
@@ -102,6 +213,67 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 with self.subTest(field=field, value=value), self.assertRaises(smoke.NativeInstallerSmokeError):
                     self.check_focus(self.focus | {field: value})
 
+        from contextlib import ExitStack
+        # Actual focus()/send() code, not invented acceptance flags. All OS
+        # entry points and process/file observations are inert adapter methods.
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'delayed')
+            ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(ui.user.SendInput.call_count, 1)
+            self.assertEqual(state['events'], [(0x0D, 0, 0), (0x0D, 0, 2)])
+            self.assertEqual(ui.input_events, 2)
+            self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+            self.assertEqual(state['sleeps'], [.1, .1, .15])
+            self.assertEqual(state['gui_calls'], 4)  # Three samples + original full rejoin.
+            ui.provision._read.assert_called_once_with(self.program, 512 * 1024 * 1024)
+        failures = (
+            ('null', 'STOP_DIALOG_FOCUS_NULL'), ('unowned', 'STOP_DIALOG_FOCUS_UNOWNED'),
+            ('nonbutton', 'STOP_DIALOG_FOCUS_NONBUTTON'), ('cancel', 'STOP_DIALOG_FOCUS_CANCEL'),
+            ('other_button', 'STOP_DIALOG_FOCUS_OTHER_BUTTON'),
+            ('foreground_loss', 'STOP_DIALOG_NOT_FOREGROUND'),
+            ('invisible', 'STOP_DIALOG_NOT_VISIBLE'))
+        for case, code in failures:
+            with self.subTest(adapter_state=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, code)
+                self.assertLessEqual(state['gui_calls'], 21)
+                self.assertLessEqual(state['sleeps'].count(.1), 20)
+                self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
+                self.assertFalse(state['events'])
+                ui.user.SendInput.assert_not_called()
+                self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+        for case, code in (('owner_change', 'ORIGINAL_WINDOW_PROCESS_REQUIRED'),
+                ('query_failure', 'OWNED_FOCUS_QUERY_REQUIRED'),
+                ('wrong_dialog', 'EXACT_WINDOW_CONTRACT_REQUIRED'),
+                ('late_ready', 'STOP_DIALOG_READY_DEADLINE')):
+            with self.subTest(adapter_state=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, code)
+                ui.user.SendInput.assert_not_called()
+                self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
+
+
+        # First original-HWND lookup is ours; the exact second returned pair
+        # changes before GUI query. Neither foreign TID nor thread0 is queried.
+        for case in ('wait_foreign_owner', 'wait_zero_thread'):
+            with self.subTest(query_pair=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
+                self.assertEqual(state['top_pid_calls'], 3)
+                self.assertEqual(state['gui_threads'], [])
+                ui.user.GetGUIThreadInfo.assert_not_called()
+                ui.user.SendInput.assert_not_called()
+                self.assertFalse(state['events'])
+                self.assertEqual(state['sleeps'], [])
+                self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
+
+
     def test_focus_rejects_unknown_fields_bad_types_and_wrong_window(self):
         variants = (self.focus | {'extra': True}, self.focus | {'pid': True},
             self.focus | {'birth': True}, self.focus | {'image_sha256': 'F' * 64},
@@ -129,6 +301,52 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 ('complete', complete | {'button_ids': [True]}), ('unscoped', confirm)):
             with self.subTest(phase=phase, ids=value['button_ids']), self.assertRaises(smoke.NativeInstallerSmokeError):
                 smoke.validate_dialog(value, 1234, 987654321, 'f' * 64, phase)
+
+        from contextlib import ExitStack
+        for phase in ('confirm', 'complete'):
+            with self.subTest(direct_phase=phase), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'ready', phase)
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase=phase)
+                self.assertEqual(state['events'], [(0x0D, 0, 0), (0x0D, 0, 2)])
+                self.assertEqual(ui.user.SendInput.call_count, 1)
+                self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+                self.assertEqual(state['sleeps'], [.15])
+        # A successful readiness sample never bypasses the original full
+        # dialog contract, focused-IDOK rejoin, or immediate foreground gate.
+        for case, code in (('drift', 'FOCUSED_OWNED_IDOK_REQUIRED'),
+                ('immediate_loss', 'IMMEDIATE_KEY_OWNER_REQUIRED'),
+                ('wrong_message', 'EXACT_STOP_DIALOG_REQUIRED')):
+            with self.subTest(final_gate=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, code)
+                self.assertFalse(state['events'])
+                ui.user.SendInput.assert_not_called()
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'ready', 'confirm')
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+            self.assertEqual(caught.exception.code, 'EXACT_STOP_DIALOG_REQUIRED')
+            ui.user.SendInput.assert_not_called()
+
+
+        # The authorized wait query succeeds, then the final snapshot lookup
+        # returns a foreign owner or zero TID. No final GUI query is allowed.
+        for case in ('final_foreign_owner', 'final_zero_thread'):
+            with self.subTest(final_query_pair=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, case)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+                self.assertEqual(caught.exception.code, 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
+                self.assertEqual(state['top_pid_calls'], 4)
+                self.assertEqual(state['gui_threads'], [77])
+                self.assertEqual(ui.user.GetGUIThreadInfo.call_count, 1)
+                ui.user.SendInput.assert_not_called()
+                self.assertFalse(state['events'])
+                self.assertEqual(state['sleeps'], [])
+                self.assertLessEqual(ui.user.SetForegroundWindow.call_count, 1)
+
 
     def test_action_vocabulary_is_finite_and_keeps_name_text_separate(self):
         self.assertEqual(smoke.action_keys('WIZARD_NAME', self.label), (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', self.label)))

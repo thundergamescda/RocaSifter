@@ -397,6 +397,52 @@ class _Win32:
             time.sleep(.1)
         raise NativeInstallerSmokeError('OWNED_WINDOW_DEADLINE')
 
+    def _wait_dialog_focus(self, hwnd, pid, birth, exe):
+        # Observation only: the caller made at most its ONE existing foreground
+        # request. Never repeat activation or input to make a dialog match.
+        deadline = time.monotonic() + 2
+        for sample in range(21):
+            require(self.cold._same(self.ps, pid, birth, exe)
+                and self._pid(hwnd)[0] == pid, 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
+            require(self._text(hwnd, 256) == STOP_TITLE and self._class(hwnd) == '#32770',
+                    'EXACT_WINDOW_CONTRACT_REQUIRED')
+            owner, thread = self._pid(hwnd)
+            require(owner == pid and type(thread) is int and thread > 0,
+                    'ORIGINAL_WINDOW_PROCESS_REQUIRED')
+            gui = self.gui_type()
+            gui.cbSize = ctypes.sizeof(gui)
+            require(self.user.GetGUIThreadInfo(thread, ctypes.byref(gui)), 'OWNED_FOCUS_QUERY_REQUIRED')
+            focus = gui.hwndFocus
+            ready = False
+            if not self.user.IsWindowVisible(hwnd):
+                code = 'STOP_DIALOG_NOT_VISIBLE'
+            elif self.user.GetForegroundWindow() != hwnd:
+                code = 'STOP_DIALOG_NOT_FOREGROUND'
+            elif not focus:
+                code = 'STOP_DIALOG_FOCUS_NULL'
+            elif not (self._pid(focus)[0] == pid
+                      and (focus == hwnd or self.user.IsChild(hwnd, focus))):
+                code = 'STOP_DIALOG_FOCUS_UNOWNED'
+            elif self._class(focus) != 'Button':
+                code = 'STOP_DIALOG_FOCUS_NONBUTTON'
+            else:
+                button = self.user.GetDlgCtrlID(focus)
+                if button == 1:
+                    ready = True
+                    code = 'STOP_DIALOG_READY_DEADLINE'
+                elif button == 2:
+                    code = 'STOP_DIALOG_FOCUS_CANCEL'
+                else:
+                    code = 'STOP_DIALOG_FOCUS_OTHER_BUTTON'
+            now = time.monotonic()
+            if ready and now <= deadline:
+                return
+            if sample == 20 or now >= deadline:
+                raise NativeInstallerSmokeError(code)
+            time.sleep(.1)
+
+
+
     def focus(self, hwnd, pid, birth, exe, image_sha, *, dialog=False):
         require(self.cold._same(self.ps, pid, birth, exe) and self._pid(hwnd)[0] == pid,
                 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
@@ -404,7 +450,11 @@ class _Win32:
                 'WINDOW_IMAGE_BOOKEND_REQUIRED')
         if self.user.GetForegroundWindow() != hwnd:
             require(self.user.SetForegroundWindow(hwnd), 'SET_OWNED_FOREGROUND_REQUIRED')
+        if dialog:
+            self._wait_dialog_focus(hwnd, pid, birth, exe)
         owner, thread = self._pid(hwnd)
+        require(owner == pid and type(thread) is int and thread > 0,
+                'ORIGINAL_WINDOW_PROCESS_REQUIRED')
         gui = self.gui_type()
         gui.cbSize = ctypes.sizeof(gui)
         require(self.user.GetGUIThreadInfo(thread, ctypes.byref(gui)), 'OWNED_FOCUS_QUERY_REQUIRED')
