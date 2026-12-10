@@ -72,6 +72,11 @@ PRIMARY_CLASSES = frozenset(('NativeInstallerSmokeError', 'FrozenCLISmokeError',
     'TypeError', 'KeyError', 'ValueError', 'RuntimeError', 'ImportError',
     'FileNotFoundError', 'PermissionError', 'NotADirectoryError', 'IsADirectoryError',
     'BadZipFile', 'LargeZipFile', 'ArgumentError', 'UnexpectedError'))
+COMPLETION_FOCUS_DIAGNOSTICS = frozenset((
+    'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY',
+    'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY',
+    'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE',
+    'STOP_COMPLETE_FOLLOWUP_UNKNOWN'))
 STAGING_METADATA_FORMAT = 'stock-and-sleeve:native-staging-artifact-metadata:v1'
 STAGING_METADATA_LIMIT = 2 * 1024 * 1024
 
@@ -202,6 +207,24 @@ def validate_dialog(value, pid, birth, image_sha, phase):
             code = 'STOP_DIALOG_BUTTONS_MISMATCH'
         raise NativeInstallerSmokeError(code)
     return True
+
+
+def _completion_focus_family(value, pid, birth, image_sha):
+    # A fresh adverse snapshot, never the identity/phase of the failed sample.
+    unknown = 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'
+    try:
+        validate_focus(value, pid, birth, image_sha, dialog=True)
+        require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
+    except BaseException:
+        return unknown
+    message, buttons = value['message'], value['button_ids']
+    if message == STOP_CONFIRM and buttons == [1, 2]:
+        return 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY'
+    if message == STOP_COMPLETE and buttons == [1]:
+        return 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY'
+    if message == STOP_PUBLIC_FAILURE and buttons == [1]:
+        return 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE'
+    return unknown
 
 
 def action_keys(action, label=''):
@@ -366,6 +389,7 @@ class _Win32:
         self.confirmation_navigation_requested = False
         self.confirmation_navigation_completed = False
         self.confirmation_navigation_events = 0
+        self._completion_focus_secondary = None
 
     def _pid(self, hwnd):
         pid = wintypes.DWORD()
@@ -462,9 +486,14 @@ class _Win32:
 
 
     def focus(self, hwnd, pid, birth, exe, image_sha, *, dialog=False,
-            confirmation_choice=False, activate=True):
+            confirmation_choice=False, activate=True, expected_phase=None):
         require(type(confirmation_choice) is bool and type(activate) is bool
-            and (not confirmation_choice or dialog), 'CLOSED_CONFIRM_FOCUS_ROLE_REQUIRED')
+            and (not confirmation_choice or dialog)
+            and (expected_phase is None or type(expected_phase) is str
+                and expected_phase == 'complete' and dialog and not confirmation_choice),
+            'CLOSED_CONFIRM_FOCUS_ROLE_REQUIRED')
+        if expected_phase == 'complete':
+            self._completion_focus_secondary = None
         require(self.cold._same(self.ps, pid, birth, exe) and self._pid(hwnd)[0] == pid,
                 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
         require(digest(self.provision._read(exe, 512 * 1024 * 1024)) == image_sha,
@@ -472,8 +501,32 @@ class _Win32:
         if activate and self.user.GetForegroundWindow() != hwnd:
             require(self.user.SetForegroundWindow(hwnd), 'SET_OWNED_FOREGROUND_REQUIRED')
         if dialog:
-            self._wait_dialog_focus(hwnd, pid, birth, exe,
-                allow_confirm_cancel=confirmation_choice)
+            try:
+                self._wait_dialog_focus(hwnd, pid, birth, exe,
+                    allow_confirm_cancel=confirmation_choice)
+            except BaseException as error:
+                args = error.args if type(error) is NativeInstallerSmokeError else ()
+                if (expected_phase == 'complete' and type(error) is NativeInstallerSmokeError
+                        and type(args) is tuple and len(args) == 1
+                        and type(args[0]) is str and args[0] == 'STOP_DIALOG_FOCUS_CANCEL'):
+                    self._completion_focus_secondary = (error, 'STOP_COMPLETE_FOLLOWUP_UNKNOWN')
+                    try:
+                        value = self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
+                            dialog=True, adverse_cancel=True)
+                        self._completion_focus_secondary = (
+                            error, _completion_focus_family(value, pid, birth, image_sha))
+                    except BaseException:
+                        pass  # Keep the primary and fixed UNKNOWN, never exception details.
+                raise
+        return self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
+            dialog=dialog, confirmation_choice=confirmation_choice)
+
+
+    def _focus_snapshot(self, hwnd, pid, birth, exe, image_sha, *, dialog=False,
+            confirmation_choice=False, adverse_cancel=False):
+        require(type(adverse_cancel) is bool
+            and (not adverse_cancel or dialog and not confirmation_choice),
+            'CLOSED_ADVERSE_FOCUS_ROLE_REQUIRED')
         owner, thread = self._pid(hwnd)
         require(owner == pid and type(thread) is int and thread > 0,
                 'ORIGINAL_WINDOW_PROCESS_REQUIRED')
@@ -486,6 +539,8 @@ class _Win32:
         if dialog:
             require(focused, 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED')
         children = self._enum(hwnd) if dialog else []
+        if adverse_cancel:
+            require(type(children) is list and len(children) <= 128, 'BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED')
         buttons, messages = [], []
         for child in children:
             require(self._pid(child)[0] == pid, 'DIALOG_CHILD_OWNER_REQUIRED')
@@ -506,9 +561,13 @@ class _Win32:
             require(len(messages) == 1, 'EXACT_DIALOG_STATIC_REQUIRED')
             require(self._class(focus) == 'Button', 'FOCUSED_OWNED_IDOK_REQUIRED')
             button = self.user.GetDlgCtrlID(focus)
-            require(button in ((1, 2) if confirmation_choice else (1,)),
+            if adverse_cancel:
+                require(type(button) is int, 'FOCUSED_OWNED_IDOK_REQUIRED')
+            require(button in ((1, 2) if confirmation_choice or adverse_cancel else (1,)),
                     'FOCUSED_OWNED_IDOK_REQUIRED')
             value['message'] = messages[0]
+            if adverse_cancel:
+                require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
         validate_focus(value, pid, birth, image_sha, dialog=dialog)
         if confirmation_choice:
             # ID2 is eligible for the sole navigation only under the complete
@@ -516,6 +575,16 @@ class _Win32:
             validate_dialog(value, pid, birth, image_sha, 'confirm')
         require(self.cold._same(self.ps, pid, birth, exe), 'FINAL_KEY_OWNER_REQUIRED')
         return (value, button) if confirmation_choice else value
+
+
+    def _publish_completion_focus_diagnostic(self, receipt, primary):
+        value = self.__dict__.pop('_completion_focus_secondary', None)
+        if (type(value) is tuple and len(value) == 2
+                and value[0] is primary and type(primary) is NativeInstallerSmokeError
+                and type(value[1]) is str and value[1] in COMPLETION_FOCUS_DIAGNOSTICS
+                and type(receipt) is dict and type(receipt.get('secondary_codes')) is list):
+            # Publish after handle cleanup; this observation is not a close failure.
+            _failure(receipt, NativeInstallerSmokeError(value[1]), secondary=True)
 
 
     def send(self, hwnd, pid, birth, exe, image_sha, token, *, phase=None):
@@ -526,7 +595,8 @@ class _Win32:
             snapshot, focused_button = self.focus(hwnd, pid, birth, exe, image_sha,
                 dialog=True, confirmation_choice=True)
         else:
-            snapshot = self.focus(hwnd, pid, birth, exe, image_sha, dialog=phase is not None)
+            snapshot = self.focus(hwnd, pid, birth, exe, image_sha,
+                dialog=phase is not None, expected_phase=phase)
             focused_button = None
         if phase is not None:
             validate_dialog(snapshot, pid, birth, image_sha, phase)
@@ -1122,6 +1192,7 @@ def run(value, output):
     import psutil as ps
     receipt = _new_receipt()
     ui = process = None
+    primary_error = None
     handles, registered_runtime_handles, shell_handles, observed = [], [], [], []
     expected_original, completed_original = [], []
     installer_owner = None
@@ -1367,6 +1438,7 @@ def run(value, output):
         receipt['cleanup']['owned_processes_terminal'] = True
         receipt.update(stage='COMPLETE', safe_code='PASS')
     except BaseException as error:
+        primary_error = error
         _failure(receipt, error)
     finally:
         # No retry, shutdown-token POST, kill, arbitrary GUI dismissal or
@@ -1378,6 +1450,7 @@ def run(value, output):
                 confirmation_navigation_events=ui.confirmation_navigation_events)
             receipt['runtime']['opened_original_handles'] = len(registered_runtime_handles)
             _close_owned_handles(ui, shell_handles + registered_runtime_handles, receipt)
+            ui._publish_completion_focus_diagnostic(receipt, primary_error)
         try:
             os.chdir(previous_cwd)
             os.environ.clear(); os.environ.update(saved_environment)

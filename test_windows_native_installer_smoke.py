@@ -590,6 +590,199 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             self.assertEqual(state['events'], [])
             self.assertEqual(state['batches'], [])
             ui.user.SendInput.assert_not_called()
+
+        # Only an explicit COMPLETE wait-Cancel gets one fresh adverse full
+        # rejoin in the already reserved22nd GUI slot. It can never send input.
+        import ctypes
+        families = (
+            ('confirm', 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY'),
+            ('complete', 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY'),
+            ('public', 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE'),
+            ('unknown', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('message-type', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('multiple-static', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('button-type', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('child-bound', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('child-owner', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('owner', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('zero-thread', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('query-fault', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('query-false', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('foreign-focus', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('not-visible', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('not-foreground', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('wrong-title', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+            ('final-owner', 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'))
+        for kind, expected_label in families:
+            with self.subTest(complete_adverse_followup=kind), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+                old_gui = ui.user.GetGUIThreadInfo.side_effect
+                def query(thread, output):
+                    result = old_gui(thread, output)
+                    if state['gui_calls'] == 22:
+                        if kind == 'query-fault':
+                            raise OSError('FICTIONAL_PRIVATE_GUI_FAULT')
+                        if kind == 'query-false':
+                            return False
+                        if kind in ('complete', 'public', 'foreign-focus'):
+                            ctypes.cast(output, ctypes.POINTER(ui.gui_type)).contents.hwndFocus = (
+                                777 if kind == 'foreign-focus' else 201)
+                    return result
+                ui.user.GetGUIThreadInfo.side_effect = query
+                old_pid = ui._pid.side_effect
+                def owner(hwnd):
+                    if state['gui_calls'] >= 21 and hwnd == 100:
+                        if kind == 'owner':
+                            return 9999, 88
+                        if kind == 'zero-thread':
+                            return 1234, 0
+                    return old_pid(hwnd)
+                ui._pid.side_effect = owner
+                def text(hwnd, limit=4096):
+                    if hwnd == 100:
+                        return ('Other window' if kind == 'wrong-title'
+                            and state['gui_calls'] >= 22 else smoke.STOP_TITLE)
+                    return (smoke.STOP_CONFIRM if kind == 'confirm' else
+                        smoke.STOP_COMPLETE if kind == 'complete' else
+                        smoke.STOP_PUBLIC_FAILURE if kind == 'public' else
+                        123 if kind == 'message-type' else 'FICTIONAL_PRIVATE_FOLLOWUP')
+                ui._text.side_effect = text
+                old_class = ui._class.side_effect
+                ui._class.side_effect = lambda hwnd: 'Static' if hwnd == 205 else old_class(hwnd)
+                if kind in ('complete', 'public'):
+                    children = [201, 203]
+                elif kind == 'multiple-static':
+                    children = [201, 202, 203, 205]
+                elif kind == 'child-bound':
+                    children = [201, 202] + [203] * 127
+                elif kind == 'child-owner':
+                    children = [201, 202, 777]
+                else:
+                    children = [201, 202, 203]
+                ui._enum.side_effect = lambda parent: children
+                old_id = ui.user.GetDlgCtrlID.side_effect
+                ui.user.GetDlgCtrlID.side_effect = lambda hwnd: (
+                    True if kind == 'button-type' and hwnd == 201 else old_id(hwnd))
+                ui.user.IsWindowVisible.side_effect = lambda hwnd: (
+                    not (kind == 'not-visible' and state['gui_calls'] >= 22))
+                old_foreground = ui.user.GetForegroundWindow.side_effect
+                ui.user.GetForegroundWindow.side_effect = lambda: (
+                    0 if kind == 'not-foreground' and state['gui_calls'] >= 22 else old_foreground())
+                old_same = ui.cold._same.side_effect
+                ui.cold._same.side_effect = lambda *args: (
+                    False if kind == 'final-owner' and state['gui_calls'] >= 22 else old_same(*args))
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+                primary = caught.exception
+                self.assertEqual(primary.args, ('STOP_DIALOG_FOCUS_CANCEL',))
+                private = ui.__dict__['_completion_focus_secondary']
+                self.assertIs(private[0], primary)
+                self.assertEqual(private[1], expected_label)
+                self.assertEqual(state['gui_calls'], 21 if kind in ('owner', 'zero-thread') else 22)
+                self.assertTrue(all(thread == 77 for thread in state['gui_threads']))
+                self.assertLessEqual(len(state['sleeps']), 20)
+                self.assertTrue(all(delay == .1 for delay in state['sleeps']))
+                self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+                self.assertEqual(ui.provision._read.call_count, 1)
+                self.assertEqual(ui._enum.call_count, 0 if kind in (
+                    'owner', 'zero-thread', 'query-fault', 'query-false', 'foreign-focus') else 1)
+                self.assertEqual(state['events'], [])
+                self.assertEqual(state['batches'], [])
+                self.assertFalse(ui.confirmation_navigation_requested)
+                self.assertFalse(ui.confirmation_navigation_completed)
+                self.assertEqual(ui.confirmation_navigation_events, 0)
+                ui.user.SendInput.assert_not_called()
+                partial = smoke._new_receipt()
+                smoke._failure(partial, primary)
+                smoke._close_owned_handles(ui, [], partial)
+                self.assertTrue(partial['cleanup']['handles_closed'])
+                ui._publish_completion_focus_diagnostic(partial, primary)
+                self.assertTrue(partial['cleanup']['handles_closed'])
+                self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
+                self.assertEqual(partial['primary_class'], 'NativeInstallerSmokeError')
+                self.assertFalse(partial['successful'])
+                self.assertEqual(partial['secondary_codes'], [expected_label])
+                self.assertNotIn('FICTIONAL_PRIVATE', json.dumps(partial))
+                self.assertNotIn('Followup', json.dumps(partial))
+                self.assertNotIn(smoke.STOP_CONFIRM, json.dumps(partial))
+                self.assertNotIn(smoke.STOP_PUBLIC_FAILURE, json.dumps(partial))
+                self.assertNotIn('_completion_focus_secondary', ui.__dict__)
+                # A second publication cannot duplicate an already consumed carrier.
+                ui._publish_completion_focus_diagnostic(partial, primary)
+                self.assertEqual(partial['secondary_codes'], [expected_label])
+                full = smoke._new_receipt()
+                full['secondary_codes'] = ['EXISTING_SECONDARY'] * 8
+                ui._completion_focus_secondary = (primary, expected_label)
+                ui._publish_completion_focus_diagnostic(full, primary)
+                self.assertEqual(len(full['secondary_codes']), 8)
+
+        class Poison:
+            def __eq__(self, unused):
+                raise AssertionError('Never compare an unowned carrier')
+
+        class PoisonLabel(str):
+            def __hash__(self):
+                raise AssertionError('Never hash a nonexact label')
+
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'ready')
+            primary = smoke.NativeInstallerSmokeError('STOP_DIALOG_FOCUS_CANCEL')
+            other = smoke.NativeInstallerSmokeError('STOP_DIALOG_FOCUS_CANCEL')
+            for carrier in ((other, 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+                    (Poison(), 'STOP_COMPLETE_FOLLOWUP_UNKNOWN'),
+                    (primary, PoisonLabel('STOP_COMPLETE_FOLLOWUP_UNKNOWN')),
+                    (primary, 'FICTIONAL_PRIVATE_NOT_ALLOWLISTED'), ['wrong-shape']):
+                ui._completion_focus_secondary = carrier
+                partial = smoke._new_receipt()
+                smoke._failure(partial, primary)
+                ui._publish_completion_focus_diagnostic(partial, primary)
+                self.assertEqual(partial['secondary_codes'], [])
+                self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
+                self.assertNotIn('_completion_focus_secondary', ui.__dict__)
+            # A stale carrier is reset before a new successful COMPLETE pass.
+            ui._completion_focus_secondary = (other, 'STOP_COMPLETE_FOLLOWUP_UNKNOWN')
+            ui._text.side_effect = lambda hwnd, limit=4096: (
+                smoke.STOP_TITLE if hwnd == 100 else smoke.STOP_COMPLETE)
+            ui._enum.side_effect = lambda parent: [201, 203]
+            ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+            self.assertIsNone(ui._completion_focus_secondary)
+            self.assertEqual(len(state['batches']), 1)
+
+        # Old direct/confirmation and post-navigation contexts get no follow-up.
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'confirm')
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.focus(100, 1234, 987654321, self.program, image_sha, dialog=True)
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_FOCUS_CANCEL')
+            self.assertEqual(state['gui_calls'], 21)
+            ui._enum.assert_not_called()
+            self.assertIsNone(ui.__dict__.get('_completion_focus_secondary'))
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'nav_no_transition', 'confirm')
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_FOCUS_CANCEL')
+            self.assertEqual(state['gui_calls'], 23)
+            self.assertEqual(ui._enum.call_count, 1)
+            self.assertEqual(len(state['batches']), 1)
+            self.assertEqual(len(state['events']), 4)
+            self.assertIsNone(ui.__dict__.get('_completion_focus_secondary'))
+        class DerivedCancel(smoke.NativeInstallerSmokeError):
+            pass
+        for error in (DerivedCancel('STOP_DIALOG_FOCUS_CANCEL'),
+                smoke.NativeInstallerSmokeError('STOP_DIALOG_NOT_VISIBLE'),
+                RuntimeError('STOP_DIALOG_FOCUS_CANCEL')):
+            with self.subTest(nonexact_cancel_type=type(error)), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'ready', 'complete')
+                ui._wait_dialog_focus = Mock(side_effect=error)
+                with self.assertRaises(type(error)) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+                self.assertIs(caught.exception, error)
+                self.assertIsNone(ui.__dict__.get('_completion_focus_secondary'))
+                ui._enum.assert_not_called()
+                ui.user.GetGUIThreadInfo.assert_not_called()
+                ui.user.SendInput.assert_not_called()
+
     def test_action_vocabulary_is_finite_and_keeps_name_text_separate(self):
         self.assertEqual(smoke.action_keys('WIZARD_NAME', self.label), (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', self.label)))
         self.assertEqual(smoke.action_keys('WIZARD_PRECONSENT'), (('ALT', 'I'),))
