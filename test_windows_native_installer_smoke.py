@@ -538,6 +538,58 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             ui.user.SendInput.assert_not_called()
 
 
+
+        # This is a fixed public failure family, never permission to dismiss it.
+        public_failure = smoke.STOP_PUBLIC_FAILURE
+        known = confirm | {'message': public_failure, 'button_ids': [1]}
+        with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+            smoke.validate_dialog(known, 1234, 987654321, 'f' * 64, 'confirm')
+        self.assertEqual(caught.exception.code, 'STOP_DIALOG_KNOWN_PUBLIC_FAILURE')
+        partial = smoke._new_receipt()
+        smoke._failure(partial, caught.exception)
+        self.assertEqual(partial['safe_code'], 'STOP_DIALOG_KNOWN_PUBLIC_FAILURE')
+        self.assertNotIn(public_failure, json.dumps(partial))
+        class DerivedText(str):
+            pass
+        for value, phase, code in (
+                (known, 'complete', 'STOP_DIALOG_MESSAGE_MISMATCH'),
+                (known | {'button_ids': [1, 2]}, 'confirm', 'STOP_DIALOG_MESSAGE_MISMATCH'),
+                (known | {'message': ' ' + public_failure}, 'confirm',
+                 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+                (known | {'message': public_failure + ' '}, 'confirm',
+                 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+                (known | {'message': public_failure + '\r\n'}, 'confirm',
+                 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+                (known | {'message': public_failure + 'FICTIONAL_PRIVATE_SUFFIX'}, 'confirm',
+                 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+                (known | {'message': 'FICTIONAL_PRIVATE_UNKNOWN'}, 'confirm',
+                 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+                (known | {'message': DerivedText(public_failure)}, 'confirm',
+                 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'),
+                (known | {'pid': 9999}, 'confirm', 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED'),
+                (known | {'focus_owned': False}, 'confirm', 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED'),
+                (known | {'foreground': False}, 'confirm', 'EXACT_FOREGROUND_FOCUS_OWNER_REQUIRED'),
+                (known | {'title': 'Other window'}, 'confirm', 'EXACT_WINDOW_CONTRACT_REQUIRED'),
+                (known | {'class_name': 'OtherClass'}, 'confirm', 'EXACT_WINDOW_CONTRACT_REQUIRED')):
+            with self.subTest(public_failure_boundary=code, phase=phase):
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    smoke.validate_dialog(value, 1234, 987654321, 'f' * 64, phase)
+                self.assertEqual(caught.exception.code, code)
+                self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'ready')
+            ui._enum.side_effect = lambda parent: [201, 203]
+            ui._text.side_effect = lambda hwnd, limit=4096: (
+                smoke.STOP_TITLE if hwnd == 100 else public_failure)
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_KNOWN_PUBLIC_FAILURE')
+            self.assertFalse(ui.confirmation_navigation_requested)
+            self.assertFalse(ui.confirmation_navigation_completed)
+            self.assertEqual(ui.confirmation_navigation_events, 0)
+            self.assertEqual(state['events'], [])
+            self.assertEqual(state['batches'], [])
+            ui.user.SendInput.assert_not_called()
     def test_action_vocabulary_is_finite_and_keeps_name_text_separate(self):
         self.assertEqual(smoke.action_keys('WIZARD_NAME', self.label), (('ALT', 'W'), ('CTRL', 'A'), ('TEXT', self.label)))
         self.assertEqual(smoke.action_keys('WIZARD_PRECONSENT'), (('ALT', 'I'),))

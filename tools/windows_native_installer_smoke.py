@@ -31,6 +31,7 @@ STOP_TITLE = 'Stock & Sleeve'
 STOP_CONFIRM = ('Save your card edits and close the Stock & Sleeve window before stopping.\n\n'
                 'Stop this installed workspace? Accepted work will finish first.')
 STOP_COMPLETE = 'Stock & Sleeve has stopped. Saved receipts and settings are kept.'
+STOP_PUBLIC_FAILURE = ('Stock & Sleeve could not confirm that this workspace stopped. Use Quit app inside its window, and wait before updating or moving files.')
 FORMAT = 'stock-and-sleeve:native-installer-managed-smoke:v2'
 HASH = re.compile(r'[a-f0-9]{64}\Z')
 LABEL = re.compile(r'Native QA [a-f0-9]{12}\Z')
@@ -39,7 +40,7 @@ HELPER_PINS = {
     'tools/windows_cold_restart_smoke.py': 'e9244058ca001392b6f25261f582d9c6f7c6d476da45b5f6bee6354b3f512672',
     'station_windows_shell.py': 'ddf5a4a79e83d7c37dd818c522e91a495f6eb8831cdea3eda1ba6f239502b29d',
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
-    'station_desktop.py': '0b9a61067b0a3b1972a8083c47ba1c44231843db681969407bf78318b21fc3fa',
+    'station_desktop.py': '85b6b2bfba62bef0ecb2bb135381999ba8614ea72cc7c30948691ade23241f29',
 }
 RECORD_KEYS = frozenset(('schema', 'launcher_kind', 'transaction_id', 'tag',
     'workspace_label', 'version', 'build_id', 'program', 'profile', 'port',
@@ -183,6 +184,9 @@ def validate_focus(value, expected_pid, expected_birth, expected_image_sha, dial
 def validate_dialog(value, pid, birth, image_sha, phase):
     require(phase in ('confirm', 'complete'), 'STOP_DIALOG_PHASE_REQUIRED')
     validate_focus(value, pid, birth, image_sha, dialog=True)
+    if (phase == 'confirm' and type(value['message']) is str
+            and value['message'] == STOP_PUBLIC_FAILURE and value['button_ids'] == [1]):
+        raise NativeInstallerSmokeError('STOP_DIALOG_KNOWN_PUBLIC_FAILURE')
     expected_message = STOP_CONFIRM if phase == 'confirm' else STOP_COMPLETE
     message_matches = value['message'] == expected_message
     buttons_match = value['button_ids'] == ([1, 2] if phase == 'confirm' else [1])

@@ -126,6 +126,32 @@ def _runtime_stamp(info):
             info.st_mtime_ns, info.st_ctime_ns, getattr(info, 'st_file_attributes', 0))
 
 
+def _runtime_views_match(before, opened, finished, after):
+    # Keep each complete API view stable. Windows path/fd mode, ctime and
+    # attributes can differ; common identity/content and birth must agree.
+    import stat
+    try:
+        for info in (before, opened, finished, after):
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or getattr(info, 'st_file_attributes', 0) & 0x400
+                    or not 0 < info.st_size <= 4096):
+                return False
+        if (_runtime_stamp(before) != _runtime_stamp(after)
+                or _runtime_stamp(opened) != _runtime_stamp(finished)):
+            return False
+        if os.name != 'nt':
+            return all(_runtime_stamp(before) == _runtime_stamp(info)
+                       for info in (opened, finished, after))
+        if any(type(getattr(info, 'st_birthtime_ns', None)) is not int
+               for info in (before, opened, finished, after)):
+            return False
+        fields = ('st_dev', 'st_ino', 'st_nlink', 'st_size',
+                  'st_mtime_ns', 'st_birthtime_ns')
+        return all(getattr(before, field) == getattr(info, field)
+                   for field in fields for info in (opened, finished, after))
+    except (AttributeError, TypeError, ValueError):
+        return False
+
 def _read_installed_runtime(installation):
     """Read only this validated profile's bounded private runtime control record."""
     import re
@@ -143,13 +169,15 @@ def _read_installed_runtime(installation):
                 or not 0 < before.st_size <= 4096):
             raise ValueError()
         with path.open('rb') as stream:
-            if _runtime_stamp(os.fstat(stream.fileno())) != _runtime_stamp(before):
+            opened = os.fstat(stream.fileno())
+            if not _runtime_views_match(before, opened, opened, before):
                 raise ValueError()
             raw = stream.read(4097)
-            if _runtime_stamp(os.fstat(stream.fileno())) != _runtime_stamp(before):
+            finished = os.fstat(stream.fileno())
+            if not _runtime_views_match(before, opened, finished, before):
                 raise ValueError()
         if (len(raw) != before.st_size
-                or _runtime_stamp(path.lstat()) != _runtime_stamp(before)):
+                or not _runtime_views_match(before, opened, finished, path.lstat())):
             raise ValueError()
         record = _closed_json(raw)
         keys = {'instance', 'shutdownToken', 'port', 'version', 'pid', 'build'}

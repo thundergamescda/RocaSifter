@@ -277,7 +277,7 @@ class InstalledStopProtocol(unittest.TestCase):
             value = good | change
             raw = json.dumps(value).encode()
             stamp = SimpleNamespace(st_dev=1, st_ino=2, st_mode=0o100600, st_nlink=1,
-                st_size=len(raw), st_mtime_ns=4, st_ctime_ns=5, st_file_attributes=0)
+                st_size=len(raw), st_mtime_ns=4, st_ctime_ns=5, st_file_attributes=0, st_birthtime_ns=5)
             path = mock.MagicMock()
             path.lstat.return_value = stamp
             stream = path.open.return_value.__enter__.return_value
@@ -294,6 +294,139 @@ class InstalledStopProtocol(unittest.TestCase):
                         entry._read_installed_runtime(install)
 
 
+
+        # Drive the real reader over inert JSON/streams and separate path/fd
+        # metadata views; do not replace the predicate under test.
+        import stat
+        raw = json.dumps(good).encode()
+
+        def info(**changes):
+            values = dict(st_dev=11, st_ino=22, st_mode=0o100666, st_nlink=1,
+                st_size=len(raw), st_mtime_ns=4000, st_ctime_ns=5000,
+                st_file_attributes=0x20, st_birthtime_ns=5000)
+            values.update(changes)
+            return SimpleNamespace(**values)
+
+        def clone(value, **changes):
+            return SimpleNamespace(**(vars(value) | changes))
+
+        def views(path_mode=0o100666, fd_mode=0o100777):
+            before = info(st_mode=path_mode)
+            opened = info(st_mode=fd_mode, st_ctime_ns=9000, st_file_attributes=0)
+            return [before, opened, clone(opened), clone(before)]
+
+        def check(items, *, platform='nt', body=None, expected=True,
+                before_read=False, read_error=False, close_error=False,
+                missing=False, after_error=False):
+            reads = []
+            closes = []
+
+            class Stream(io.BytesIO):
+                def fileno(self):
+                    return 42
+
+                def read(self, limit=-1):
+                    reads.append(limit)
+                    if read_error:
+                        raise OSError('FICTIONAL_PRIVATE_READ')
+                    return super().read(limit)
+
+                def close(self):
+                    closes.append(True)
+                    super().close()
+                    if close_error:
+                        raise OSError('FICTIONAL_PRIVATE_CLOSE')
+
+            stream = Stream(raw if body is None else body)
+            path = mock.MagicMock()
+            path.open.return_value = stream
+            path.lstat.side_effect = ([FileNotFoundError()] if missing else
+                [items[0], FileNotFoundError() if after_error else items[3]])
+            profile = mock.MagicMock()
+            profile.__truediv__.return_value.__truediv__.return_value = path
+            install = SimpleNamespace(profile=profile, port=23456, build_id='a' * 64)
+            try:
+                with mock.patch.object(entry.os, 'name', platform), mock.patch.object(
+                        entry.os, 'fstat', side_effect=[items[1], items[2]]):
+                    if missing:
+                        self.assertIsNone(entry._read_installed_runtime(install))
+                    elif expected:
+                        self.assertEqual(entry._read_installed_runtime(install), good)
+                    else:
+                        with self.assertRaises(entry.NativeEntryError) as caught:
+                            entry._read_installed_runtime(install)
+                        self.assertEqual(str(caught.exception), 'NATIVE_RUNTIME_INVALID')
+                if before_read or missing:
+                    self.assertEqual(reads, [])
+                else:
+                    self.assertEqual(reads, [4097])
+                if path.open.called:
+                    path.open.assert_called_once_with('rb')
+                    self.assertTrue(stream.closed)
+                    self.assertEqual(closes, [True])
+                if missing:
+                    path.open.assert_not_called()
+            finally:
+                if not stream.closed:
+                    io.BytesIO.close(stream)
+
+        for label, path_mode, fd_mode in (
+                ('windows-py-style', 0o100666, 0o100777),
+                ('windows-exe-style', 0o100777, 0o100666)):
+            with self.subTest(reader_views=label):
+                check(views(path_mode, fd_mode))
+        fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+                  'st_mtime_ns', 'st_ctime_ns', 'st_file_attributes')
+        for index in (2, 3):
+            for field in fields:
+                with self.subTest(same_api_view=index, field=field):
+                    items = views()
+                    items[index] = clone(items[index],
+                        **{field: getattr(items[index], field) + 1})
+                    check(items, expected=False)
+        for field in ('st_dev', 'st_ino', 'st_nlink', 'st_size', 'st_mtime_ns'):
+            with self.subTest(early_fd_common=field):
+                items = views()
+                changed = getattr(items[1], field) + 1
+                items[1] = clone(items[1], **{field: changed})
+                items[2] = clone(items[2], **{field: changed})
+                check(items, expected=False, before_read=True)
+        for index in range(4):
+            for kind in ('birth-drift', 'birth-missing', 'birth-none'):
+                with self.subTest(birth_view=index, failure=kind):
+                    items = views()
+                    if kind == 'birth-missing':
+                        delattr(items[index], 'st_birthtime_ns')
+                    else:
+                        items[index].st_birthtime_ns = (None if kind == 'birth-none' else 5001)
+                    check(items, expected=False, before_read=index in (0, 1))
+            for change in ({'st_mode': stat.S_IFDIR | 0o755},
+                    {'st_nlink': 2}, {'st_file_attributes': 0x400},
+                    {'st_size': 0}, {'st_size': 4097}):
+                with self.subTest(unsafe_view=index, change=change):
+                    items = views()
+                    items[index] = clone(items[index], **change)
+                    check(items, expected=False, before_read=index in (0, 1))
+        posix = [info(st_file_attributes=0) for unused in range(4)]
+        for item in posix:
+            delattr(item, 'st_birthtime_ns')
+        check(posix, platform='posix')
+        for field in fields:
+            with self.subTest(nonwindows_full_cross=field):
+                items = [clone(item) for item in posix]
+                changed = getattr(items[1], field) + 1
+                items[1] = clone(items[1], **{field: changed})
+                items[2] = clone(items[2], **{field: changed})
+                check(items, platform='posix', expected=False, before_read=True)
+        exact_bound = raw + b' ' * (4096 - len(raw))
+        check([clone(item, st_size=4096) for item in views()], body=exact_bound)
+        for body in (raw[:-1], raw + b' ', b'x' * 4098, b'\xff' * len(raw)):
+            with self.subTest(reader_body_length=len(body)):
+                check(views(), body=body, expected=False)
+        check(views(), expected=False, read_error=True)
+        check(views(), expected=False, close_error=True)
+        check(views(), expected=False, after_error=True)
+        check(views(), missing=True)
 class NativeUpdateEntryIntegration(unittest.TestCase):
     """Orchestration boundaries only; no Tk, file, process or COM executes."""
     def setUp(self):
