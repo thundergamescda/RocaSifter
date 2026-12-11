@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': 'fbee667e756fc5a8e3ac7d3491366b2a3ede6e0f110118598c8bfba24798dd7b', 'root_scope_sha256': '0fab72b3a5564778fdf4dc3a4a21d41305246e24a13d2f496c0a97caab4cf91b'}
+ROOT_ADMISSION = {'source_review_sha256': '0065f7abf4f615e5f134e2cda10c813dafc4c499e6f249976db654dcd08062f2', 'root_scope_sha256': '80c2c1d01ee911fe86d09462ef57776f7a03822c598eadf22ed5cc4830fd8a28'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
