@@ -264,7 +264,8 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             ui.provision._read.assert_called_once_with(self.program, 512 * 1024 * 1024)
         failures = (
             ('null', 'STOP_DIALOG_FOCUS_NULL'), ('unowned', 'STOP_DIALOG_FOCUS_UNOWNED'),
-            ('nonbutton', 'STOP_DIALOG_FOCUS_NONBUTTON'), ('cancel', 'STOP_DIALOG_FOCUS_CANCEL'),
+            ('nonbutton', 'STOP_DIALOG_FOCUS_NONBUTTON'),
+            ('cancel', 'EXACT_COMPLETION_SOLE_BUTTON_FOCUS_REQUIRED'),
             ('other_button', 'STOP_DIALOG_FOCUS_OTHER_BUTTON'),
             ('foreground_loss', 'STOP_DIALOG_NOT_FOREGROUND'),
             ('invisible', 'STOP_DIALOG_NOT_VISIBLE'))
@@ -277,7 +278,10 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, code)
                 if case == 'cancel':
                     self.assertEqual(selected_phase, 'complete')
-                    self.assertEqual(state['gui_calls'], 22)  #21wait + ONE reserved follow-up.
+                    # Focus2 with sole enumerated Button1 is a candidate only.
+                    self.assertEqual(state['gui_calls'], 2)  # ONE wait + ONE full join.
+                    self.assertIsNone(ui.__dict__.get('_completion_focus_secondary'))
+                    self.assertEqual(state['sleeps'], [])
                 else:
                     self.assertLessEqual(state['gui_calls'], 21)
                 self.assertLessEqual(state['sleeps'].count(.1), 20)
@@ -386,6 +390,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             'message': 'Stock & Sleeve has stopped. Saved receipts and settings are kept.'}
         smoke.validate_dialog(confirm, 1234, 987654321, 'f' * 64, 'confirm')
         smoke.validate_dialog(complete, 1234, 987654321, 'f' * 64, 'complete')
+        smoke.validate_dialog(complete | {'button_ids': [2]}, 1234, 987654321, 'f' * 64, 'complete')
         for phase, value in (('confirm', complete), ('complete', confirm),
                 ('confirm', confirm | {'title': 'Install Stock & Sleeve'}),
                 ('confirm', confirm | {'class_name': 'TkTopLevel'}),
@@ -426,7 +431,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             ui, image_sha, state = _dialog_adapter(stack, 'ready', 'confirm')
             with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
                 ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
-            self.assertEqual(caught.exception.code, 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH')
+            self.assertEqual(caught.exception.code, 'EXACT_COMPLETION_SOLE_BUTTON_FOCUS_REQUIRED')
             ui.user.SendInput.assert_not_called()
 
 
@@ -476,13 +481,116 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                     ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
                 self.assertFalse(ui.confirmation_navigation_requested)
                 ui.user.SendInput.assert_not_called()
-        with ExitStack() as stack:
-            ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
-            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+        # COMPLETE admits either singleton control identifier only after the
+        # same-snapshot focused HWND AND ID join. This is no provider-ID claim.
+        import ctypes
+        for sole_id, sole_hwnd, adapter_case in ((1, 201, 'ready'), (2, 202, 'cancel')):
+            with self.subTest(complete_single_button=sole_id), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, adapter_case, 'complete')
+                ui._enum.side_effect = lambda parent: [sole_hwnd, 203]
                 ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
-            self.assertEqual(caught.exception.code, 'STOP_DIALOG_FOCUS_CANCEL')
-            self.assertFalse(ui.confirmation_navigation_requested)
-            ui.user.SendInput.assert_not_called()
+                self.assertEqual(state['batches'], [enter])
+                self.assertEqual(state['events'], enter)
+                self.assertEqual(ui.input_events, 2)
+                self.assertEqual(state['gui_calls'], 2)
+                self.assertEqual(ui._enum.call_count, 1)
+                self.assertEqual(ui.user.GetDlgCtrlID.call_count, 3)
+                self.assertEqual(ui.provision._read.call_count, 1)
+                self.assertEqual(ui.user.SetForegroundWindow.call_count, 1)
+                self.assertEqual(state['sleeps'], [.15])
+                self.assertFalse(ui.confirmation_navigation_requested)
+                self.assertFalse(ui.confirmation_navigation_completed)
+                self.assertEqual(ui.confirmation_navigation_events, 0)
+                self.assertIsNone(ui.__dict__.get('_completion_focus_secondary'))
+
+        class PrivateCompletionText(str):
+            def __eq__(self, unused):
+                raise AssertionError('Never equality-match nonexact completion text')
+
+        # Candidate ID2 cannot accept an error/unknown/other-phase body,
+        # malformed set, unrelated HWND with the same ID, or a changing ID.
+        for case in ('unknown', 'confirm-body', 'no-runtime', 'public-failure',
+                'private-text', 'derived-text', 'empty', 'mixed', 'duplicate',
+                'extra', 'arbitrary', 'bool-id', 'same-id-other-hwnd',
+                'focused-id-drift', 'foreign-focus', 'full-null-focus', 'full-foreign-focus'):
+            with self.subTest(complete_candidate_rejected=case), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+                children = ([203] if case == 'empty' else [201, 202, 203] if case == 'mixed'
+                    else [202, 202, 203] if case == 'duplicate'
+                    else [201, 202, 204, 203] if case == 'extra'
+                    else [201, 203] if case == 'same-id-other-hwnd' else [202, 203])
+                ui._enum.side_effect = lambda parent: children
+                old_text = ui._text.side_effect
+                body = (smoke.STOP_CONFIRM if case == 'confirm-body' else
+                    'No background station is running for this installed workspace.' if case == 'no-runtime' else
+                    smoke.STOP_PUBLIC_FAILURE if case == 'public-failure' else
+                    PrivateCompletionText(smoke.STOP_COMPLETE) if case == 'derived-text' else
+                    'FICTIONAL_PRIVATE_COMPLETE' if case in ('unknown', 'private-text') else
+                    smoke.STOP_COMPLETE)
+                ui._text.side_effect = lambda hwnd, limit=4096: body if hwnd == 203 else old_text(hwnd, limit)
+                old_id = ui.user.GetDlgCtrlID.side_effect
+                id_reads = []
+                def selected_id(hwnd):
+                    id_reads.append(hwnd)
+                    if hwnd == 202:
+                        if case == 'same-id-other-hwnd':
+                            return 1
+                        if case == 'bool-id' and id_reads.count(202) >= 2:
+                            return True
+                        if case == 'arbitrary' and id_reads.count(202) >= 2:
+                            return 7
+                        if case == 'focused-id-drift' and id_reads.count(202) >= 3:
+                            return 1
+                    return old_id(hwnd)
+                ui.user.GetDlgCtrlID.side_effect = selected_id
+                if case in ('full-null-focus', 'full-foreign-focus'):
+                    old_gui = ui.user.GetGUIThreadInfo.side_effect
+                    def final_focus(thread, output):
+                        result = old_gui(thread, output)
+                        if state['gui_calls'] >= 2:
+                            ctypes.cast(output, ctypes.POINTER(ui.gui_type)).contents.hwndFocus = (
+                                0 if case == 'full-null-focus' else 777)
+                        return result
+                    ui.user.GetGUIThreadInfo.side_effect = final_focus
+                if case == 'foreign-focus':
+                    old_owner = ui._pid.side_effect
+                    ui._pid.side_effect = lambda hwnd: (9999, 88) if hwnd == 202 else old_owner(hwnd)
+                with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                    ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+                if case in ('empty', 'mixed', 'duplicate', 'extra', 'arbitrary',
+                        'bool-id', 'same-id-other-hwnd', 'focused-id-drift'):
+                    self.assertEqual(caught.exception.code, 'EXACT_COMPLETION_SOLE_BUTTON_FOCUS_REQUIRED')
+                self.assertLessEqual(state['gui_calls'], 22)
+                self.assertEqual(state['batches'], [])
+                self.assertEqual(state['events'], [])
+                self.assertEqual(ui.input_events, 0)
+                ui.user.SendInput.assert_not_called()
+                self.assertFalse(ui.confirmation_navigation_requested)
+                self.assertIsNone(ui.__dict__.get('_completion_focus_secondary'))
+                self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+                # A normal full-join rejection has no second failure snapshot.
+                self.assertLessEqual(ui._enum.call_count, 1)
+
+        # New optional private role flags default False; nonbool/conflicting
+        # roles fail before any GUI observation, with no acceptance flag DTO.
+        for flags in ({'allow_complete_ack': 1},
+                {'allow_confirm_cancel': True, 'allow_complete_ack': True}):
+            with self.subTest(wait_role=flags), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'ready', 'complete')
+                with self.assertRaises(smoke.NativeInstallerSmokeError):
+                    ui._wait_dialog_focus(100, 1234, 987654321, self.program, **flags)
+                ui.user.GetGUIThreadInfo.assert_not_called()
+                ui.user.SendInput.assert_not_called()
+        for flags in ({'completion_choice': 1, 'dialog': True},
+                {'completion_choice': True, 'dialog': False},
+                {'completion_choice': True, 'dialog': True, 'confirmation_choice': True},
+                {'completion_choice': True, 'dialog': True, 'adverse_cancel': True}):
+            with self.subTest(snapshot_role=flags), ExitStack() as stack:
+                ui, image_sha, state = _dialog_adapter(stack, 'ready', 'complete')
+                with self.assertRaises(smoke.NativeInstallerSmokeError):
+                    ui._focus_snapshot(100, 1234, 987654321, self.program, image_sha, **flags)
+                ui.user.GetGUIThreadInfo.assert_not_called()
+                ui.user.SendInput.assert_not_called()
         with ExitStack() as stack:
             ui, image_sha, state = _dialog_adapter(stack, 'nav_to_ok')
             ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='confirm')
@@ -595,10 +703,22 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             self.assertEqual(state['batches'], [])
             ui.user.SendInput.assert_not_called()
 
-        # Only an explicit COMPLETE wait-Cancel gets one fresh adverse full
-        # rejoin in the already reserved22nd GUI slot. It can never send input.
+        # Fault-injected historical-policy backstop ONLY: the new natural
+        # COMPLETE ID2 candidate no longer reaches the old Cancel deadline.
+        # Force the old strict wait policy in these inert processing oracles,
+        # retaining genuine 21 wait samples + ONE adverse snapshot arithmetic.
+        # This is not a claim that current COMPLETE normally emits Cancel.
         import ctypes
         from unittest.mock import patch
+        def inject_cancel_backstop(ui):
+            original_wait = ui._wait_dialog_focus
+            def injected_wait(hwnd, pid, birth, exe, *, allow_confirm_cancel=False,
+                    allow_complete_ack=False):
+                self.assertIs(allow_confirm_cancel, False)
+                self.assertIs(allow_complete_ack, True)
+                return original_wait(hwnd, pid, birth, exe,
+                    allow_confirm_cancel=False, allow_complete_ack=False)
+            ui._wait_dialog_focus = injected_wait
         families = (
             ('confirm', ('STOP_COMPLETE_VALID_MESSAGE_M001_LF', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL', 'STOP_COMPLETE_VALID_FOCUS_CANCEL')),
             ('complete', ('STOP_COMPLETE_VALID_MESSAGE_M002', 'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY', 'STOP_COMPLETE_VALID_FOCUS_OK')),
@@ -625,6 +745,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         for kind, expected_labels in families:
             with self.subTest(complete_adverse_followup=kind), ExitStack() as stack:
                 ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+                inject_cancel_backstop(ui)
                 old_gui = ui.user.GetGUIThreadInfo.side_effect
                 def query(thread, output):
                     result = old_gui(thread, output)
@@ -803,6 +924,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         def processing_fault(error, detail, *, classifier=False, malformed_return=False):
             with ExitStack() as stack:
                 ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+                inject_cancel_backstop(ui)
                 if malformed_return:
                     ui._focus_snapshot = Mock(return_value={'FICTIONAL_PRIVATE': 'poison'})
                 elif classifier:
@@ -1194,6 +1316,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         # A stale focus category is reset before the one adverse invocation.
         with ExitStack() as stack:
             ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+            inject_cancel_backstop(ui)
             ui._completion_focus_bucket = 'STOP_COMPLETE_VALID_FOCUS_OK'
             ui._focus_snapshot = Mock(side_effect=smoke.NativeInstallerSmokeError('ORIGINAL_WINDOW_PROCESS_REQUIRED'))
             with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:

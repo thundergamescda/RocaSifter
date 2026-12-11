@@ -321,8 +321,9 @@ def validate_dialog(value, pid, birth, image_sha, phase):
             and value['message'] == STOP_PUBLIC_FAILURE and value['button_ids'] == [1]):
         raise NativeInstallerSmokeError('STOP_DIALOG_KNOWN_PUBLIC_FAILURE')
     expected_message = STOP_CONFIRM if phase == 'confirm' else STOP_COMPLETE
-    message_matches = value['message'] == expected_message
-    buttons_match = value['button_ids'] == ([1, 2] if phase == 'confirm' else [1])
+    message_matches = type(value['message']) is str and value['message'] == expected_message
+    buttons_match = (value['button_ids'] == [1, 2] if phase == 'confirm'
+        else value['button_ids'] == [1] or value['button_ids'] == [2])
     if not message_matches or not buttons_match:
         if not message_matches and not buttons_match:
             code = 'STOP_DIALOG_MESSAGE_AND_BUTTONS_MISMATCH'
@@ -598,10 +599,13 @@ class _Win32:
             time.sleep(.1)
         raise NativeInstallerSmokeError('OWNED_WINDOW_DEADLINE')
 
-    def _wait_dialog_focus(self, hwnd, pid, birth, exe, *, allow_confirm_cancel=False):
+    def _wait_dialog_focus(self, hwnd, pid, birth, exe, *, allow_confirm_cancel=False,
+            allow_complete_ack=False):
         # Observation only: at most the ONE original foreground request was
         # made before this pass. Post-navigation rejoin never activates again.
-        require(type(allow_confirm_cancel) is bool, 'CLOSED_CONFIRM_FOCUS_ROLE_REQUIRED')
+        require(type(allow_confirm_cancel) is bool and type(allow_complete_ack) is bool
+            and not (allow_confirm_cancel and allow_complete_ack),
+            'CLOSED_CONFIRM_FOCUS_ROLE_REQUIRED')
         deadline = time.monotonic() + 2
         for sample in range(21):
             require(self.cold._same(self.ps, pid, birth, exe)
@@ -629,7 +633,7 @@ class _Win32:
                 code = 'STOP_DIALOG_FOCUS_NONBUTTON'
             else:
                 button = self.user.GetDlgCtrlID(focus)
-                if button == 1 or button == 2 and allow_confirm_cancel:
+                if button == 1 or button == 2 and (allow_confirm_cancel or allow_complete_ack):
                     ready = True
                     code = 'STOP_DIALOG_READY_DEADLINE'
                 elif button == 2:
@@ -662,7 +666,8 @@ class _Win32:
         if dialog:
             try:
                 self._wait_dialog_focus(hwnd, pid, birth, exe,
-                    allow_confirm_cancel=confirmation_choice)
+                    allow_confirm_cancel=confirmation_choice,
+                    allow_complete_ack=expected_phase == 'complete')
             except BaseException as error:
                 args = error.args if type(error) is NativeInstallerSmokeError else ()
                 if (expected_phase == 'complete' and type(error) is NativeInstallerSmokeError
@@ -688,16 +693,18 @@ class _Win32:
                     self._completion_focus_secondary = (error, labels)
                 raise
         return self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
-            dialog=dialog, confirmation_choice=confirmation_choice)
+            dialog=dialog, confirmation_choice=confirmation_choice,
+            completion_choice=expected_phase == 'complete')
 
 
     def _focus_snapshot(self, hwnd, pid, birth, exe, image_sha, *, dialog=False,
-            confirmation_choice=False, adverse_cancel=False):
+            confirmation_choice=False, adverse_cancel=False, completion_choice=False):
         if adverse_cancel is True:
             self._completion_static_bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
             self._completion_focus_bucket = 'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'
-        require(type(adverse_cancel) is bool
-            and (not adverse_cancel or dialog and not confirmation_choice),
+        require(type(adverse_cancel) is bool and type(completion_choice) is bool
+            and (not adverse_cancel or dialog and not confirmation_choice and not completion_choice)
+            and (not completion_choice or dialog and not confirmation_choice and not adverse_cancel),
             'CLOSED_ADVERSE_FOCUS_ROLE_REQUIRED')
         owner, thread = self._pid(hwnd)
         require(owner == pid and type(thread) is int and thread > 0,
@@ -713,12 +720,13 @@ class _Win32:
         children = self._enum(hwnd) if dialog else []
         if adverse_cancel:
             require(type(children) is list and len(children) <= 128, 'BOUNDED_OWNED_WINDOW_ENUMERATION_REQUIRED')
-        buttons, messages = [], []
+        buttons, messages, button_handles = [], [], []
         for child in children:
             require(self._pid(child)[0] == pid, 'DIALOG_CHILD_OWNER_REQUIRED')
             kind = self._class(child)
             if kind == 'Button':
                 buttons.append(self.user.GetDlgCtrlID(child))
+                button_handles.append(child)
             elif kind == 'Static':
                 text = self._text(child)
                 if text:
@@ -727,6 +735,9 @@ class _Win32:
             self._completion_static_bucket = ('STOP_COMPLETE_STATIC_ZERO' if not messages
                 else 'STOP_COMPLETE_STATIC_ONE' if len(messages) == 1
                 else 'STOP_COMPLETE_STATIC_MANY')
+        if completion_choice:
+            require(len(buttons) == 1 and type(buttons[0]) is int,
+                    'EXACT_COMPLETION_SOLE_BUTTON_FOCUS_REQUIRED')
         value = {'pid': owner, 'birth': birth, 'image_sha256': image_sha,
             'visible': bool(self.user.IsWindowVisible(hwnd)),
             'foreground': self.user.GetForegroundWindow() == hwnd, 'focus_owned': focused,
@@ -739,13 +750,20 @@ class _Win32:
             button = self.user.GetDlgCtrlID(focus)
             if adverse_cancel:
                 require(type(button) is int, 'FOCUSED_OWNED_IDOK_REQUIRED')
-            require(button in ((1, 2) if confirmation_choice or adverse_cancel else (1,)),
+            if completion_choice:
+                # Candidate readiness is not acceptance. Join the focused HWND
+                # and its already read ID to the sole SAME-enumeration Button.
+                require(type(button) is int and button in (1, 2)
+                    and len(button_handles) == 1 and type(focus) is int
+                    and type(button_handles[0]) is int and focus == button_handles[0]
+                    and button == buttons[0], 'EXACT_COMPLETION_SOLE_BUTTON_FOCUS_REQUIRED')
+            require(button in ((1, 2) if confirmation_choice or adverse_cancel or completion_choice else (1,)),
                     'FOCUSED_OWNED_IDOK_REQUIRED')
             if adverse_cancel:
                 self._completion_focus_bucket = ('STOP_COMPLETE_VALID_FOCUS_OK' if button == 1
                     else 'STOP_COMPLETE_VALID_FOCUS_CANCEL')
             value['message'] = messages[0]
-            if adverse_cancel:
+            if adverse_cancel or completion_choice:
                 require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
         validate_focus(value, pid, birth, image_sha, dialog=dialog)
         if confirmation_choice:
