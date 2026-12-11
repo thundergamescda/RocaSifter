@@ -129,6 +129,82 @@ COMPLETION_DETAIL_LABELS = frozenset((
     *(label for unused, label in COMPLETION_EXCEPTION_LABELS)))
 COMPLETION_FOCUS_DIAGNOSTICS = (
     COMPLETION_SNAPSHOT_MARKERS | COMPLETION_DETAIL_LABELS | COMPLETION_STATIC_BUCKETS)
+COMPLETION_FAULT_DIAGNOSTICS = COMPLETION_FOCUS_DIAGNOSTICS
+# Frozen public presentation corpus; matches never prove origin or readiness.
+COMPLETION_PUBLIC_MESSAGES = (
+    ("Save your card edits and close the Stock & Sleeve window before stopping.\n\nStop this installed workspace? Accepted work will finish first.", 'STOP_COMPLETE_VALID_MESSAGE_M001_LF'),
+    ("Save your card edits and close the Stock & Sleeve window before stopping.\r\n\r\nStop this installed workspace? Accepted work will finish first.", 'STOP_COMPLETE_VALID_MESSAGE_M001_CRLF'),
+    ("Stock & Sleeve has stopped. Saved receipts and settings are kept.", 'STOP_COMPLETE_VALID_MESSAGE_M002'),
+    ("No background station is running for this installed workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M003'),
+    ("Stock & Sleeve could not confirm that this workspace stopped. Use Quit app inside its window, and wait before updating or moving files.", 'STOP_COMPLETE_VALID_MESSAGE_M004'),
+    ("Stock & Sleeve could not verify this installation. Use its original download or installed workspace shortcut.", 'STOP_COMPLETE_VALID_MESSAGE_M005'),
+    ("Stock & Sleeve could not open this workspace safely. Keep its saved files unchanged and use its installed shortcut or recovery window.", 'STOP_COMPLETE_VALID_MESSAGE_M006'),
+    ("Open the setup from the complete extracted download.", 'STOP_COMPLETE_VALID_MESSAGE_M007'),
+    ("This download is not a verified native installation package.", 'STOP_COMPLETE_VALID_MESSAGE_M008'),
+    ("The program files did not match this download. Extract it again.", 'STOP_COMPLETE_VALID_MESSAGE_M009'),
+    ("The package information could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M010'),
+    ("The Windows installation folders could not be used safely.", 'STOP_COMPLETE_VALID_MESSAGE_M011'),
+    ("The installation path is longer than this build supports.", 'STOP_COMPLETE_VALID_MESSAGE_M012'),
+    ("This installer creates a separate new workspace. Updates and migration are not available yet.", 'STOP_COMPLETE_VALID_MESSAGE_M013'),
+    ("Confirm that you want a separate new workspace before installing.", 'STOP_COMPLETE_VALID_MESSAGE_M014'),
+    ("Choose a workspace name without Windows path characters or %.", 'STOP_COMPLETE_VALID_MESSAGE_M015'),
+    ("This installation name already exists. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M016'),
+    ("The program could not be copied. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M017'),
+    ("An unused local connection could not be reserved. No other app was stopped.", 'STOP_COMPLETE_VALID_MESSAGE_M018'),
+    ("The new workspace could not be initialized. Its partial files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M019'),
+    ("New workspace initialization took too long. Its partial files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M020'),
+    ("Initialization did not finish or confirm it stopped. Its files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M021'),
+    ("The installed program did not confirm this exact new workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M022'),
+    ("The Windows shortcuts could not be completed.", 'STOP_COMPLETE_VALID_MESSAGE_M023'),
+    ("This installation record does not match this program and workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M024'),
+    ("This workspace has not been confirmed by setup. Wait for setup to finish before opening the shortcut.", 'STOP_COMPLETE_VALID_MESSAGE_M025'),
+    ("Setup reported an incomplete installation. Its files were kept for recovery.", 'STOP_COMPLETE_VALID_MESSAGE_M026'),
+    ("Installation could not finish. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M027'),
+    ("This installation mode requires Windows.", 'STOP_COMPLETE_VALID_MESSAGE_M028'),
+    ("Use the complete compiled Windows download to install.", 'STOP_COMPLETE_VALID_MESSAGE_M029'),
+    ("Updates aren’t available for this installation yet.", 'STOP_COMPLETE_VALID_MESSAGE_M030'),
+    ("This installation is not eligible for this update.", 'STOP_COMPLETE_VALID_MESSAGE_M031'),
+    ("The workspace installation could not be identified safely.", 'STOP_COMPLETE_VALID_MESSAGE_M032'),
+    ("The workspace update record could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M033'),
+    ("This workspace is starting or being updated. Try again after it finishes.", 'STOP_COMPLETE_VALID_MESSAGE_M034'),
+    ("Open this workspace using its current installed shortcut.", 'STOP_COMPLETE_VALID_MESSAGE_M035'),
+    ("The workspace startup permission could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M036'),
+    ("The original installation record changed. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M037'),
+    ("The workspace update lock changed. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M038'),
+    ("Workspace startup has not been confirmed.", 'STOP_COMPLETE_VALID_MESSAGE_M039'),
+    ("The selected update information could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M040'),
+    ("The selected update is not an approved release.", 'STOP_COMPLETE_VALID_MESSAGE_M041'),
+    ("The selected update is not compatible with this workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M042'),
+    ("The selected update files did not match their approved release.", 'STOP_COMPLETE_VALID_MESSAGE_M043'),
+    ("The installation files could not be used safely.", 'STOP_COMPLETE_VALID_MESSAGE_M044'),
+    ("That update destination already exists. Existing files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M045'),
+    ("There is not enough free space to prepare this update.", 'STOP_COMPLETE_VALID_MESSAGE_M046'),
+    ("The workspace shortcuts changed. Existing files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M047'),
+    ("The running workspace did not confirm a safe stop.", 'STOP_COMPLETE_VALID_MESSAGE_M048'),
+    ("The running workspace has not finished stopping.", 'STOP_COMPLETE_VALID_MESSAGE_M049'),
+    ("The original workspace process could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M050'),
+    ("Close this workspace browser before updating. Its ownership must be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M051'),
+    ("Close the app, install Google Chrome, then start this workspace again.", 'STOP_COMPLETE_VALID_MESSAGE_M052'),
+    ("This update needs recovery before the workspace can start.", 'STOP_COMPLETE_VALID_MESSAGE_M053'),
+    ("The update record changed. Review the current workspace state.", 'STOP_COMPLETE_VALID_MESSAGE_M054'),
+    ("The update result could not be verified. Existing files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M055'),
+    ("Confirm the update before continuing.", 'STOP_COMPLETE_VALID_MESSAGE_M056'),
+    ("This release cannot be rolled back automatically after workspace admission.", 'STOP_COMPLETE_VALID_MESSAGE_M057'),
+    ("The update could not finish. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M058'),
+)
+COMPLETION_VALID_MESSAGE_LABELS = frozenset((
+    'STOP_COMPLETE_VALID_MESSAGE_UNRECOGNIZED',
+    *(label for unused, label in COMPLETION_PUBLIC_MESSAGES)))
+COMPLETION_VALID_BUTTON_LABELS = frozenset((
+    'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL',
+    'STOP_COMPLETE_VALID_BUTTONS_CANCEL_ONLY', 'STOP_COMPLETE_VALID_BUTTONS_EMPTY',
+    'STOP_COMPLETE_VALID_BUTTONS_OTHER'))
+COMPLETION_VALID_FOCUS_LABELS = frozenset((
+    'STOP_COMPLETE_VALID_FOCUS_OK', 'STOP_COMPLETE_VALID_FOCUS_CANCEL',
+    'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'))
+COMPLETION_FOCUS_DIAGNOSTICS = (COMPLETION_FAULT_DIAGNOSTICS
+    | COMPLETION_VALID_MESSAGE_LABELS | COMPLETION_VALID_BUTTON_LABELS
+    | COMPLETION_VALID_FOCUS_LABELS)
 STAGING_METADATA_FORMAT = 'stock-and-sleeve:native-staging-artifact-metadata:v1'
 STAGING_METADATA_LIMIT = 2 * 1024 * 1024
 
@@ -261,19 +337,32 @@ def validate_dialog(value, pid, birth, image_sha, phase):
     return True
 
 
-def _completion_focus_family(value, pid, birth, image_sha):
-    # RETURNED means only the snapshot helper returned, never atomic readiness.
-    # Validation/type faults must reach the outer typed diagnostic handler.
+def _completion_focus_family(value, pid, birth, image_sha, focus_bucket=None):
+    # VALID means returned and DTO-validated for processing only. Neither
+    # this corpus nor focus/button buckets establish readiness, old phase/cause,
+    # producer identity or post-confirmation reachability of a public fallback.
     validate_focus(value, pid, birth, image_sha, dialog=True)
     require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
-    message, buttons = value['message'], value['button_ids']
-    if message == STOP_CONFIRM and buttons == [1, 2]:
-        return 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY'
-    if message == STOP_COMPLETE and buttons == [1]:
-        return 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY'
-    if message == STOP_PUBLIC_FAILURE and buttons == [1]:
-        return 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE'
-    return 'STOP_COMPLETE_FOLLOWUP_VALID_UNRECOGNIZED_FAMILY'
+    message_label = 'STOP_COMPLETE_VALID_MESSAGE_UNRECOGNIZED'
+    for text, label in COMPLETION_PUBLIC_MESSAGES:
+        if value['message'] == text:
+            message_label = label
+            break
+    buttons = value['button_ids']
+    if buttons == [1]:
+        button_label = 'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY'
+    elif buttons == [1, 2]:
+        button_label = 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL'
+    elif buttons == [2]:
+        button_label = 'STOP_COMPLETE_VALID_BUTTONS_CANCEL_ONLY'
+    elif buttons == []:
+        button_label = 'STOP_COMPLETE_VALID_BUTTONS_EMPTY'
+    else:
+        button_label = 'STOP_COMPLETE_VALID_BUTTONS_OTHER'
+    focus_label = (focus_bucket if type(focus_bucket) is str
+        and focus_bucket in COMPLETION_VALID_FOCUS_LABELS
+        else 'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE')
+    return message_label, button_label, focus_label
 
 
 def _completion_focus_error_label(error):
@@ -581,19 +670,22 @@ class _Win32:
                         and type(args[0]) is str and args[0] == 'STOP_DIALOG_FOCUS_CANCEL'):
                     returned = False
                     self._completion_static_bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
+                    self._completion_focus_bucket = 'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'
                     try:
                         value = self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
                             dialog=True, adverse_cancel=True)
                         returned = True
-                        detail = _completion_focus_family(value, pid, birth, image_sha)
+                        labels = _completion_focus_family(value, pid, birth, image_sha,
+                            self.__dict__.get('_completion_focus_bucket'))
                     except BaseException as diagnostic_error:
                         detail = _completion_focus_error_label(diagnostic_error)
-                    bucket = self.__dict__.get('_completion_static_bucket')
-                    if type(bucket) is not str or bucket not in COMPLETION_STATIC_BUCKETS:
-                        bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
-                    marker = ('STOP_COMPLETE_SNAPSHOT_RETURNED' if returned
-                        else 'STOP_COMPLETE_SNAPSHOT_NOT_RETURNED')
-                    self._completion_focus_secondary = (error, (marker, detail, bucket))
+                        bucket = self.__dict__.get('_completion_static_bucket')
+                        if type(bucket) is not str or bucket not in COMPLETION_STATIC_BUCKETS:
+                            bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
+                        marker = ('STOP_COMPLETE_SNAPSHOT_RETURNED' if returned
+                            else 'STOP_COMPLETE_SNAPSHOT_NOT_RETURNED')
+                        labels = (marker, detail, bucket)
+                    self._completion_focus_secondary = (error, labels)
                 raise
         return self._focus_snapshot(hwnd, pid, birth, exe, image_sha,
             dialog=dialog, confirmation_choice=confirmation_choice)
@@ -603,6 +695,7 @@ class _Win32:
             confirmation_choice=False, adverse_cancel=False):
         if adverse_cancel is True:
             self._completion_static_bucket = 'STOP_COMPLETE_STATIC_UNREACHED'
+            self._completion_focus_bucket = 'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'
         require(type(adverse_cancel) is bool
             and (not adverse_cancel or dialog and not confirmation_choice),
             'CLOSED_ADVERSE_FOCUS_ROLE_REQUIRED')
@@ -648,6 +741,9 @@ class _Win32:
                 require(type(button) is int, 'FOCUSED_OWNED_IDOK_REQUIRED')
             require(button in ((1, 2) if confirmation_choice or adverse_cancel else (1,)),
                     'FOCUSED_OWNED_IDOK_REQUIRED')
+            if adverse_cancel:
+                self._completion_focus_bucket = ('STOP_COMPLETE_VALID_FOCUS_OK' if button == 1
+                    else 'STOP_COMPLETE_VALID_FOCUS_CANCEL')
             value['message'] = messages[0]
             if adverse_cancel:
                 require(type(value['message']) is str, 'EXACT_DIALOG_STATIC_REQUIRED')
@@ -663,18 +759,25 @@ class _Win32:
     def _publish_completion_focus_diagnostic(self, receipt, primary):
         value = self.__dict__.pop('_completion_focus_secondary', None)
         self.__dict__.pop('_completion_static_bucket', None)
+        self.__dict__.pop('_completion_focus_bucket', None)
         if (type(value) is tuple and len(value) == 2
                 and value[0] is primary and type(primary) is NativeInstallerSmokeError
                 and type(value[1]) is tuple and len(value[1]) == 3
                 and all(type(label) is str and label in COMPLETION_FOCUS_DIAGNOSTICS
                         for label in value[1])
-                and value[1][0] in COMPLETION_SNAPSHOT_MARKERS
-                and value[1][1] in COMPLETION_DETAIL_LABELS
-                and value[1][2] in COMPLETION_STATIC_BUCKETS
                 and type(receipt) is dict and type(receipt.get('secondary_codes')) is list):
-            # Validate the ENTIRE tuple before publishing its bounded prefix.
+            labels = value[1]
+            fault_mode = (labels[0] in COMPLETION_SNAPSHOT_MARKERS
+                and labels[1] in COMPLETION_DETAIL_LABELS
+                and labels[2] in COMPLETION_STATIC_BUCKETS)
+            valid_mode = (labels[0] in COMPLETION_VALID_MESSAGE_LABELS
+                and labels[1] in COMPLETION_VALID_BUTTON_LABELS
+                and labels[2] in COMPLETION_VALID_FOCUS_LABELS)
+            if not (fault_mode or valid_mode):
+                return
+            # Validate one WHOLE mode before publishing its bounded prefix.
             # A clipped prefix does not establish diagnostic completeness.
-            for label in value[1]:
+            for label in labels:
                 _failure(receipt, NativeInstallerSmokeError(label), secondary=True)
 
 

@@ -600,10 +600,10 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         import ctypes
         from unittest.mock import patch
         families = (
-            ('confirm', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY', 'STOP_COMPLETE_STATIC_ONE')),
-            ('complete', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY', 'STOP_COMPLETE_STATIC_ONE')),
-            ('public', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE', 'STOP_COMPLETE_STATIC_ONE')),
-            ('unknown', ('STOP_COMPLETE_SNAPSHOT_RETURNED', 'STOP_COMPLETE_FOLLOWUP_VALID_UNRECOGNIZED_FAMILY', 'STOP_COMPLETE_STATIC_ONE')),
+            ('confirm', ('STOP_COMPLETE_VALID_MESSAGE_M001_LF', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL', 'STOP_COMPLETE_VALID_FOCUS_CANCEL')),
+            ('complete', ('STOP_COMPLETE_VALID_MESSAGE_M002', 'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY', 'STOP_COMPLETE_VALID_FOCUS_OK')),
+            ('public', ('STOP_COMPLETE_VALID_MESSAGE_M004', 'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY', 'STOP_COMPLETE_VALID_FOCUS_OK')),
+            ('unknown', ('STOP_COMPLETE_VALID_MESSAGE_UNRECOGNIZED', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL', 'STOP_COMPLETE_VALID_FOCUS_CANCEL')),
             ('message-type', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_STATIC', 'STOP_COMPLETE_STATIC_ONE')),
             ('multiple-static', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_STATIC', 'STOP_COMPLETE_STATIC_MANY')),
             ('zero-static', ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED', 'STOP_COMPLETE_GUARD_STATIC', 'STOP_COMPLETE_STATIC_ZERO')),
@@ -624,7 +624,6 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
         seen_buckets = set()
         for kind, expected_labels in families:
             with self.subTest(complete_adverse_followup=kind), ExitStack() as stack:
-                seen_buckets.add(expected_labels[2])
                 ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
                 old_gui = ui.user.GetGUIThreadInfo.side_effect
                 def query(thread, output):
@@ -692,6 +691,11 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                 private = ui.__dict__['_completion_focus_secondary']
                 self.assertIs(private[0], primary)
                 self.assertEqual(private[1], expected_labels)
+                seen_buckets.add(ui.__dict__.get('_completion_static_bucket'))
+                if kind in ('confirm', 'complete', 'public', 'unknown'):
+                    self.assertEqual(ui._completion_focus_bucket, expected_labels[2])
+                    self.assertEqual(ui.user.GetDlgCtrlID.call_count,
+                        23 if kind in ('complete', 'public') else 24)
                 self.assertEqual(state['gui_calls'], 21 if kind in ('owner', 'zero-thread') else 22)
                 self.assertTrue(all(thread == 77 for thread in state['gui_threads']))
                 self.assertLessEqual(len(state['sleeps']), 20)
@@ -733,6 +737,7 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
                     self.assertEqual(full['secondary_codes'],
                         prior + list(expected_labels[:8 - occupied]))
                     self.assertNotIn('_completion_static_bucket', ui.__dict__)
+                    self.assertNotIn('_completion_focus_bucket', ui.__dict__)
         self.assertEqual(seen_buckets, {
             'STOP_COMPLETE_STATIC_UNREACHED', 'STOP_COMPLETE_STATIC_ZERO',
             'STOP_COMPLETE_STATIC_ONE', 'STOP_COMPLETE_STATIC_MANY'})
@@ -910,6 +915,294 @@ class NativeInstallerSmokeHelperTests(unittest.TestCase):
             self.assertEqual(smoke._completion_focus_error_label(OSError('private')),
                 'STOP_COMPLETE_ERROR_UNEXPECTED')
         self.assertEqual(hooks, [])
+
+
+        # Frozen public bodies describe presentation, never readiness/origin.
+        expected_public_messages = (
+            ("Save your card edits and close the Stock & Sleeve window before stopping.\n\nStop this installed workspace? Accepted work will finish first.", 'STOP_COMPLETE_VALID_MESSAGE_M001_LF'),
+            ("Save your card edits and close the Stock & Sleeve window before stopping.\r\n\r\nStop this installed workspace? Accepted work will finish first.", 'STOP_COMPLETE_VALID_MESSAGE_M001_CRLF'),
+            ("Stock & Sleeve has stopped. Saved receipts and settings are kept.", 'STOP_COMPLETE_VALID_MESSAGE_M002'),
+            ("No background station is running for this installed workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M003'),
+            ("Stock & Sleeve could not confirm that this workspace stopped. Use Quit app inside its window, and wait before updating or moving files.", 'STOP_COMPLETE_VALID_MESSAGE_M004'),
+            ("Stock & Sleeve could not verify this installation. Use its original download or installed workspace shortcut.", 'STOP_COMPLETE_VALID_MESSAGE_M005'),
+            ("Stock & Sleeve could not open this workspace safely. Keep its saved files unchanged and use its installed shortcut or recovery window.", 'STOP_COMPLETE_VALID_MESSAGE_M006'),
+            ("Open the setup from the complete extracted download.", 'STOP_COMPLETE_VALID_MESSAGE_M007'),
+            ("This download is not a verified native installation package.", 'STOP_COMPLETE_VALID_MESSAGE_M008'),
+            ("The program files did not match this download. Extract it again.", 'STOP_COMPLETE_VALID_MESSAGE_M009'),
+            ("The package information could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M010'),
+            ("The Windows installation folders could not be used safely.", 'STOP_COMPLETE_VALID_MESSAGE_M011'),
+            ("The installation path is longer than this build supports.", 'STOP_COMPLETE_VALID_MESSAGE_M012'),
+            ("This installer creates a separate new workspace. Updates and migration are not available yet.", 'STOP_COMPLETE_VALID_MESSAGE_M013'),
+            ("Confirm that you want a separate new workspace before installing.", 'STOP_COMPLETE_VALID_MESSAGE_M014'),
+            ("Choose a workspace name without Windows path characters or %.", 'STOP_COMPLETE_VALID_MESSAGE_M015'),
+            ("This installation name already exists. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M016'),
+            ("The program could not be copied. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M017'),
+            ("An unused local connection could not be reserved. No other app was stopped.", 'STOP_COMPLETE_VALID_MESSAGE_M018'),
+            ("The new workspace could not be initialized. Its partial files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M019'),
+            ("New workspace initialization took too long. Its partial files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M020'),
+            ("Initialization did not finish or confirm it stopped. Its files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M021'),
+            ("The installed program did not confirm this exact new workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M022'),
+            ("The Windows shortcuts could not be completed.", 'STOP_COMPLETE_VALID_MESSAGE_M023'),
+            ("This installation record does not match this program and workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M024'),
+            ("This workspace has not been confirmed by setup. Wait for setup to finish before opening the shortcut.", 'STOP_COMPLETE_VALID_MESSAGE_M025'),
+            ("Setup reported an incomplete installation. Its files were kept for recovery.", 'STOP_COMPLETE_VALID_MESSAGE_M026'),
+            ("Installation could not finish. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M027'),
+            ("This installation mode requires Windows.", 'STOP_COMPLETE_VALID_MESSAGE_M028'),
+            ("Use the complete compiled Windows download to install.", 'STOP_COMPLETE_VALID_MESSAGE_M029'),
+            ("Updates aren’t available for this installation yet.", 'STOP_COMPLETE_VALID_MESSAGE_M030'),
+            ("This installation is not eligible for this update.", 'STOP_COMPLETE_VALID_MESSAGE_M031'),
+            ("The workspace installation could not be identified safely.", 'STOP_COMPLETE_VALID_MESSAGE_M032'),
+            ("The workspace update record could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M033'),
+            ("This workspace is starting or being updated. Try again after it finishes.", 'STOP_COMPLETE_VALID_MESSAGE_M034'),
+            ("Open this workspace using its current installed shortcut.", 'STOP_COMPLETE_VALID_MESSAGE_M035'),
+            ("The workspace startup permission could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M036'),
+            ("The original installation record changed. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M037'),
+            ("The workspace update lock changed. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M038'),
+            ("Workspace startup has not been confirmed.", 'STOP_COMPLETE_VALID_MESSAGE_M039'),
+            ("The selected update information could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M040'),
+            ("The selected update is not an approved release.", 'STOP_COMPLETE_VALID_MESSAGE_M041'),
+            ("The selected update is not compatible with this workspace.", 'STOP_COMPLETE_VALID_MESSAGE_M042'),
+            ("The selected update files did not match their approved release.", 'STOP_COMPLETE_VALID_MESSAGE_M043'),
+            ("The installation files could not be used safely.", 'STOP_COMPLETE_VALID_MESSAGE_M044'),
+            ("That update destination already exists. Existing files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M045'),
+            ("There is not enough free space to prepare this update.", 'STOP_COMPLETE_VALID_MESSAGE_M046'),
+            ("The workspace shortcuts changed. Existing files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M047'),
+            ("The running workspace did not confirm a safe stop.", 'STOP_COMPLETE_VALID_MESSAGE_M048'),
+            ("The running workspace has not finished stopping.", 'STOP_COMPLETE_VALID_MESSAGE_M049'),
+            ("The original workspace process could not be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M050'),
+            ("Close this workspace browser before updating. Its ownership must be verified.", 'STOP_COMPLETE_VALID_MESSAGE_M051'),
+            ("Close the app, install Google Chrome, then start this workspace again.", 'STOP_COMPLETE_VALID_MESSAGE_M052'),
+            ("This update needs recovery before the workspace can start.", 'STOP_COMPLETE_VALID_MESSAGE_M053'),
+            ("The update record changed. Review the current workspace state.", 'STOP_COMPLETE_VALID_MESSAGE_M054'),
+            ("The update result could not be verified. Existing files were kept.", 'STOP_COMPLETE_VALID_MESSAGE_M055'),
+            ("Confirm the update before continuing.", 'STOP_COMPLETE_VALID_MESSAGE_M056'),
+            ("This release cannot be rolled back automatically after workspace admission.", 'STOP_COMPLETE_VALID_MESSAGE_M057'),
+            ("The update could not finish. Existing work was kept.", 'STOP_COMPLETE_VALID_MESSAGE_M058'),
+        )
+        self.assertEqual(smoke.COMPLETION_PUBLIC_MESSAGES, expected_public_messages)
+        self.assertEqual(len(expected_public_messages), 59)
+        for text, label in expected_public_messages:
+            dto = confirm | {'message': text, 'button_ids': [1]}
+            before_dto = deepcopy(dto)
+            self.assertEqual(smoke._completion_focus_family(dto,
+                1234, 987654321, 'f' * 64, 'STOP_COMPLETE_VALID_FOCUS_OK'),
+                (label, 'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY', 'STOP_COMPLETE_VALID_FOCUS_OK'))
+            self.assertEqual(dto, before_dto)
+        self.assertEqual(smoke._completion_focus_family(confirm, 1234, 987654321, 'f' * 64),
+            ('STOP_COMPLETE_VALID_MESSAGE_M001_LF', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL',
+             'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'))
+        self.assertEqual(smoke._completion_focus_family(
+            confirm | {'message': smoke.STOP_CONFIRM.replace('\n', '\r\n')},
+            1234, 987654321, 'f' * 64),
+            ('STOP_COMPLETE_VALID_MESSAGE_M001_CRLF', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL',
+             'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'))
+        self.assertNotEqual('STOP_COMPLETE_VALID_MESSAGE_M001_LF', 'STOP_COMPLETE_VALID_MESSAGE_M001_CRLF')
+        # Known message and button buckets are independent; no acceptance follows.
+        self.assertEqual(smoke._completion_focus_family(
+            confirm | {'message': smoke.STOP_COMPLETE}, 1234, 987654321, 'f' * 64),
+            ('STOP_COMPLETE_VALID_MESSAGE_M002', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL',
+             'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'))
+        for buttons, bucket in (
+                ([1], 'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY'),
+                ([1, 2], 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL'),
+                ([2], 'STOP_COMPLETE_VALID_BUTTONS_CANCEL_ONLY'),
+                ([], 'STOP_COMPLETE_VALID_BUTTONS_EMPTY'),
+                ([1, 1], 'STOP_COMPLETE_VALID_BUTTONS_OTHER'),
+                ([2, 1], 'STOP_COMPLETE_VALID_BUTTONS_OTHER'),
+                ([1, 2, 7], 'STOP_COMPLETE_VALID_BUTTONS_OTHER'), ([7], 'STOP_COMPLETE_VALID_BUTTONS_OTHER')):
+            self.assertEqual(smoke._completion_focus_family(
+                confirm | {'message': 'FICTIONAL_PRIVATE_UNKNOWN', 'button_ids': buttons},
+                1234, 987654321, 'f' * 64, 'STOP_COMPLETE_VALID_FOCUS_CANCEL'),
+                ('STOP_COMPLETE_VALID_MESSAGE_UNRECOGNIZED', bucket, 'STOP_COMPLETE_VALID_FOCUS_CANCEL'))
+        for body in (
+                ' ' + smoke.STOP_CONFIRM, smoke.STOP_CONFIRM + ' ',
+                smoke.STOP_CONFIRM.replace('\n', '\r'),
+                smoke.STOP_CONFIRM.replace('\n', '\r\r\n'),
+                smoke.STOP_CONFIRM + 'FICTIONAL_PRIVATE_SUFFIX',
+                'The update is installed. Open the workspace shortcut when you are ready. It has not been restarted.',
+                'The completed update has been recovered. Open the workspace shortcut when you are ready.',
+                'The previous release has been recovered. Your saved workspace was kept. It has not been restarted.',
+                'The unstarted update was rolled back. Open the workspace shortcut when you are ready.',
+                'No update was installed. Your current workspace was kept.',
+                'Save your card edits and close the Stock & Sleeve window before stopping.\n\nStop the local background station?',
+                'FICTIONAL_PRIVATE_DYNAMIC_STATUS'):
+            self.assertEqual(smoke._completion_focus_family(
+                confirm | {'message': body}, 1234, 987654321, 'f' * 64),
+                ('STOP_COMPLETE_VALID_MESSAGE_UNRECOGNIZED', 'STOP_COMPLETE_VALID_BUTTONS_OK_CANCEL',
+                 'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'))
+        # Identical legacy/native completion bytes cannot identify their origin.
+        self.assertEqual(smoke._completion_focus_family(
+            complete, 1234, 987654321, 'f' * 64)[0], 'STOP_COMPLETE_VALID_MESSAGE_M002')
+        new_hooks = []
+        class NoHooksText(str):
+            def __hash__(self):
+                new_hooks.append('hash')
+                raise AssertionError('Never hash observed or nonexact text')
+            def __eq__(self, unused):
+                new_hooks.append('equality')
+                raise AssertionError('Never compare nonexact text')
+        with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+            smoke._completion_focus_family(confirm | {'message': NoHooksText(smoke.STOP_CONFIRM)},
+                1234, 987654321, 'f' * 64)
+        self.assertEqual(caught.exception.code, 'EXACT_DIALOG_STATIC_REQUIRED')
+        for bucket in (None, 'FICTIONAL_PRIVATE_FOCUS', NoHooksText('STOP_COMPLETE_VALID_FOCUS_OK')):
+            self.assertEqual(smoke._completion_focus_family(
+                complete, 1234, 987654321, 'f' * 64, bucket)[2],
+                'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE')
+        for bucket in ('STOP_COMPLETE_VALID_FOCUS_OK', 'STOP_COMPLETE_VALID_FOCUS_CANCEL',
+                'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE'):
+            self.assertEqual(smoke._completion_focus_family(
+                complete, 1234, 987654321, 'f' * 64, bucket)[2], bucket)
+        for buttons in ([True], ['1'], (1,)):
+            with self.assertRaises(smoke.NativeInstallerSmokeError):
+                smoke._completion_focus_family(confirm | {'button_ids': buttons},
+                    1234, 987654321, 'f' * 64)
+        self.assertEqual(new_hooks, [])
+
+        # All49 R12 fault labels remain available in their original mode.
+        expected_fault_labels = frozenset((
+            'STOP_COMPLETE_SNAPSHOT_RETURNED',
+            'STOP_COMPLETE_SNAPSHOT_NOT_RETURNED',
+            'STOP_COMPLETE_STATIC_UNREACHED',
+            'STOP_COMPLETE_STATIC_ZERO',
+            'STOP_COMPLETE_STATIC_ONE',
+            'STOP_COMPLETE_STATIC_MANY',
+            'STOP_COMPLETE_FOLLOWUP_CONFIRM_FAMILY',
+            'STOP_COMPLETE_FOLLOWUP_COMPLETE_FAMILY',
+            'STOP_COMPLETE_FOLLOWUP_PUBLIC_FAILURE',
+            'STOP_COMPLETE_FOLLOWUP_VALID_UNRECOGNIZED_FAMILY',
+            'STOP_COMPLETE_NATIVE_ERROR_OPAQUE',
+            'STOP_COMPLETE_GUARD_ADVERSE_ROLE',
+            'STOP_COMPLETE_GUARD_ORIGINAL_PROCESS',
+            'STOP_COMPLETE_GUARD_FOCUS_QUERY',
+            'STOP_COMPLETE_GUARD_FOCUS_OWNER',
+            'STOP_COMPLETE_GUARD_CALLBACK',
+            'STOP_COMPLETE_GUARD_ENUM_BOUND',
+            'STOP_COMPLETE_GUARD_CHILD_OWNER',
+            'STOP_COMPLETE_GUARD_WINDOW_CLASS',
+            'STOP_COMPLETE_GUARD_TEXT_BOUND',
+            'STOP_COMPLETE_GUARD_TEXT_READ',
+            'STOP_COMPLETE_GUARD_STATIC',
+            'STOP_COMPLETE_GUARD_FOCUS_BUTTON',
+            'STOP_COMPLETE_GUARD_FOCUS_SHAPE',
+            'STOP_COMPLETE_GUARD_EXPECTED_OWNER',
+            'STOP_COMPLETE_GUARD_WINDOW_CONTRACT',
+            'STOP_COMPLETE_GUARD_FINAL_OWNER',
+            'STOP_COMPLETE_ERROR_FROZEN_CLI',
+            'STOP_COMPLETE_ERROR_INSTALLER',
+            'STOP_COMPLETE_ERROR_COLD',
+            'STOP_COMPLETE_ERROR_OS',
+            'STOP_COMPLETE_ERROR_TIMEOUT',
+            'STOP_COMPLETE_ERROR_PROCESS_LOOKUP',
+            'STOP_COMPLETE_ERROR_ACCESS_DENIED',
+            'STOP_COMPLETE_ERROR_NO_SUCH_PROCESS',
+            'STOP_COMPLETE_ERROR_ATTRIBUTE',
+            'STOP_COMPLETE_ERROR_TYPE',
+            'STOP_COMPLETE_ERROR_KEY',
+            'STOP_COMPLETE_ERROR_VALUE',
+            'STOP_COMPLETE_ERROR_RUNTIME',
+            'STOP_COMPLETE_ERROR_IMPORT',
+            'STOP_COMPLETE_ERROR_FILE_NOT_FOUND',
+            'STOP_COMPLETE_ERROR_PERMISSION',
+            'STOP_COMPLETE_ERROR_NOT_DIRECTORY',
+            'STOP_COMPLETE_ERROR_IS_DIRECTORY',
+            'STOP_COMPLETE_ERROR_BAD_ZIP',
+            'STOP_COMPLETE_ERROR_LARGE_ZIP',
+            'STOP_COMPLETE_ERROR_ARGUMENT',
+            'STOP_COMPLETE_ERROR_UNEXPECTED',
+        ))
+        self.assertEqual(smoke.COMPLETION_FAULT_DIAGNOSTICS, expected_fault_labels)
+        self.assertEqual(len(expected_fault_labels), 49)
+        expected_exception_labels = (
+            ('FrozenCLISmokeError', 'STOP_COMPLETE_ERROR_FROZEN_CLI'),
+            ('InstallerError', 'STOP_COMPLETE_ERROR_INSTALLER'),
+            ('ColdRestartSmokeError', 'STOP_COMPLETE_ERROR_COLD'),
+            ('OSError', 'STOP_COMPLETE_ERROR_OS'),
+            ('TimeoutExpired', 'STOP_COMPLETE_ERROR_TIMEOUT'),
+            ('ProcessLookupError', 'STOP_COMPLETE_ERROR_PROCESS_LOOKUP'),
+            ('AccessDenied', 'STOP_COMPLETE_ERROR_ACCESS_DENIED'),
+            ('NoSuchProcess', 'STOP_COMPLETE_ERROR_NO_SUCH_PROCESS'),
+            ('AttributeError', 'STOP_COMPLETE_ERROR_ATTRIBUTE'),
+            ('TypeError', 'STOP_COMPLETE_ERROR_TYPE'),
+            ('KeyError', 'STOP_COMPLETE_ERROR_KEY'),
+            ('ValueError', 'STOP_COMPLETE_ERROR_VALUE'),
+            ('RuntimeError', 'STOP_COMPLETE_ERROR_RUNTIME'),
+            ('ImportError', 'STOP_COMPLETE_ERROR_IMPORT'),
+            ('FileNotFoundError', 'STOP_COMPLETE_ERROR_FILE_NOT_FOUND'),
+            ('PermissionError', 'STOP_COMPLETE_ERROR_PERMISSION'),
+            ('NotADirectoryError', 'STOP_COMPLETE_ERROR_NOT_DIRECTORY'),
+            ('IsADirectoryError', 'STOP_COMPLETE_ERROR_IS_DIRECTORY'),
+            ('BadZipFile', 'STOP_COMPLETE_ERROR_BAD_ZIP'),
+            ('LargeZipFile', 'STOP_COMPLETE_ERROR_LARGE_ZIP'),
+            ('ArgumentError', 'STOP_COMPLETE_ERROR_ARGUMENT'),
+            ('UnexpectedError', 'STOP_COMPLETE_ERROR_UNEXPECTED'),
+        )
+        for trusted, label in expected_exception_labels:
+            with patch.object(smoke, '_exception_class', return_value=trusted):
+                self.assertEqual(smoke._completion_focus_error_label(OSError('FICTIONAL_PRIVATE')), label)
+        fault_labels = ('STOP_COMPLETE_SNAPSHOT_NOT_RETURNED',
+            'STOP_COMPLETE_GUARD_ORIGINAL_PROCESS', 'STOP_COMPLETE_STATIC_UNREACHED')
+        valid_labels = ('STOP_COMPLETE_VALID_MESSAGE_M002',
+            'STOP_COMPLETE_VALID_BUTTONS_OK_ONLY', 'STOP_COMPLETE_VALID_FOCUS_OK')
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'ready')
+            primary = smoke.NativeInstallerSmokeError('STOP_DIALOG_FOCUS_CANCEL')
+            other = smoke.NativeInstallerSmokeError('STOP_DIALOG_FOCUS_CANCEL')
+            for labels in (
+                    (valid_labels[0], fault_labels[1], valid_labels[2]),
+                    (valid_labels[0], valid_labels[1], fault_labels[2]),
+                    (fault_labels[0], valid_labels[1], fault_labels[2]),
+                    (fault_labels[0], fault_labels[1], valid_labels[2]),
+                    (valid_labels[1], valid_labels[0], valid_labels[2]),
+                    (valid_labels[0], PoisonLabel(valid_labels[1]), valid_labels[2])):
+                partial = smoke._new_receipt()
+                smoke._failure(partial, primary)
+                partial['secondary_codes'] = ['EXISTING_SECONDARY']
+                ui._completion_focus_secondary = (primary, labels)
+                ui._completion_static_bucket = 'STOP_COMPLETE_STATIC_ONE'
+                ui._completion_focus_bucket = 'STOP_COMPLETE_VALID_FOCUS_OK'
+                ui._publish_completion_focus_diagnostic(partial, primary)
+                self.assertEqual(partial['secondary_codes'], ['EXISTING_SECONDARY'])
+                self.assertNotIn('_completion_focus_secondary', ui.__dict__)
+                self.assertNotIn('_completion_static_bucket', ui.__dict__)
+                self.assertNotIn('_completion_focus_bucket', ui.__dict__)
+            for mode in (fault_labels, valid_labels):
+                for occupied in range(9):
+                    partial = smoke._new_receipt()
+                    smoke._failure(partial, primary)
+                    prior = ['EXISTING_SECONDARY'] * occupied
+                    partial['secondary_codes'] = list(prior)
+                    ui._completion_focus_secondary = (primary, mode)
+                    ui._publish_completion_focus_diagnostic(partial, primary)
+                    self.assertEqual(partial['secondary_codes'], prior + list(mode[:8 - occupied]))
+                    self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
+                    self.assertFalse(partial['successful'])
+                ui._completion_focus_secondary = (other, mode)
+                partial = smoke._new_receipt()
+                ui._publish_completion_focus_diagnostic(partial, primary)
+                self.assertEqual(partial['secondary_codes'], [])
+            partial = smoke._new_receipt()
+            smoke._failure(partial, primary)
+            ui.close_handle = Mock(side_effect=smoke.NativeInstallerSmokeError('OWNED_HANDLE_CLOSE_REQUIRED'))
+            smoke._close_owned_handles(ui, [999], partial)
+            ui._completion_focus_secondary = (primary, valid_labels)
+            ui._publish_completion_focus_diagnostic(partial, primary)
+            self.assertEqual(partial['secondary_codes'],
+                ['OWNED_HANDLE_CLOSE_REQUIRED', *valid_labels])
+            self.assertFalse(partial['cleanup']['handles_closed'])
+            self.assertEqual(partial['safe_code'], 'STOP_DIALOG_FOCUS_CANCEL')
+        # A stale focus category is reset before the one adverse invocation.
+        with ExitStack() as stack:
+            ui, image_sha, state = _dialog_adapter(stack, 'cancel', 'complete')
+            ui._completion_focus_bucket = 'STOP_COMPLETE_VALID_FOCUS_OK'
+            ui._focus_snapshot = Mock(side_effect=smoke.NativeInstallerSmokeError('ORIGINAL_WINDOW_PROCESS_REQUIRED'))
+            with self.assertRaises(smoke.NativeInstallerSmokeError) as caught:
+                ui.send(100, 1234, 987654321, self.program, image_sha, ('ENTER',), phase='complete')
+            self.assertEqual(caught.exception.code, 'STOP_DIALOG_FOCUS_CANCEL')
+            self.assertEqual(ui._completion_focus_bucket, 'STOP_COMPLETE_VALID_FOCUS_UNAVAILABLE')
+            self.assertEqual(ui._completion_focus_secondary[1], fault_labels)
+            self.assertEqual(state['gui_calls'], 21)
+            ui.user.SendInput.assert_not_called()
 
         # Old direct/confirmation and post-navigation contexts get no follow-up.
         with ExitStack() as stack:
