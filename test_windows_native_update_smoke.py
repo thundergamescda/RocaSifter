@@ -1,0 +1,886 @@
+"""Pure QA-actor unit source; all cases are UNRUN.
+
+The real helper is exercised through inert DTOs and explicit UI/file-pin mocks.
+No constructor loads Win32, no process/browser/COM is launched, and no product
+updater/installer handler is invoked by these tests. Native provider acceptance
+remains a separate managed Windows cohort.
+"""
+from dataclasses import FrozenInstanceError, replace
+import copy
+from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, call, patch
+
+from tools import windows_native_update_smoke as smoke
+
+
+PID = 9001
+THREAD = 31
+ROOT = 10
+IMAGE = 'a' * 64
+
+
+def control(hwnd, text='', kind='TButton', parent=ROOT, control_id=0, **changes):
+    values = dict(hwnd=hwnd, parent=parent, pid=PID, thread=THREAD, root=ROOT,
+                  class_name=kind, text=text, control_id=control_id,
+                  visible=True, enabled=True)
+    values.update(changes)
+    return smoke.Control(**values)
+
+
+def menu_controls():
+    return [control(20 + index, text) for index, text in enumerate(smoke.MENU.values())]
+
+
+def file_controls():
+    return [control(40, 'File name:', 'Static'),
+            control(41, '', 'ComboBoxEx32', control_id=1148),
+            control(42, '', 'Edit', parent=41, control_id=1001)]
+
+
+def message_controls(body, yes_no=False):
+    values = [control(50, body, 'Static')]
+    if yes_no:
+        values += [control(51, '&Yes', 'Button', control_id=6),
+                   control(52, '&No', 'Button', control_id=7)]
+    else:
+        values.append(control(51, 'OK', 'Button', control_id=1))
+    return values
+
+
+def request_value(include_cu07=True):
+    """Fictional lexical request; no listed path is opened by pure validation."""
+    return {
+        'format': smoke.REQUEST_FORMAT,
+        'sealed_manifest': 'C:/qa-native-fixtures/QA_ONLY_SEALED.json',
+        'sealed_manifest_sha256': '1'*64,
+        'baseline_archive': 'C:/qa-native-fixtures/normal-default-off.zip',
+        'baseline_archive_sha256': '2'*64,
+        'baseline_source_root': 'C:/qa-native-fixtures/normal-source',
+        'baseline_acceptance': 'C:/qa-native-fixtures/normal-actual.json',
+        'baseline_acceptance_sha256': '3'*64,
+        'baseline_native_input': 'C:/qa-native-fixtures/normal-native-input.json',
+        'baseline_native_input_sha256': '8'*64,
+        'provider_receipt': 'C:/qa-native-fixtures/provider.json',
+        'provider_receipt_sha256': '4'*64,
+        'chrome_executable': 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+        'chrome_sha256': '6'*64,
+        'standard_program_directories': {
+            'PROGRAMFILES': 'C:/Program Files',
+            'PROGRAMFILES(X86)': 'C:/Program Files (x86)',
+        },
+        'run_id': 101,
+        'run_attempt': 1,
+        'job_key': 'managed_windows_build',
+        'source_sha': '5'*40,
+        'include_cu07': include_cu07,
+    }
+
+
+class FakeUI:
+    """Inert adapter: production KeyboardActor still chooses/guards each action."""
+    def __init__(self, controls=(), focuses=(), title='Stock & Sleeve update'):
+        self.rows = list(controls)
+        self.focuses = list(focuses)
+        self.current = self.focuses[0] if self.focuses else ROOT
+        self.top = control(ROOT, title, 'TkTopLevel', parent=0)
+        self.owner = SimpleNamespace(pid=PID, birth=1234567, image_sha256=IMAGE)
+        self.calls = []
+        self.text_value = ''
+        self.owner_error = None
+        self.partial = None
+
+    def check_owner(self, owner):
+        self.calls.append(('check_owner', owner.pid))
+        if self.owner_error is not None:
+            raise self.owner_error
+        if owner is not self.owner:
+            raise smoke.ActorError('CU_OWNER')
+
+    def find(self, owner, title, **options):
+        self.check_owner(owner)
+        self.calls.append(('find', title, options))
+        if title != self.top.text:
+            raise smoke.ActorError('CU_TEXT')
+        return self.top
+
+    def controls(self, owner, top):
+        self.check_owner(owner)
+        self.calls.append(('controls', top.hwnd))
+        return list(self.rows)
+
+    def focus(self, owner, top):
+        self.check_owner(owner)
+        if self.focuses:
+            self.current = self.focuses.pop(0)
+        self.calls.append(('focus', self.current))
+        return self.current
+
+    def send(self, owner, top, token, budget, *, target=None, text=None):
+        self.check_owner(owner)
+        if target is not None and target != self.current:
+            raise smoke.ActorError('CU_FOCUS')
+        expected = (4 if token == 'CTRL_A' else
+                    len(text.encode('utf-16-le')) if token == 'UNICODE_PATH' else 2)
+        actual = expected if self.partial is None else min(self.partial, expected)
+        budget.add(expected, actual)
+        self.calls.append(('send', token, target, text))
+
+    def read_text(self, owner, hwnd, top):
+        self.check_owner(owner)
+        self.calls.append(('read_text', hwnd))
+        return self.text_value
+
+    def sent(self):
+        return [entry for entry in self.calls if entry[0] == 'send']
+
+
+class NativeUpdateActorPureTests(unittest.TestCase):
+    def assert_code(self, code, operation):
+        with self.assertRaises(smoke.ActorError) as caught:
+            operation()
+        self.assertEqual(caught.exception.code, code)
+        return caught.exception
+
+    def test_exact_error_classification_ignores_hostile_exception_metaclass(self):
+        class HostileMeta(type):
+            def __hash__(cls):
+                raise AssertionError('incoming exception type must not be hashed')
+            def __eq__(cls, other):
+                raise AssertionError('incoming exception type must not be compared')
+        class Foreign(RuntimeError, metaclass=HostileMeta):
+            @property
+            def code(self):
+                raise AssertionError('foreign exception property must not be read')
+        self.assertEqual(smoke.failure_code(Foreign('private path/token')), 'CU_UNEXPECTED')
+        self.assertEqual(smoke.failure_code(smoke.ActorError('CU_FOCUS')), 'CU_FOCUS')
+        self.assertEqual(smoke.ActorError('private arbitrary error').code, 'CU_UNEXPECTED')
+        for changed_code in ('private path/token', object()):
+            changed = smoke.ActorError('CU_FOCUS')
+            changed.code = changed_code
+            self.assertEqual(smoke.failure_code(changed), 'CU_UNEXPECTED')
+        class Derived(smoke.ActorError):
+            pass
+        self.assertEqual(smoke.failure_code(Derived('CU_FOCUS')), 'CU_UNEXPECTED')
+
+    def test_closed_json_rejects_nested_duplicates_nonfinite_and_invalid_bytes(self):
+        self.assertEqual(smoke.closed_json(b'{"v":{"n":2}}', 32), {'v': {'n': 2}})
+        for raw in (b'{"v":1,"v":2}', b'{"v":{"n":1,"n":2}}',
+                    b'{"v":NaN}', b'{"v":Infinity}', b'{"v":1e309}',
+                    b'\xef\xbb\xbf{}', b'\xff', b'[]', b'', b'{broken'):
+            with self.subTest(raw=raw):
+                self.assert_code('CU_INPUT', lambda: smoke.closed_json(raw, 128))
+        self.assert_code('CU_INPUT', lambda: smoke.closed_json(b'{}', 1))
+        self.assert_code('CU_INPUT', lambda: smoke.closed_json('{}', 128))
+
+    def test_canonical_output_is_ascii_closed_deterministic_and_nonfinite_refused(self):
+        value = {'z': '\u2603', 'a': {'b': True}}
+        self.assertEqual(smoke.canonical(value), b'{"a":{"b":true},"z":"\\u2603"}\n')
+        self.assertEqual(smoke.closed_json(smoke.canonical(value)), value)
+        with self.assertRaises(ValueError):
+            smoke.canonical({'value': float('inf')})
+
+    def test_control_dto_is_frozen_and_foreign_owner_thread_root_are_refused(self):
+        target = control(20, 'Choose offline update')
+        owner = SimpleNamespace(pid=PID)
+        top = control(ROOT, 'Stock & Sleeve update', 'TkTopLevel', parent=0)
+        smoke.owned_control(target, owner, top)
+        with self.assertRaises(FrozenInstanceError):
+            target.pid = PID + 1
+        for changed in (replace(target, pid=PID + 1), replace(target, thread=THREAD + 1),
+                        replace(target, root=ROOT + 1), replace(target, visible=False),
+                        replace(target, hwnd=0), SimpleNamespace(**target.__dict__)):
+            with self.subTest(changed=changed):
+                self.assert_code('CU_OWNER', lambda: smoke.owned_control(changed, owner, top))
+
+    def test_menu_returns_actual_unique_control_for_each_source_action(self):
+        rows = menu_controls()
+        for action, text in smoke.MENU.items():
+            with self.subTest(action=action):
+                result = smoke.menu_target(list(reversed(rows)), action)
+                self.assertIs(result, next(row for row in rows if row.text == text))
+        self.assert_code('CU_INPUT', lambda: smoke.menu_target(rows, 'DIRECT_APPLY'))
+
+    def test_menu_rejects_duplicate_missing_unknown_disabled_and_hidden_controls(self):
+        rows = menu_controls()
+        negatives = [rows[:3], rows + [rows[0]],
+                     [replace(row, hwnd=20) for row in rows],
+                     [replace(rows[0], text='Install all')]+rows[1:],
+                     [replace(rows[0], class_name='Edit')]+rows[1:],
+                     [replace(rows[0], enabled=False)]+rows[1:],
+                     [replace(rows[0], visible=False)]+rows[1:]]
+        for changed in negatives:
+            with self.subTest(changed=changed):
+                self.assert_code('CU_PROVIDER', lambda: smoke.menu_target(changed, 'MENU_UPDATE'))
+
+        # Real TkChild HWNDs initially have zero native text. No desired label
+        # is conjured by FakeUI: the actual product publisher must reflect it.
+        import station_windows_shell as shell
+        values, writes = {row.hwnd: '' for row in rows}, []
+        def write(hwnd, value):
+            values[hwnd] = value
+            writes.append((hwnd, value))
+            return True
+        api = SimpleNamespace(valid=lambda hwnd: hwnd in values,
+            visible=lambda hwnd: hwnd in values, owner=lambda hwnd: (PID, THREAD),
+            write=write, read=lambda hwnd, limit: values[hwnd])
+        zero = [replace(row, class_name='TkChild', text=values[row.hwnd]) for row in rows]
+        ui = FakeUI(zero, [rows[0].hwnd])
+        ui.native_text_mirror = SimpleNamespace(current=True)
+        actor = smoke.KeyboardActor(ui, smoke.InputBudget())
+        self.assert_code('CU_PROVIDER', lambda: actor.menu(ui.owner, 'MENU_UPDATE'))
+        self.assertEqual(ui.sent(), [])  # A private current flag is no authority.
+        with patch.object(shell.os, 'getpid', return_value=PID), \
+                patch.object(shell.threading, 'get_native_id', return_value=THREAD):
+            for row in rows:
+                widget = SimpleNamespace(winfo_exists=lambda: True,
+                    winfo_ismapped=lambda: True, winfo_id=lambda hwnd=row.hwnd: hwnd)
+                mirror = shell._WidgetTextMirror(widget, lambda caption=row.text: caption,
+                    limit=128, api_factory=lambda: api)
+                self.assertTrue(mirror.refresh())
+            self.assertEqual(writes, [(row.hwnd, row.text) for row in rows])
+            ui.rows = [replace(row, class_name='TkChild', text=api.read(row.hwnd, 128)) for row in rows]
+            ui.native_text_mirror.current = False
+            actor.menu(ui.owner, 'MENU_UPDATE')
+            self.assertEqual([event[1] for event in ui.sent()], ['SPACE'])
+
+            # The nonsecret installer field likewise uses actual StringVar
+            # publication/readback, including a unique edit rather than a stale
+            # old caption. A failed invalidation cannot certify the new value.
+            values[101] = ''
+            variable = {'value': 'My shop'}
+            widget = SimpleNamespace(winfo_exists=lambda: True,
+                winfo_ismapped=lambda: True, winfo_id=lambda: 101)
+            mirror = shell._WidgetTextMirror(widget, lambda: variable['value'],
+                limit=512, api_factory=lambda: api)
+            self.assertTrue(mirror.refresh())
+            self.assertEqual(api.read(101, 512), 'My shop')
+            variable['value'] = 'Update QA 012345abcdef'
+            self.assertTrue(mirror._callback('actual-name', '', 'write'))
+            self.assertEqual(api.read(101, 512), variable['value'])
+            api.write = Mock(return_value=False)
+            variable['value'] = 'Update QA fedcba543210'
+            self.assertFalse(mirror._callback('actual-name', '', 'write'))
+            self.assertFalse(mirror.current)
+            self.assert_code('CU_TEXT', lambda: smoke.require(
+                api.read(101, 512) == variable['value'], 'CU_TEXT'))
+
+    def test_file_edit_requires_named_label_and_actual_combo_parent(self):
+        rows = file_controls()
+        self.assertIs(smoke.file_edit_target(rows), rows[2])
+        for changed in ([replace(rows[0], text='Password:')]+rows[1:],
+                        rows[:2]+[replace(rows[2], parent=999)],
+                        rows[:2]+[replace(rows[2], control_id=999)],
+                        rows[:2]+[replace(rows[2], enabled=False)],
+                        rows+[replace(rows[2], hwnd=43)], rows+[rows[0]]):
+            with self.subTest(changed=changed):
+                self.assert_code('CU_PROVIDER', lambda: smoke.file_edit_target(changed))
+
+    def test_message_selection_requires_exact_body_yes_no_and_idok(self):
+        body = smoke.RECOVER_BODY
+        rows = message_controls(body, yes_no=True)
+        self.assertIs(smoke.message_target(rows, body, True, True), rows[1])
+        self.assertIs(smoke.message_target(rows, body, False, True), rows[2])
+        self.assert_code('CU_TEXT', lambda: smoke.message_target(rows, body+' altered', True, True))
+        self.assert_code('CU_PROVIDER', lambda: smoke.message_target(rows[:2], body, True, True))
+        self.assert_code('CU_PROVIDER', lambda: smoke.message_target(rows+[rows[1]], body, True, True))
+        okay = message_controls(smoke.STATUS['FAILED'])
+        self.assertEqual(smoke.message_target(okay, smoke.STATUS['FAILED']).control_id, 1)
+        self.assert_code('CU_PROVIDER', lambda: smoke.message_target(okay[:1], smoke.STATUS['FAILED']))
+
+
+        # Stop's direct MessageBox provider is NOT the updater's Yes/No role.
+        # Exercise real controls/read_text/focus/send code over inert SDK data;
+        # no NativeIO constructor, DLL, process, browser or input API runs.
+        import ctypes as c
+        from ctypes import wintypes as w
+        from contextlib import ExitStack
+        confirm_body = ('Save your card edits and close the Stock & Sleeve window before stopping.\n\n'
+            'Stop this installed workspace? Accepted work will finish first.')
+        complete_body = 'Stock & Sleeve has stopped. Saved receipts and settings are kept.'
+        top = control(ROOT, 'Stock & Sleeve', '#32770', parent=0)
+        owner = smoke.OriginalOwner(77, PID, 133000000000000000,
+                                   {'path': 'owned.exe', 'bytes': 128, 'sha256': IMAGE}, thread=THREAD)
+        def stop_rows(body, ids):
+            return [control(50, body, 'Static')] + [
+                control(51 + index, 'caption is not a semantic selector', 'Button', control_id=value)
+                for index, value in enumerate(ids)]
+        def adapter(rows, focused, *, extra=(), focus_sequence=()):
+            class GUI(c.Structure):
+                _fields_ = [('size', w.DWORD), ('flags', w.DWORD),
+                    ('active', w.HWND), ('focus', w.HWND), ('capture', w.HWND),
+                    ('menu', w.HWND), ('move', w.HWND), ('caret', w.HWND), ('rect', w.RECT)]
+            class KEY(c.Structure):
+                _fields_ = [('vk', w.WORD), ('scan', w.WORD), ('flags', w.DWORD),
+                    ('time', w.DWORD), ('extra', c.c_size_t)]
+            class MOUSE(c.Structure):
+                _fields_ = [('dx', w.LONG), ('dy', w.LONG), ('data', w.DWORD),
+                    ('flags', w.DWORD), ('time', w.DWORD), ('extra', c.c_size_t)]
+            class UNION(c.Union):
+                _fields_ = [('key', KEY), ('mouse', MOUSE)]
+            class INPUT(c.Structure):
+                _anonymous_ = ('value',)
+                _fields_ = [('kind', w.DWORD), ('value', UNION)]
+            table = {row.hwnd: row for row in [top, *rows, *extra]}
+            state = {'focus': focused, 'sequence': list(focus_sequence), 'batches': [], 'events': []}
+            ui = object.__new__(smoke.NativeIO)
+            ui.c, ui.w, ui.GUI, ui.INPUT = c, w, GUI, INPUT
+            ui.deadline, ui.text_reads = 60.0, 0
+            def check_owner(value):
+                if value is not owner:
+                    raise smoke.ActorError('CU_OWNER')
+            ui.check_owner = Mock(side_effect=check_owner)
+            ui._enumerate = Mock(return_value=[row.hwnd for row in rows])
+            ui._ids = Mock(side_effect=lambda hwnd: (table[hwnd].pid, table[hwnd].thread))
+            ui._class = Mock(side_effect=lambda hwnd: table[hwnd].class_name)
+            def read(hwnd, message, bound, buffer, flags, timeout, copied):
+                self.assertEqual((message, bound, flags, timeout), (0x000D, 2049, 0x22, 500))
+                text = table[hwnd].text
+                value = c.create_unicode_buffer(text)
+                c.memmove(buffer, value, c.sizeof(value))
+                c.cast(copied, c.POINTER(c.c_size_t)).contents.value = len(text.encode('utf-16-le')) // 2
+                return 1
+            def gui(thread, output):
+                self.assertEqual(thread, THREAD)
+                if state['sequence']:
+                    state['focus'] = state['sequence'].pop(0)
+                c.cast(output, c.POINTER(GUI)).contents.focus = state['focus']
+                return 1
+            def inserted(count, array, size):
+                batch = [(int(item.key.vk), int(item.key.scan), int(item.key.flags)) for item in array]
+                state['batches'].append(batch)
+                state['events'].extend(batch)
+                if batch == [(9, 0, 0), (9, 0, 2)]:
+                    # One observed ordinary Tab between the two owned controls.
+                    state['focus'] = 51 if state['focus'] == 52 else 52
+                return count
+            ui.u = SimpleNamespace(
+                IsWindowVisible=Mock(side_effect=lambda hwnd: table[hwnd].visible),
+                IsWindowEnabled=Mock(side_effect=lambda hwnd: table[hwnd].enabled),
+                IsChild=Mock(side_effect=lambda parent, hwnd: parent == ROOT and hwnd in table and hwnd != ROOT),
+                GetParent=Mock(side_effect=lambda hwnd: table[hwnd].parent),
+                GetDlgCtrlID=Mock(side_effect=lambda hwnd: table[hwnd].control_id),
+                GetForegroundWindow=Mock(return_value=ROOT), GetGUIThreadInfo=Mock(side_effect=gui),
+                GetAsyncKeyState=Mock(return_value=0), SendMessageTimeoutW=Mock(side_effect=read),
+                SendInput=Mock(side_effect=inserted))
+            return ui, state
+
+        # Both current-provider confirmation starting focuses have an observed
+        # path to IDOK1, never Yes6, Cancel2 Space or a blind Enter.
+        for initial, tokens in ((51, [32]), (52, [9, 32])):
+            with self.subTest(stop_confirm_initial_focus=initial), patch.object(smoke.time, 'monotonic', return_value=0):
+                rows = stop_rows(confirm_body, [1, 2])
+                ui, state = adapter(rows, initial)
+                observed = ui.controls(owner, top)
+                budget = smoke.InputBudget()
+                smoke.KeyboardActor(ui, budget).stop_dialog(owner, top, observed, confirm_body)
+                self.assertEqual([batch[0][0] for batch in state['batches']], tokens)
+                self.assertEqual(state['focus'], 51)
+                self.assertEqual(budget.total, len(tokens) * 2)
+                self.assertEqual(ui.u.GetDlgCtrlID.call_count, 3)
+                self.assertEqual(ui.u.SendMessageTimeoutW.call_count, 3)
+                self.assertEqual(ui._enumerate.call_count, 1)
+                self.assertTrue(ui.check_owner.call_count > 0)
+        for sole in (1, 2):
+            with self.subTest(stop_complete_sole_control=sole), patch.object(smoke.time, 'monotonic', return_value=0):
+                rows = stop_rows(complete_body, [sole])
+                ui, state = adapter(rows, 51)
+                observed = ui.controls(owner, top)
+                budget = smoke.InputBudget()
+                smoke.KeyboardActor(ui, budget).stop_dialog(owner, top, observed, complete_body, complete=True)
+                self.assertEqual(state['batches'], [[(13, 0, 0), (13, 0, 2)]])
+                self.assertEqual(budget.total, 2)
+                self.assertEqual(ui.u.GetGUIThreadInfo.call_count, 2)  # Join plus unchanged immediate send.
+                self.assertEqual(ui.u.GetDlgCtrlID.call_count, 2)  # Existing child scan only; no focused reread.
+                self.assertEqual(ui.u.SendMessageTimeoutW.call_count, 2)
+                self.assertEqual(ui._enumerate.call_count, 1)
+
+        # Whole exact sets and one nonempty Static are checked BEFORE focus or
+        # input. Generic Yes/No and status selection above remain unchanged.
+        for complete, selected_body, ids in (
+                (False, confirm_body, []), (False, confirm_body, [1]),
+                (False, confirm_body, [2]), (False, confirm_body, [6, 7]),
+                (False, confirm_body, [1, 2, 7]), (False, confirm_body, [1, 1]),
+                (True, complete_body, []), (True, complete_body, [1, 2]),
+                (True, complete_body, [2, 2]), (True, complete_body, [1, 1]),
+                (True, complete_body, [7]), (True, complete_body, [1, 2, 7]),
+                (True, confirm_body, [2]), (False, complete_body, [1, 2]),
+                (True, 'No background station is running for this installed workspace.', [2]),
+                (True, 'Stock & Sleeve could not confirm that this workspace stopped. Use Quit app inside its window, and wait before updating or moving files.', [2]),
+                (True, 'FICTIONAL_PRIVATE_WRONG_BODY', [2])):
+            with self.subTest(stop_contract=(complete, ids)), patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(stop_rows(selected_body, ids), 51)
+                observed = ui.controls(owner, top)
+                expected = complete_body if complete else confirm_body
+                with self.assertRaises(smoke.ActorError):
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).stop_dialog(
+                        owner, top, observed, expected, complete=complete)
+                self.assertEqual(state['events'], [])
+                ui.u.GetGUIThreadInfo.assert_not_called()
+                ui.u.SendInput.assert_not_called()
+        good = stop_rows(complete_body, [2])
+        for changed in (good + [control(60, 'another private body', 'Static')],
+                good + [good[1]], [replace(good[0], text='')] + good[1:],
+                [good[0], replace(good[1], control_id=True)],
+                [good[0], replace(good[1], enabled=False)],
+                [good[0], replace(good[1], visible=False)],
+                [good[0], replace(good[1], pid=PID + 1)],
+                [good[0], replace(good[1], thread=THREAD + 1)],
+                [good[0], replace(good[1], root=ROOT + 1)],
+                [good[0], SimpleNamespace(**good[1].__dict__)]):
+            with self.subTest(stop_snapshot_shape=True):
+                ui = FakeUI([], [51], 'Stock & Sleeve')
+                ui.top = top
+                with self.assertRaises(smoke.ActorError):
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).stop_dialog(
+                        owner, top, changed, complete_body, complete=True)
+                self.assertEqual(ui.sent(), [])
+                self.assertFalse(any(row[0] == 'focus' for row in ui.calls))
+        for wrong_top in (replace(top, class_name='TkTopLevel'), replace(top, text='Other'),
+                replace(top, thread=0), replace(top, visible=False), replace(top, pid=PID + 1)):
+            with self.subTest(stop_top_contract=True), self.assertRaises(smoke.ActorError):
+                smoke.stop_message_target(good, owner, wrong_top, complete_body, complete=True)
+
+        # Same-ID another HWND, null/foreign focus, and immediate drift all
+        # fail without repairing completion focus or inserting any input.
+        for case, initial, sequence, extra in (
+                ('same-id-other-hwnd', 52, (), [control(52, 'OK', 'Button', control_id=2)]),
+                ('null', 0, (), []),
+                ('foreign', 52, (), [control(52, 'OK', 'Button', control_id=2, pid=PID + 1)]),
+                ('immediate-drift', 51, (51, 52), [control(52, 'OK', 'Button', control_id=2)])):
+            with self.subTest(stop_complete_focus_rejected=case), patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(good, initial, extra=extra, focus_sequence=sequence)
+                observed = ui.controls(owner, top)
+                with self.assertRaises(smoke.ActorError):
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).stop_dialog(
+                        owner, top, observed, complete_body, complete=True)
+                self.assertEqual(state['events'], [])
+                ui.u.SendInput.assert_not_called()
+        with patch.object(smoke.time, 'monotonic', return_value=0):
+            ui, state = adapter(good, 51)
+            observed = ui.controls(owner, top)
+            ui.check_owner.side_effect = smoke.ActorError('CU_OWNER')
+            self.assert_code('CU_OWNER', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).stop_dialog(
+                owner, top, observed, complete_body, complete=True))
+            self.assertEqual(state['events'], [])
+            ui.u.GetGUIThreadInfo.assert_not_called()
+            ui.u.SendInput.assert_not_called()
+
+        class NonexactText(str):
+            def __eq__(self, unused):
+                raise AssertionError('Do not equality-match nonexact Stop text')
+        for changed in ([replace(good[0], text=NonexactText(complete_body)), good[1]],
+                [replace(good[0], text='FICTIONAL_PRIVATE_STOP'), good[1]]):
+            with self.subTest(stop_text_type=True), self.assertRaises(smoke.ActorError):
+                smoke.stop_message_target(changed, owner, top, complete_body, complete=True)
+        # No boolean role, expected body or Stop singleton broadens generic
+        # updater consent/acknowledgement or consumes a new token/budget.
+        for bad in (1, None, 'complete'):
+            with self.assertRaises(smoke.ActorError):
+                smoke.stop_message_target(good, owner, top, complete_body, complete=bad)
+        self.assertIs(smoke.message_target(rows := message_controls(body, True), body, True, True), rows[1])
+
+    def test_input_budget_keeps_actual_partial_count_and_requires_full_insertion(self):
+        budget = smoke.InputBudget()
+        budget.new_entry()
+        budget.add(4, 4)
+        self.assert_code('CU_INPUT_PARTIAL', lambda: budget.add(6, 3))
+        self.assertEqual((budget.total, budget.entry), (7, 7))
+        for expected, actual in ((True, 1), (2, True), (0, 0), (2, -1), (2, 3), (4097, 0)):
+            with self.subTest(expected=expected, actual=actual):
+                self.assert_code('CU_INPUT_PARTIAL', lambda: budget.add(expected, actual))
+        ui = FakeUI(menu_controls(), [20])
+        ui.partial = 1
+        observed = smoke.InputBudget()
+        self.assert_code('CU_INPUT_PARTIAL', lambda: smoke.KeyboardActor(ui, observed).menu(ui.owner, 'MENU_UPDATE'))
+        self.assertEqual((observed.total, observed.entry), (1, 1))
+
+    def test_input_budget_enforces_per_entry_total_and_preserves_total_on_new_entry(self):
+        budget = smoke.InputBudget()
+        for unused in range(16):
+            budget.new_entry()
+            budget.add(4096, 4096)
+        self.assertEqual((budget.entries, budget.total, budget.entry), (16, 65536, 4096))
+        self.assert_code('CU_BOUND', lambda: budget.add(2, 2))
+        other = smoke.InputBudget(total=10, entry=10)
+        other.new_entry()
+        self.assertEqual((other.total, other.entry, other.entries), (10, 0, 1))
+
+    def test_focus_observes_real_target_after_tabs_before_any_activation(self):
+        rows = menu_controls()
+        ui = FakeUI(rows, [rows[3].hwnd, rows[0].hwnd])
+        actor = smoke.KeyboardActor(ui, smoke.InputBudget())
+        actor.focus(ui.owner, ui.top, rows[0], 8)
+        self.assertEqual([entry[1] for entry in ui.sent()], ['TAB'])
+        self.assertEqual(ui.current, rows[0].hwnd)
+        self.assertFalse(any(entry[1] in ('SPACE', 'ENTER') for entry in ui.sent()))
+
+    def test_focus_refuses_foreign_target_before_reading_or_sending_keys(self):
+        for delta in ({'pid': PID+1}, {'thread': THREAD+1}, {'root': ROOT+1}):
+            with self.subTest(delta=delta):
+                ui = FakeUI(menu_controls(), [20])
+                actor = smoke.KeyboardActor(ui, smoke.InputBudget())
+                self.assert_code('CU_OWNER', lambda: actor.focus(ui.owner, ui.top, control(20, **delta), 8))
+                self.assertEqual(ui.calls, [])
+        ui = FakeUI(menu_controls(), [20])
+        self.assert_code('CU_INPUT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).focus(ui.owner, ui.top, ui.rows[0], 9))
+        self.assertEqual(ui.sent(), [])
+
+    def test_owner_drift_blocks_focusing_and_sending_without_global_adoption(self):
+        ui = FakeUI(menu_controls(), [99, 20])
+        ui.owner_error = smoke.ActorError('CU_OWNER')
+        self.assert_code('CU_OWNER', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).focus(ui.owner, ui.top, ui.rows[0], 8))
+        self.assertEqual(ui.sent(), [])
+        self.assertFalse(any(entry[0] == 'focus' for entry in ui.calls))
+
+    def test_focus_cycle_and_bounded_exhaustion_never_activate_unknown_control(self):
+        for sequence in ([99, 99], list(range(100, 110))):
+            with self.subTest(sequence=sequence):
+                ui = FakeUI(menu_controls(), sequence)
+                self.assert_code('CU_FOCUS', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).focus(ui.owner, ui.top, ui.rows[0], 8))
+                self.assertLessEqual(len(ui.sent()), 8)
+                self.assertTrue(all(entry[1] == 'TAB' for entry in ui.sent()))
+
+    def test_menu_keyboard_activates_only_observed_named_target_with_space(self):
+        rows = menu_controls()
+        target = next(row for row in rows if row.text == smoke.MENU['MENU_RECOVER'])
+        ui = FakeUI(rows, [rows[3].hwnd, target.hwnd])
+        actor = smoke.KeyboardActor(ui, smoke.InputBudget())
+        actor.menu(ui.owner, 'MENU_RECOVER')
+        self.assertEqual([entry[1] for entry in ui.sent()], ['TAB', 'SPACE'])
+        self.assertEqual(ui.sent()[-1][2], target.hwnd)
+        self.assertFalse(any(entry[1] == 'ENTER' for entry in ui.sent()))
+
+    def test_choose_file_uses_exact_path_readback_and_rechecks_pin_before_enter(self):
+        rows = file_controls()
+        path = Path('fixture') / 'release-b.zip'
+        expected = {'sha256': 'b'*64, 'bytes': 100}
+        ui = FakeUI(rows, [42], 'Choose the offline update package')
+        ui.text_value = str(path)
+        with patch.object(smoke, 'file_pin', return_value=expected) as pin:
+            actor = smoke.KeyboardActor(ui, smoke.InputBudget())
+            actor.choose_file(ui.owner, ui.top.text, path, expected)
+        self.assertEqual(pin.call_args_list, [call(path), call(path)])
+        self.assertEqual([entry[1] for entry in ui.sent()], ['CTRL_A', 'UNICODE_PATH', 'ENTER'])
+        self.assertEqual(ui.sent()[1][3], str(path))
+        self.assertTrue(all(entry[2] == 42 for entry in ui.sent()))
+
+    def test_file_pin_drift_before_or_after_typing_never_submits(self):
+        expected = {'sha256': 'b'*64, 'bytes': 100}
+        changed = dict(expected, sha256='c'*64)
+        for pins in ([changed], [expected, changed]):
+            with self.subTest(pins=pins):
+                ui = FakeUI(file_controls(), [42], 'Choose the update release description')
+                path = Path('fixture-descriptor.json')
+                ui.text_value = str(path)
+                with patch.object(smoke, 'file_pin', side_effect=pins):
+                    self.assert_code('CU_CHANGED', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).choose_file(ui.owner, ui.top.text, path, expected))
+                self.assertFalse(any(entry[1] == 'ENTER' for entry in ui.sent()))
+
+    def test_wrong_file_readback_or_unqualified_provider_never_submits(self):
+        expected = {'sha256': 'b'*64, 'bytes': 100}
+        ui = FakeUI(file_controls(), [42], 'Choose the update release description')
+        ui.text_value = 'another-file.json'
+        with patch.object(smoke, 'file_pin', return_value=expected):
+            self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).choose_file(ui.owner, ui.top.text, Path('expected.json'), expected))
+        self.assertFalse(any(entry[1] == 'ENTER' for entry in ui.sent()))
+        ui = FakeUI([], [], 'Choose the update release description')
+        with patch.object(smoke, 'file_pin', return_value=expected):
+            self.assert_code('CU_PROVIDER', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).choose_file(ui.owner, ui.top.text, Path('expected.json'), expected))
+        self.assertEqual(ui.sent(), [])
+
+    def test_absolute_path_utf16_bound_is_checked_before_filesystem_observation(self):
+        value = 'C:/' + '\U0001f600'*254 + 'a'
+        self.assertEqual(len(value.encode('utf-16-le'))//2, 512)
+        inert = Mock()
+        inert.is_absolute.return_value = True
+        inert.resolve.return_value = value
+        with patch.object(smoke, 'Path', return_value=inert) as path:
+            self.assertIs(smoke.absolute_path(value), inert)
+            path.assert_called_once_with(value)
+            inert.resolve.assert_called_once_with(strict=True)
+        for bad in (value+'a', 'C:/bad\nname', 'C:/bad\x00name', '', 17):
+            with self.subTest(bad=bad), patch.object(smoke, 'Path') as path:
+                self.assert_code('CU_INPUT', lambda: smoke.absolute_path(bad))
+                path.assert_not_called()
+
+    def test_consent_traverses_to_exact_yes_or_no_without_blind_enter(self):
+        for affirmative, target in ((True, 51), (False, 52)):
+            with self.subTest(affirmative=affirmative):
+                ui = FakeUI(message_controls(smoke.RECOVER_BODY, True), [target], 'Recover interrupted update')
+                smoke.KeyboardActor(ui, smoke.InputBudget()).consent(ui.owner, ui.top.text, smoke.RECOVER_BODY, affirmative)
+                self.assertEqual(ui.sent(), [('send', 'SPACE', target, None)])
+        ui = FakeUI(message_controls(smoke.RECOVER_BODY, True), [51], 'Recover interrupted update')
+        self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).consent(ui.owner, ui.top.text, 'altered consent'))
+        self.assertEqual(ui.sent(), [])
+
+    def test_status_acknowledgement_requires_exact_body_idok_and_preserves_failure(self):
+        ui = FakeUI(message_controls(smoke.STATUS['FAILED']), [51], 'Stock & Sleeve')
+        smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED')
+        self.assertEqual(ui.sent(), [('send', 'ENTER', 51, None)])
+        self.assertEqual(ui.calls[1], ('find', 'Stock & Sleeve', {'ownerless': True}))
+        ui = FakeUI(message_controls(smoke.STATUS['COMMITTED_UNSTARTED']), [51], 'Stock & Sleeve')
+        self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED'))
+        self.assertEqual(ui.sent(), [])
+        self.assert_code('CU_INPUT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'ARBITRARY_PASS'))
+
+    def test_preview_text_is_exact_actual_user_consent_with_no_automatic_restart(self):
+        expected = ('Workspace: Native QA example\n\nCurrent release: 2.6.0-ci-a'
+                    '\nNew release: 2.6.1-ci-b\n\n'
+                    'Close this workspace’s browser windows before continuing. '
+                    'Leave its background service running; the update will stop it after accepted work finishes. '
+                    'Install this update for the same workspace? Saved work stays in place. '
+                    'The workspace will not restart automatically.')
+        self.assertEqual(smoke.preview_body('Native QA example', '2.6.0-ci-a', '2.6.1-ci-b'), expected)
+        self.assertEqual(len(smoke.CASES), 8)
+        self.assertEqual(smoke.CASES, tuple('CU%02d' % n for n in range(8)))
+
+    def test_native_adapter_refuses_foreign_owner_before_text_or_input_apis(self):
+        ui = object.__new__(smoke.NativeIO)
+        ui.check_owner = Mock(side_effect=smoke.ActorError('CU_OWNER'))
+        ui._ids = Mock()
+        ui.u = SimpleNamespace(SendMessageTimeoutW=Mock(), SendInput=Mock())
+        owner = smoke.OriginalOwner(77, PID, 133000000000000000, {'path': 'owned.exe'})
+        top = control(ROOT, 'Stock & Sleeve update', 'TkTopLevel', parent=0)
+        self.assert_code('CU_OWNER', lambda: ui.read_text(owner, 20, top))
+        self.assert_code('CU_OWNER', lambda: ui.send(owner, top, 'SPACE', smoke.InputBudget(), target=20))
+        ui._ids.assert_not_called()
+        ui.u.SendMessageTimeoutW.assert_not_called()
+        ui.u.SendInput.assert_not_called()
+        ui.check_owner = Mock()
+        ui.deadline = 1.0
+        ui.u.IsChild = Mock(return_value=False)
+        for ids in ((PID+1, THREAD), (PID, THREAD+1), (PID, THREAD)):
+            with self.subTest(ids=ids), patch.object(smoke.time, 'monotonic', return_value=0):
+                ui._ids = Mock(return_value=ids)
+                self.assert_code('CU_OWNER', lambda: ui._target(owner, 20, top))
+        ui.u.SendMessageTimeoutW.assert_not_called()
+        ui.u.SendInput.assert_not_called()
+
+    def test_callback_exception_and_overflow_are_sticky_without_native_constructor(self):
+        ui = object.__new__(smoke.NativeIO)
+        ui.ENUM = lambda callback: callback
+        ui.u = SimpleNamespace()
+        class BadHandle:
+            def __int__(self):
+                raise ValueError('private callback error must not escape or be logged')
+        def exception_schedule(callback, unused):
+            self.assertFalse(callback(BadHandle(), 0))
+            return False
+        ui.u.EnumWindows = Mock(side_effect=exception_schedule)
+        self.assert_code('CU_PROVIDER', lambda: ui._enumerate())
+        def overflow_schedule(callback, unused):
+            for number in range(1, 513):
+                self.assertTrue(callback(number, 0))
+            self.assertFalse(callback(513, 0))
+            return False
+        ui.u.EnumWindows = Mock(side_effect=overflow_schedule)
+        self.assert_code('CU_BOUND', lambda: ui._enumerate())
+        def children_schedule(parent, callback, unused):
+            self.assertEqual(parent, ROOT)
+            self.assertTrue(callback(20, 0))
+            return None  # EnumChildWindows has no success-return contract.
+        ui.u.EnumChildWindows = Mock(side_effect=children_schedule)
+        self.assertEqual(ui._enumerate(ROOT), [20])
+
+    def test_original_handle_waits_and_partial_launch_facts_survive_adverse_identity(self):
+        ui = object.__new__(smoke.NativeIO)
+        ui.handles, ui.effects = [77], []
+        ui.k = SimpleNamespace(GetProcessId=Mock(return_value=PID),
+                               WaitForSingleObject=Mock(return_value=0))
+        ui.birth = Mock(return_value=133000000000000000)
+        executable = Path('owned') / 'StockAndSleeve.exe'
+        expected_pin = {'path': str(executable), 'bytes': 128, 'sha256': IMAGE}
+        ui.image = Mock(return_value=executable)
+        ui.exitcode = Mock(return_value=0)
+        original = SimpleNamespace(wait=Mock(return_value=0))
+        owner = smoke.OriginalOwner(77, PID, 133000000000000000, expected_pin, original)
+        with patch.object(smoke, 'file_pin', return_value=expected_pin):
+            ui.wait(owner, 0, 17)
+        self.assertTrue(owner.waited)
+        self.assertEqual(owner.returncode, 0)
+        ui.k.WaitForSingleObject.assert_called_once_with(77, 17000)
+        original.wait.assert_called_once_with(timeout=1)
+        owner.waited, owner.returncode = False, None
+        original.wait.reset_mock()
+        ui.k.WaitForSingleObject.return_value = 258
+        with patch.object(smoke, 'file_pin', return_value=expected_pin):
+            self.assert_code('CU_TIMEOUT', lambda: ui.wait(owner, 0, 17))
+        self.assertFalse(owner.waited)
+        self.assertIsNone(owner.returncode)
+        original.wait.assert_not_called()
+        ui.k.WaitForSingleObject.return_value = 0
+        ui.exitcode.return_value = 1
+        original.wait.return_value = 1
+        with patch.object(smoke, 'file_pin', return_value=expected_pin):
+            self.assert_code('CU_WAIT', lambda: ui.wait(owner, 0, 17))
+        self.assertEqual((owner.waited, owner.returncode), (True, 1))
+        ui.handles, ui.effects = [], []
+        ui.k.OpenProcess = Mock(return_value=88)
+        ui.check_owner = Mock(side_effect=smoke.ActorError('CU_OWNER'))
+        process = SimpleNamespace(pid=PID, wait=Mock(), kill=Mock())
+        def original_launch(argv, **options):
+            self.assertTrue(ui.effects[-1]['requested'])
+            self.assertFalse(ui.effects[-1]['returned'])
+            self.assertEqual(argv, [str(executable), '--install'])
+            return process
+        with patch.object(smoke, 'file_pin', return_value=expected_pin), \
+                patch.object(smoke.subprocess, 'Popen', side_effect=original_launch):
+            self.assert_code('CU_OWNER', lambda: ui.launch(executable, ('--install',), {'QA': 'inert'}, smoke.InputBudget()))
+        self.assertEqual(ui.handles, [88])
+        self.assertEqual(ui.effects[-1], {'requested': True, 'returned': True, 'pid': PID,
+                         'handle_registered': True, 'identity_verified': False})
+        process.wait.assert_not_called()
+        process.kill.assert_not_called()
+
+    def test_request_is_closed_typed_and_lexical_without_reading_files(self):
+        request = request_value()
+        with patch.object(smoke, 'Path', PureWindowsPath), \
+                patch.object(smoke, 'file_pin', side_effect=AssertionError('validation must not read')), \
+                patch.object(smoke, 'read_file', side_effect=AssertionError('validation must not read')):
+            self.assertIs(smoke.validate_request(request), request)
+            self.assertEqual(set(request), set(smoke.REQUEST_KEYS))
+            variants = []
+            for field in smoke.REQUEST_KEYS:
+                missing = dict(request)
+                del missing[field]
+                variants.append(missing)
+            variants.append(dict(request, owner_secret='never accepted'))
+            for field, value in (('format', 'another-format'), ('run_id', True),
+                                 ('job_key', 'another_job'), ('job_key', 202),
+                                 ('run_attempt', True), ('run_attempt', 2), ('run_id', '101'),
+                                 ('source_sha', 'a'*39), ('source_sha', 'A'*40),
+                                 ('sealed_manifest_sha256', 'z'*64),
+                                 ('provider_receipt_sha256', '1'*63),
+                                 ('baseline_native_input_sha256', '8'*63),
+                                 ('baseline_native_input', 'relative-native-input.json'),
+                                 ('chrome_sha256', 'G'*64),
+                                 ('standard_program_directories', []),
+                                 ('standard_program_directories', {}),
+                                 ('standard_program_directories', {'PROGRAMFILES':'C:/Program Files'}),
+                                 ('standard_program_directories', {'PROGRAMFILES':'C:/Program Files','PROGRAMFILES(X86)':'../relative'}),
+                                 ('standard_program_directories', {'PROGRAMFILES':'C:/Program Files','PROGRAMFILES(X86)':'C:/Program Files (x86)','UNKNOWN':'C:/extra'}),
+                                 ('standard_program_directories', ('C:/Program Files',)),
+                                 ('include_cu07', 1), ('include_cu07', 'false'),
+                                 ('sealed_manifest', '../relative.json'),
+                                 ('baseline_source_root', ''),
+                                 ('baseline_archive', 'C:/qa/bad\nname.zip'),
+                                 ('provider_receipt', 'C:/'+'\U0001f600'*255)):
+                variants.append(dict(request, **{field: value}))
+            for changed in variants:
+                with self.subTest(changed=changed):
+                    self.assert_code('CU_INPUT', lambda: smoke.validate_request(changed))
+
+    def test_scenario_order_places_optional_bind_fault_before_admission_and_keeps_primary(self):
+        self.assertEqual(smoke.scenario_order(False),
+                         ('CU00','CU01','CU02','CU03','CU04','CU05','CU06'))
+        self.assertEqual(smoke.scenario_order(True),
+                         ('CU00','CU01','CU02','CU03','CU07','CU04','CU05','CU06'))
+        for flag in (0, 1, 'true', None):
+            with self.subTest(flag=flag):
+                self.assert_code('CU_INPUT', lambda: smoke.scenario_order(flag))
+        primary = smoke.ActorError('CU_WAIT')
+        result = smoke.preserve_failure(primary,
+                                       [smoke.ActorError('CU_OWNER'), RuntimeError('private path')])
+        self.assertEqual(result, {'primary': 'CU_WAIT',
+                                  'secondary': ['CU_OWNER', 'CU_UNEXPECTED']})
+        self.assertEqual(primary.code, 'CU_WAIT')
+        self.assertEqual(smoke.preserve_failure(None, []), {'primary': None, 'secondary': []})
+        self.assert_code('CU_BOUND', lambda: smoke.preserve_failure(primary, [primary]*9))
+        self.assert_code('CU_BOUND', lambda: smoke.preserve_failure(primary, 'not a list'))
+        ui = object.__new__(smoke.NativeIO)
+        ui.handles = [77]
+        ui.k = SimpleNamespace(CloseHandle=Mock(return_value=False))
+        cleanup = self.assert_code('CU_OWNER', ui.close)
+        self.assertEqual(ui.handles, [77])
+        ui.k.CloseHandle.assert_called_once_with(77)
+        self.assertEqual(smoke.preserve_failure(primary, [cleanup]),
+                         {'primary': 'CU_WAIT', 'secondary': ['CU_OWNER']})
+
+    def test_public_receipt_requires_closed_complete_case_and_original_wait_evidence(self):
+        partial = smoke.receipt_template('7'*64, False)
+        self.assertIs(smoke.validate_public_receipt(partial), partial)
+        self.assertFalse(partial['successful'])
+        self.assertEqual(partial['cases'][7]['status'], 'NOT_SELECTED')
+        self.assert_code('CU_RECEIPT', lambda: smoke.validate_public_receipt(partial, require_pass=True))
+        # Deliberate, entirely fictional complete DATA fixture: not evidence of
+        # real GUI/native execution. Every required closed field is explicit.
+        complete = copy.deepcopy(partial)
+        complete.update(successful=True, safe_code='PASS', stage='FINAL')
+        for row in complete['cases']:
+            if row['id'] != 'CU07':
+                row.update(status='PASS', elapsed_ms=1, safe_code=None)
+                row['checks'] = dict.fromkeys(smoke.CHECKS[row['id']], True)
+        complete['counts'].update(installs=4, initializer_source_attestations=4,
+                                  links_created=16, update_entries=14,
+                                  runtime_roots=5, external_stop_entries=2)
+        complete['input'].update(entries=25, events=3200, control_text_reads=400)
+        complete['cleanup'].update(actor_handles_closed=True, remaining_original_roots=0)
+        exit_codes = {'INSTALLER': [0]*4,
+                      'UPDATE': [2]+[1]*5+[0]*3+[1]+[0]*2+[1,0],
+                      'RUNTIME': [0]*5, 'STOP': [0]*2}
+        self.assertEqual(len(exit_codes['UPDATE']), 14)
+        for role, codes in exit_codes.items():
+            for index, code in enumerate(codes):
+                complete['processes'].append({
+                    'role': role,
+                    'identity_sha256': smoke.digest(('fictional:'+role+':'+str(index)).encode('ascii')),
+                    'image_sha256': IMAGE,
+                    'original_waited': True,
+                    'returncode': code,
+                })
+        self.assertIs(smoke.validate_public_receipt(complete, require_pass=True), complete)
+        optional = copy.deepcopy(complete)
+        optional['cases'][7].update(status='PASS', safe_code=None, elapsed_ms=1,
+                                    checks=dict.fromkeys(smoke.CHECKS['CU07'], True))
+        optional['counts'].update(update_entries=15, runtime_roots=6)
+        optional['input']['entries'] = 27
+        for role, index in (('UPDATE', 14), ('RUNTIME', 5)):
+            optional['processes'].append({
+                'role': role,
+                'identity_sha256': smoke.digest(('fictional:'+role+':'+str(index)).encode('ascii')),
+                'image_sha256': IMAGE, 'original_waited': True, 'returncode': 1})
+        self.assertIs(smoke.validate_public_receipt(optional, require_pass=True), optional)
+        mutations = [
+            lambda v: v.update(secret_path='not in public schema'),
+            lambda v: v['counts'].update(unknown=1),
+            lambda v: v['cleanup'].update(unknown=True),
+            lambda v: v['limits'].update(production_publisher_or_release_accepted=True),
+            lambda v: v['limits'].update(fixture_trust_QA_only=1),
+            lambda v: v['cases'][0].update(unknown=True),
+            lambda v: v['cases'][0].update(id='CU99'),
+            lambda v: v['cases'][0]['checks'].update(default_off_install=False),
+            lambda v: v['cases'][0].update(status='NOT_STARTED'),
+            lambda v: v['cases'][0].update(status='NOT_SELECTED'),
+            lambda v: v['cases'].reverse(),
+            lambda v: v['cases'][0].update(elapsed_ms=True),
+            lambda v: v.update(processes=[]),
+            lambda v: v['processes'].pop(),
+            lambda v: v['processes'][0].update(original_waited=False),
+            lambda v: v['processes'][0].update(returncode=None),
+            lambda v: v['processes'][0].update(returncode=True),
+            lambda v: v['processes'][0].update(returncode=2),
+            lambda v: v['processes'][-1].update(returncode=1),
+            lambda v: next(row for row in v['processes'] if row['role'] == 'RUNTIME').update(returncode=1),
+            lambda v: next(row for row in v['processes'] if row['role'] == 'UPDATE').update(returncode=0),
+            lambda v: v['processes'].append(dict(v['processes'][0])),
+            lambda v: v['cleanup'].update(actor_handles_closed=False),
+            lambda v: v['cleanup'].update(remaining_original_roots=1),
+            lambda v: v['cleanup'].update(unresolved_launches=1),
+            lambda v: v['cleanup'].update(secondary_codes=['CU_OWNER']),
+            lambda v: v['counts'].update(installs=3),
+            lambda v: v['counts'].update(links_created=12),
+            lambda v: v['counts'].update(outer_initializer_exit_ledger_available=True),
+            lambda v: v['input'].update(events=65537),
+            lambda v: v['input'].update(entries=33),
+        ]
+        for mutate in mutations:
+            changed = copy.deepcopy(complete)
+            mutate(changed)
+            with self.subTest(mutate=mutate):
+                self.assert_code('CU_RECEIPT', lambda: smoke.validate_public_receipt(changed, require_pass=True))
+
+
+if __name__ == '__main__':
+    unittest.main()
