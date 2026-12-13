@@ -33,7 +33,7 @@ DOMAIN = b'StockAndSleeve/native-update/v1\x00'
 # Published RFC 8032 section 7.1 TEST 1, NOT secret/owner/production material.
 # https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1
 QA_ONLY_KNOWN_PUBLIC_RFC8032_SEED = bytes.fromhex(
-    '9d61b19deffd5a60ba844af492ec2cc444449c5697b326919703bac031cae7f60')
+    '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')
 QA_ONLY_KNOWN_PUBLIC_RFC8032_KEY = bytes.fromhex(
     'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
 PUBLIC_HEX = QA_ONLY_KNOWN_PUBLIC_RFC8032_KEY.hex()

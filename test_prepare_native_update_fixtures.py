@@ -647,6 +647,13 @@ class PrepareNativeUpdateFixturesTests(unittest.TestCase):
                 self.assertEqual(qa._snapshot(tree.source,
                     qa._selection(tree.selection, tree.value['source_selection_sha256'])),
                     manifest['source_map'])
+        # Published RFC8032 section7.1 TEST1; exact DATA, no signer invocation.
+        self.assertEqual(len(qa.QA_ONLY_KNOWN_PUBLIC_RFC8032_SEED), 32)
+        self.assertEqual(qa.QA_ONLY_KNOWN_PUBLIC_RFC8032_SEED.hex(),
+            '9d61b19deffd5a60ba844af492ec2cc4' '4449c5697b326919703bac031cae7f60')
+        self.assertEqual(len(qa.QA_ONLY_KNOWN_PUBLIC_RFC8032_KEY), 32)
+        self.assertEqual(qa.QA_ONLY_KNOWN_PUBLIC_RFC8032_KEY.hex(),
+            'd75a980182b10ab7d54bfed3c964073a' '0ee172f3daa62325af021a68f707511a')
 
     def test_seal_requires_distinct_actual_exe_build_and_archive_hashes(self):
         with tempfile.TemporaryDirectory() as directory:
