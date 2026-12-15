@@ -690,6 +690,10 @@ def _text_api_signatures(api):
         ('IsWindowVisible', [w.HWND], w.BOOL),
         ('SetWindowTextW', [w.HWND, w.LPCWSTR], w.BOOL),
         ('GetWindowTextW', [w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
+        ('GetFocus', [], w.HWND),
+        ('SetFocus', [w.HWND], w.HWND),
+        ('GetAncestor', [w.HWND, w.UINT], w.HWND),
+        ('GetForegroundWindow', [], w.HWND),
     )
     for name, arguments, result in signatures:
         function = getattr(api, name)
@@ -717,6 +721,18 @@ class _NativeTextWin32:
 
     def visible(self, hwnd):
         return bool(self.api.IsWindowVisible(hwnd))
+
+    def focus(self):
+        return int(self.api.GetFocus() or 0)
+
+    def set_focus(self, hwnd):
+        self.api.SetFocus(hwnd)
+
+    def root(self, hwnd):
+        return int(self.api.GetAncestor(hwnd, 2) or 0)  # GA_ROOT.
+
+    def foreground(self):
+        return int(self.api.GetForegroundWindow() or 0)
 
     def write(self, hwnd, value):
         return bool(self.api.SetWindowTextW(hwnd, value))
@@ -751,6 +767,7 @@ class _WidgetTextMirror:
         self.hwnd, self.api, self.current = None, None, False
         self.code, self.closed, self.trace = None, False, None
         self.bindings = []
+        self.focus_aligning = False
 
     def _context(self):
         return (not self.closed and os.getpid() == self.pid
@@ -775,7 +792,7 @@ class _WidgetTextMirror:
         except Exception:
             return False
 
-    def refresh(self):
+    def refresh(self, *, _publish_current=True):
         self.current = False
         self.code = 'SHELL_OPERATION_FAILED'
         api, hwnd = None, None
@@ -807,7 +824,8 @@ class _WidgetTextMirror:
                     or not self._owned(api, hwnd) or self.value_source() != value):
                 self._clear(api, hwnd)
                 return False
-            self.current, self.code = True, None
+            if _publish_current is True and not self.focus_aligning:
+                self.current, self.code = True, None
             return True
         except Exception:
             if api is not None and hwnd is not None:
@@ -817,16 +835,75 @@ class _WidgetTextMirror:
     def _callback(self, *unused):
         return self.refresh()
 
+    def _focus_state(self, api, hwnd, top_hwnd):
+        # Tk logical focus may be an Entry while native focus is its toplevel.
+        # Accept only this exact Entry or its own active client as the source.
+        if (not self._owned(api, hwnd) or self.widget.focus_get() is not self.widget):
+            return None
+        top = self.widget.winfo_toplevel()
+        if (top_hwnd <= 0 or top_hwnd == hwnd or int(top.winfo_id()) != top_hwnd
+                or not top.winfo_exists() or not top.winfo_ismapped()
+                or not api.valid(top_hwnd) or not api.visible(top_hwnd)
+                or api.owner(top_hwnd) != (self.pid, self.tid)):
+            return None
+        root = api.root(hwnd)
+        if (root <= 0 or api.root(top_hwnd) != root or not api.valid(root)
+                or not api.visible(root) or api.owner(root) != (self.pid, self.tid)
+                or api.foreground() != root):
+            return None
+        focused = api.focus()
+        if (focused not in (hwnd, top_hwnd) or not self._owned(api, hwnd)
+                or self.widget.focus_get() is not self.widget
+                or int(self.widget.winfo_toplevel().winfo_id()) != top_hwnd
+                or api.root(hwnd) != root or api.root(top_hwnd) != root
+                or api.foreground() != root):
+            return None
+        return root, focused
+
+    def _focus_callback(self, *unused):
+        # Native text must be published before native focus can certify the field.
+        # This stays on the same GUI thread inside the observed active owned root.
+        if self.focus_aligning:
+            return False
+        self.focus_aligning = True
+        api, hwnd = None, None
+        try:
+            if not self.refresh(_publish_current=False):
+                return False
+            self.current = False
+            api, hwnd = self.api, self.hwnd
+            value = self.value_source()
+            top_hwnd = int(self.widget.winfo_toplevel().winfo_id())
+            before = self._focus_state(api, hwnd, top_hwnd)
+            if before is None:
+                raise ShellError('SHELL_OPERATION_FAILED')
+            if before[1] != hwnd:
+                api.set_focus(hwnd)  # One own-Entry alignment; no force/attach/retry.
+            after = self._focus_state(api, hwnd, top_hwnd)
+            if (after != (before[0], hwnd) or api.read(hwnd, self.limit) != value
+                    or self.value_source() != value
+                    or self._focus_state(api, hwnd, top_hwnd) != after):
+                raise ShellError('SHELL_OPERATION_FAILED')
+            self.current, self.code = True, None
+            return True
+        except Exception:
+            self.current, self.code = False, 'SHELL_OPERATION_FAILED'
+            if api is not None and hwnd is not None:
+                self._clear(api, hwnd)
+            return False
+        finally:
+            self.focus_aligning = False
+
     def attach(self, variable=None):
         try:
             self.bindings = [('<Map>', self.widget.bind('<Map>', self._callback, add='+'))]
             self.bindings.append(('<Destroy>', self.widget.bind('<Destroy>', self.close, add='+')))
             if variable is not None:
                 self.trace = (variable, variable.trace_add('write', self._callback))
-                # The same nonsecret Entry can become visible after its Map sample.
-                # Refresh again on actual focus, with every existing owner/context gate.
+                # The sole nonsecret Entry keeps native and logical focus aligned
+                # only inside its already-active owned root, after text readback.
                 self.bindings.append(('<FocusIn>', self.widget.bind(
-                    '<FocusIn>', self._callback, add='+')))
+                    '<FocusIn>', self._focus_callback, add='+')))
             self.refresh()
         except Exception:
             # A partial Map subscription must never become a text provider

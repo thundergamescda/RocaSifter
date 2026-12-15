@@ -485,11 +485,26 @@ class NativeBoundaryWithoutNativeCalls(unittest.TestCase):
 
 # Inert toolkit/SDK doubles below exercise the product mirror's actual gates.
 # They do not prove TkChild native text interoperability on Windows.
+class _TextTop:
+    def __init__(self):
+        self.hwnd, self.exists, self.mapped = 901, True, True
+
+    def winfo_id(self):
+        return self.hwnd
+
+    def winfo_exists(self):
+        return self.exists
+
+    def winfo_ismapped(self):
+        return self.mapped
+
+
 class _TextWidget:
     def __init__(self, hwnd=101, *, text='', textvariable='PY_VAR_OWNED'):
         self.hwnd, self.text, self.textvariable = hwnd, text, textvariable
         self.exists, self.mapped = True, True
         self.bindings = []
+        self.logical_focus, self.top = self, _TextTop()
 
     def winfo_exists(self):
         return self.exists
@@ -499,6 +514,12 @@ class _TextWidget:
 
     def winfo_id(self):
         return self.hwnd
+
+    def focus_get(self):
+        return self.logical_focus
+
+    def winfo_toplevel(self):
+        return self.top
 
     def bind(self, event, callback, add=None):
         token = 'binding-' + str(len(self.bindings))
@@ -539,6 +560,7 @@ class _TextAPI:
         self.identity = (pid, tid)
         self.values, self.events, self.write_results = {}, [], []
         self.window_valid, self.window_visible = True, True
+        self.native_focus, self.root_hwnd, self.foreground_hwnd = 901, 902, 902
         self.CloseHandle = mock.Mock(side_effect=AssertionError('borrowed HWND must not close'))
         self.DestroyWindow = mock.Mock(side_effect=AssertionError('borrowed HWND must not destroy'))
 
@@ -564,6 +586,22 @@ class _TextAPI:
     def read(self, hwnd, limit):
         self.events.append(('read', hwnd, limit))
         return self.values.get(hwnd, '')
+
+    def focus(self):
+        self.events.append(('focus', self.native_focus))
+        return self.native_focus
+
+    def set_focus(self, hwnd):
+        self.events.append(('set-focus', hwnd))
+        self.native_focus = hwnd
+
+    def root(self, hwnd):
+        self.events.append(('root', hwnd))
+        return self.root_hwnd
+
+    def foreground(self):
+        self.events.append(('foreground', self.foreground_hwnd))
+        return self.foreground_hwnd
 
 
 class OwnedWidgetTextMirrorTests(unittest.TestCase):
@@ -879,6 +917,104 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
                     api.CloseHandle.assert_not_called()
                     api.DestroyWindow.assert_not_called()
 
+            # Real Tk keeps logical Entry focus separately from native top-level
+            # focus. Publication alone must not be confused with target identity.
+            mirror, widget, variable, api, factory = self.mirror(
+                variable=_TextVariable('My shop'))
+            mirror.attach(variable)
+            focus = next(row[1] for row in widget.bindings if row[0] == '<FocusIn>')
+            self.assertIs(widget.focus_get(), widget)
+            self.assertEqual(api.native_focus, widget.top.hwnd)
+            self.assertNotEqual(api.native_focus, widget.hwnd)
+            self.assertEqual(api.values[widget.hwnd], 'My shop')
+            self.assertTrue(focus(object()))
+            self.assertEqual(api.native_focus, widget.hwnd)
+            self.assertTrue(mirror.current)
+            set_index = api.events.index(('set-focus', widget.hwnd))
+            self.assertLess(api.events.index(('read', widget.hwnd, 512)), set_index)
+            self.assertEqual(len([row for row in api.events if row[0] == 'set-focus']), 1)
+            self.assertEqual(variable.get(), 'My shop')
+            events_before = len([row for row in api.events if row[0] == 'set-focus'])
+            self.assertTrue(focus(object()))  # Already aligned: no second SetFocus.
+            self.assertEqual(len([row for row in api.events if row[0] == 'set-focus']),
+                             events_before)
+
+            for fault in ('logical-other', 'top-unmapped', 'top-missing',
+                          'native-null', 'native-other', 'inactive', 'root-mismatch',
+                          'top-owner', 'root-owner', 'focus-query'):
+                with self.subTest(native_focus_refusal=fault):
+                    mirror, widget, variable, api, factory = self.mirror(
+                        variable=_TextVariable('My shop'))
+                    mirror.attach(variable)
+                    focus = next(row[1] for row in widget.bindings if row[0] == '<FocusIn>')
+                    if fault == 'logical-other':
+                        widget.logical_focus = None
+                    elif fault == 'top-unmapped':
+                        widget.top.mapped = False
+                    elif fault == 'top-missing':
+                        widget.top.exists = False
+                    elif fault == 'native-null':
+                        api.native_focus = 0
+                    elif fault == 'native-other':
+                        api.native_focus = 777
+                    elif fault == 'inactive':
+                        api.foreground_hwnd = 999
+                    elif fault == 'root-mismatch':
+                        api.root = lambda hwnd: 903 if hwnd == widget.top.hwnd else 902
+                    elif fault in ('top-owner', 'root-owner'):
+                        original_owner = api.owner
+                        refused = widget.top.hwnd if fault == 'top-owner' else api.root_hwnd
+                        api.owner = lambda hwnd, original=original_owner, refused=refused: (
+                            (4243, 987) if hwnd == refused else original(hwnd))
+                    else:
+                        api.focus = mock.Mock(side_effect=OSError('PRIVATE focus query'))
+                    self.assertFalse(focus(object()))
+                    self.assertFalse(mirror.current)
+                    self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                    self.assertFalse(any(row[0] == 'set-focus' for row in api.events))
+                    self.assertEqual(variable.get(), 'My shop')
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+
+            for fault in ('set-raises', 'set-no-change', 'post-logical',
+                          'post-foreground', 'post-source', 'post-close', 'reentrant'):
+                with self.subTest(native_focus_bookend=fault):
+                    mirror, widget, variable, api, factory = self.mirror(
+                        variable=_TextVariable('My shop'))
+                    mirror.attach(variable)
+                    focus = next(row[1] for row in widget.bindings if row[0] == '<FocusIn>')
+                    original_set = api.set_focus
+                    def set_focus(hwnd, fault=fault):
+                        self.assertFalse(mirror.current)
+                        if fault == 'set-raises':
+                            raise OSError('PRIVATE native focus detail')
+                        if fault == 'set-no-change':
+                            return
+                        if fault == 'reentrant':
+                            self.assertFalse(focus(object()))
+                            self.assertTrue(mirror._callback())
+                            self.assertFalse(mirror.current)
+                        original_set(hwnd)
+                        if fault == 'post-logical':
+                            widget.logical_focus = None
+                        elif fault == 'post-foreground':
+                            api.foreground_hwnd = 999
+                        elif fault == 'post-source':
+                            variable.value = 'actual intervening edit'
+                        elif fault == 'post-close':
+                            mirror.close()
+                    api.set_focus = mock.Mock(side_effect=set_focus)
+                    result = focus(object())
+                    self.assertEqual(result, fault == 'reentrant')
+                    self.assertEqual(mirror.current, fault == 'reentrant')
+                    self.assertFalse(mirror.focus_aligning)
+                    api.set_focus.assert_called_once_with(widget.hwnd)
+                    if fault != 'reentrant':
+                        self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                        self.assertNotIn('PRIVATE', mirror.code)
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+
             # Caption-only buttons retain their original Map/Destroy lifecycle.
             mirror, widget, variable, api, factory = self.mirror()
             mirror.attach()
@@ -888,7 +1024,8 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
         from ctypes import wintypes as w
         from types import SimpleNamespace
         names = ('GetWindowThreadProcessId', 'IsWindow', 'IsWindowVisible',
-                 'SetWindowTextW', 'GetWindowTextW')
+                 'SetWindowTextW', 'GetWindowTextW', 'GetFocus', 'SetFocus',
+                 'GetAncestor', 'GetForegroundWindow')
         api = SimpleNamespace(**{name: mock.Mock() for name in names})
         with mock.patch.object(ctypes, 'WinDLL', create=True,
                                side_effect=AssertionError('must not load DLL')):
@@ -899,6 +1036,10 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
             'IsWindowVisible': ([w.HWND], w.BOOL),
             'SetWindowTextW': ([w.HWND, w.LPCWSTR], w.BOOL),
             'GetWindowTextW': ([w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
+            'GetFocus': ([], w.HWND),
+            'SetFocus': ([w.HWND], w.HWND),
+            'GetAncestor': ([w.HWND, w.UINT], w.HWND),
+            'GetForegroundWindow': ([], w.HWND),
         }
         for name, (arguments, result) in expected.items():
             with self.subTest(name=name):
@@ -918,13 +1059,25 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
                                IsWindow=mock.Mock(return_value=1),
                                IsWindowVisible=mock.Mock(return_value=1),
                                SetWindowTextW=mock.Mock(return_value=1),
-                               GetWindowTextW=mock.Mock())
+                               GetWindowTextW=mock.Mock(),
+                               GetFocus=mock.Mock(return_value=101),
+                               SetFocus=mock.Mock(return_value=901),
+                               GetAncestor=mock.Mock(return_value=902),
+                               GetForegroundWindow=mock.Mock(return_value=902))
         api.api = user
         self.assertEqual(api.owner(101), (4242, 987))
         self.assertTrue(api.valid(101))
         self.assertTrue(api.visible(101))
         self.assertTrue(api.write(101, 'caption'))
         user.SetWindowTextW.assert_called_once_with(101, 'caption')
+        self.assertEqual(api.focus(), 101)
+        self.assertEqual(api.root(101), 902)
+        self.assertEqual(api.foreground(), 902)
+        self.assertIsNone(api.set_focus(101))
+        user.GetFocus.assert_called_once_with()
+        user.GetAncestor.assert_called_once_with(101, 2)
+        user.GetForegroundWindow.assert_called_once_with()
+        user.SetFocus.assert_called_once_with(101)
         for value, count, last_error, accepted in (
                 ('', 0, 0, True), ('caption', 7, 0, True), ('😀', 2, 0, True),
                 ('', 0, 5, False), ('', -1, 0, False), ('x'*9, 9, 0, False),
