@@ -590,6 +590,34 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             self.assert_code('CU_PROVIDER', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).choose_file(ui.owner, ui.top.text, Path('expected.json'), expected))
         self.assertEqual(ui.sent(), [])
 
+        owner, entry, top = object(), 101, object()
+        for class_name in ('Edit', 'TEntry', 'TkChild'):
+            with self.subTest(initial_name_class=class_name):
+                ui = Mock()
+                ui._class.return_value = class_name
+                ui.read_text.return_value = 'My shop'
+                smoke._require_installer_workspace_name(ui, owner, entry, top)
+                ui._class.assert_called_once_with(entry)
+                ui.read_text.assert_called_once_with(owner, entry, top)
+                ui.send.assert_not_called()
+        ui = Mock()
+        ui._class.return_value = 'PRIVATE unsupported class'
+        self.assert_code('CU_NAME_CLASS', lambda:
+            smoke._require_installer_workspace_name(ui, owner, entry, top))
+        ui.read_text.assert_not_called()
+        ui.send.assert_not_called()
+        for value, code in (('', 'CU_NAME_EMPTY'), ('different', 'CU_NAME_OTHER'),
+                            ('PRIVATE input detail', 'CU_NAME_OTHER')):
+            with self.subTest(initial_name_code=code):
+                ui = Mock()
+                ui._class.return_value = 'TkChild'
+                ui.read_text.return_value = value
+                self.assert_code(code, lambda:
+                    smoke._require_installer_workspace_name(ui, owner, entry, top))
+                ui._class.assert_called_once_with(entry)
+                ui.read_text.assert_called_once_with(owner, entry, top)
+                ui.send.assert_not_called()
+
     def test_absolute_path_utf16_bound_is_checked_before_filesystem_observation(self):
         value = 'C:/' + '\U0001f600'*254 + 'a'
         self.assertEqual(len(value.encode('utf-16-le'))//2, 512)

@@ -741,7 +741,7 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
         with self.context():
             mirror, widget, variable, api, factory = self.mirror()
             self.assertIs(mirror.attach(variable), mirror)
-            self.assertEqual([row[0] for row in widget.bindings], ['<Map>', '<Destroy>'])
+            self.assertEqual([row[0] for row in widget.bindings], ['<Map>', '<Destroy>', '<FocusIn>'])
             self.assertTrue(all(row[2] == '+' for row in widget.bindings))
             self.assertNotIn('<Configure>', [row[0] for row in widget.bindings])
             self.assertEqual(mirror.trace[1], 'trace-0')
@@ -800,6 +800,89 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
                     factory.assert_not_called()
                     api.CloseHandle.assert_not_called()
                     api.DestroyWindow.assert_not_called()
+
+            # A Map sample taken before native visibility cannot publish. The
+            # later ordinary focus callback must use the real guarded refresh.
+            mirror, widget, variable, api, factory = self.mirror(
+                variable=_TextVariable('My shop'))
+            widget.mapped = False
+            mirror.attach(variable)
+            factory.assert_not_called()
+            callbacks = {row[0]: row[1] for row in widget.bindings}
+            widget.mapped, api.window_visible = True, False
+            self.assertFalse(callbacks['<Map>'](object()))
+            self.assertFalse(mirror.current)
+            self.assertFalse(any(row[0] == 'write' for row in api.events))
+            api.window_visible = True
+            self.assertTrue(callbacks['<FocusIn>'](object()))
+            self.assertTrue(mirror.current)
+            self.assertEqual(api.values[101], 'My shop')
+            variable.set('actual edited name')
+            self.assertEqual(api.values[101], 'actual edited name')
+            mirror.close()
+            events = list(api.events)
+            self.assertFalse(callbacks['<FocusIn>'](object()))
+            self.assertFalse(callbacks['<Map>'](object()))
+            variable.set('edit after close')
+            self.assertEqual(api.events, events)
+
+            # Failure after registering FocusIn still closes the trace and
+            # permanently fences every retained Map/Focus/edit callback.
+            mirror, widget, variable, api, factory = self.mirror()
+            widget.mapped = False
+            original_bind = widget.bind
+            def fail_focus(event, callback, add=None):
+                result = original_bind(event, callback, add=add)
+                if event == '<FocusIn>':
+                    raise RuntimeError('PRIVATE focus registration failure')
+                return result
+            widget.bind = mock.Mock(side_effect=fail_focus)
+            self.assertIs(mirror.attach(variable), mirror)
+            self.assertTrue(mirror.closed)
+            self.assertIsNone(mirror.trace)
+            self.assertEqual(variable.removed, [('write', 'trace-0')])
+            widget.mapped = True
+            for event, callback, _add, _token in widget.bindings:
+                self.assertFalse(callback(object()))
+            variable.set('actual later edit')
+            self.assertEqual(api.events, [])
+            factory.assert_not_called()
+            api.CloseHandle.assert_not_called()
+            api.DestroyWindow.assert_not_called()
+
+            for fault in ('hidden', 'foreign', 'thread', 'clear-failure'):
+                with self.subTest(focus_unavailable=fault):
+                    mirror, widget, variable, api, factory = self.mirror()
+                    mirror.attach(variable)
+                    focus = next(row[1] for row in widget.bindings
+                                 if row[0] == '<FocusIn>')
+                    if fault == 'hidden':
+                        api.window_visible = False
+                    elif fault == 'foreign':
+                        api.identity = (4243, 987)
+                    elif fault == 'clear-failure':
+                        variable.value = 'PRIVATE invalid\nvalue'
+                        api.write_results = [False]
+                    before_writes = len([row for row in api.events if row[0] == 'write'])
+                    if fault == 'thread':
+                        with mock.patch.object(shell.threading, 'get_native_id', return_value=988):
+                            self.assertFalse(focus(object()))
+                    else:
+                        self.assertFalse(focus(object()))
+                    self.assertFalse(mirror.current)
+                    if fault != 'clear-failure':
+                        self.assertEqual(len([row for row in api.events if row[0] == 'write']),
+                                         before_writes)
+                    else:
+                        self.assertEqual(variable.get(), 'PRIVATE invalid\nvalue')
+                        self.assertEqual(api.events[-1], ('write', 101, ''))
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+
+            # Caption-only buttons retain their original Map/Destroy lifecycle.
+            mirror, widget, variable, api, factory = self.mirror()
+            mirror.attach()
+            self.assertEqual([row[0] for row in widget.bindings], ['<Map>', '<Destroy>'])
 
     def test_sdk_text_signatures_are_exact_without_loading_a_native_library(self):
         from ctypes import wintypes as w

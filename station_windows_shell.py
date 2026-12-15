@@ -823,6 +823,10 @@ class _WidgetTextMirror:
             self.bindings.append(('<Destroy>', self.widget.bind('<Destroy>', self.close, add='+')))
             if variable is not None:
                 self.trace = (variable, variable.trace_add('write', self._callback))
+                # The same nonsecret Entry can become visible after its Map sample.
+                # Refresh again on actual focus, with every existing owner/context gate.
+                self.bindings.append(('<FocusIn>', self.widget.bind(
+                    '<FocusIn>', self._callback, add='+')))
             self.refresh()
         except Exception:
             # A partial Map subscription must never become a text provider

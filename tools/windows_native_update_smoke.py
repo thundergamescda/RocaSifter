@@ -51,18 +51,19 @@ DONE_TITLE = 'Stock & Sleeve Setup - Installed'
 ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_CHANGED', 'CU_BOUND', 'CU_OWNER', 'CU_FOCUS', 'CU_TEXT', 'CU_PROVIDER',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
-    'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED'))
+    'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED',
+    'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER'))
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
-    'station_windows_shell.py': 'ddf5a4a79e83d7c37dd818c522e91a495f6eb8831cdea3eda1ba6f239502b29d',
-    'tools/prepare_native_update_fixtures.py': 'be32dab9526777f959780c4436d8d6be496b9191815d1fd6a6df94e8f6af7de0',
+    'station_windows_shell.py': '9b714c8f31dda2ceb094fe56fe8f3dabdeb5686e86b82fec0f90db9d5b2d8bcb',
+    'tools/prepare_native_update_fixtures.py': '181b6dd03fab607a23d3bbd31463f87df6653ea211c7675681878f42b93b0440',
     'station_browser.py': 'da21fc896df4feb3fb6ade7e1d388da4af44906871b3410b0dafced45c33b1a2',
     'tools/windows_cold_restart_smoke.py': 'e9244058ca001392b6f25261f582d9c6f7c6d476da45b5f6bee6354b3f512672',
-    'tools/windows_native_installer_smoke.py': 'cbe89c20d80729e3c9555e9078752107c6fabef2d3fb6e5a35e0f9218c2d65ee',
+    'tools/windows_native_installer_smoke.py': '2b71b82687683ac0e30aa963eacaf9bb2c8be92ac2dadc302d6383dbd8a16cf6',
 }
 _HELPER_CACHE = None
-PREPARER_GO = '79c7952c47c6fed1dea49b2f919505f515521115430626c945b079e93e957edb'
+PREPARER_GO = '78c487aa821d70d3f9e57213cc13c18e2d14be2833c0dbca5592cd21ca0b91d9'
 REQUEST_KEYS = frozenset(('format', 'sealed_manifest', 'sealed_manifest_sha256',
     'baseline_archive', 'baseline_archive_sha256', 'baseline_source_root',
     'baseline_acceptance', 'baseline_acceptance_sha256', 'provider_receipt',
@@ -208,6 +209,13 @@ def owned_control(control, owner, top):
         and control.pid == owner.pid and control.thread == top.thread
         and control.root == top.hwnd, 'CU_OWNER')
 
+
+def _require_installer_workspace_name(ui, owner, entry, top):
+    # Same existing one class query and one owned bounded text read. Fixed
+    # failure labels distinguish unavailable/other text without exporting it.
+    require(ui._class(entry) in ('Edit', 'TEntry', 'TkChild'), 'CU_NAME_CLASS')
+    value = ui.read_text(owner, entry, top)
+    require(value == 'My shop', 'CU_NAME_EMPTY' if value == '' else 'CU_NAME_OTHER')
 
 def menu_target(controls, action):
     require(type(action) is str and action in MENU, 'CU_INPUT')
@@ -1283,8 +1291,7 @@ class Acceptance:
             time.sleep(.05)
         self.ui.send(owner, top, 'ALT_W', self.budget)
         entry = self.ui.focus(owner, top)
-        require(self.ui._class(entry) in ('Edit', 'TEntry', 'TkChild')
-            and self.ui.read_text(owner, entry, top) == 'My shop', 'CU_PROVIDER')
+        _require_installer_workspace_name(self.ui, owner, entry, top)
         self.ui.send(owner, top, 'CTRL_A', self.budget, target=entry)
         self.ui.send(owner, top, 'UNICODE_LABEL', self.budget, target=entry, text=label)
         require(self.ui.read_text(owner, entry, top) == label, 'CU_TEXT')
