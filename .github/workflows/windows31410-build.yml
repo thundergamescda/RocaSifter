@@ -26,13 +26,188 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
           persist-credentials: false
-      - name: Use exact preinstalled regular CPython3.14.10 x64
+      - name: Provision exact official full CPython3.14.10 primary
+        id: runtime
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $taskFailureCode = 'SDK_UNEXPECTED'
+          $taskStage = 'JOB_IDENTITY'
+          $taskReport = [ordered]@{format='stock-and-sleeve:exact-primary-runtime:v1';successful=$false;stage=$taskStage;failure_code=$null;download=$null;members=@();critical=@();signatures=@();target_launch_requested=$false}
+          function SdkRequire([bool]$ok,[string]$code) { if (-not $ok) { $script:taskFailureCode=$code; throw [IO.InvalidDataException]::new($code) } }
+          function SdkSha([byte[]]$bytes) { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant() }
+          function SdkFileSha([string]$path) { $stream=[IO.File]::OpenRead($path); try {[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()} finally {$stream.Dispose()} }
+          function SdkDirectory([string]$path) {
+            $cursor=[IO.DirectoryInfo]::new($path)
+            while ($null -ne $cursor) {
+              $attributes=[IO.File]::GetAttributes($cursor.FullName)
+              SdkRequire (($attributes -band [IO.FileAttributes]::Directory) -ne 0 -and ($attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) 'SDK_NONREPARSE_DIRECTORY_REQUIRED'
+              $cursor=$cursor.Parent
+            }
+          }
+          function SdkWriteJson([string]$path,$value) {
+            $bytes=[Text.UTF8Encoding]::new($false,$true).GetBytes((ConvertTo-Json -InputObject $value -Depth 12)+[char]10)
+            SdkRequire ($bytes.Length -le 2097152) 'SDK_PROOF_BOUND'
+            $stream=[IO.FileStream]::new($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try {$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)} finally {$stream.Dispose()}
+            SdkRequire ((SdkFileSha $path) -ceq (SdkSha $bytes)) 'SDK_PROOF_READBACK'
+          }
+          $taskProof=$null
+          try {
+            SdkRequire ($env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_REPOSITORY -ceq 'thundergamescda/RocaSifter' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:GITHUB_RUN_ID -cmatch '^[0-9]{1,20}$') 'SDK_FIXED_INITIAL_JOB_REQUIRED'
+            SdkRequire ($env:RUNNER_OS -ceq 'Windows' -and $PSVersionTable.PSEdition -ceq 'Core') 'SDK_WINDOWS_CORE_REQUIRED'
+            SdkRequire ($env:RUNNER_TEMP -match '^[A-Za-z]:\\' -and $env:RUNNER_TEMP -ceq $env:RUNNER_TEMP.Trim() -and [IO.Path]::IsPathFullyQualified($env:RUNNER_TEMP)) 'SDK_LOCAL_RUNNER_TEMP_REQUIRED'
+            $taskParent=[IO.Path]::GetFullPath($env:RUNNER_TEMP)
+            SdkRequire ($taskParent.TrimEnd('\') -ieq $env:RUNNER_TEMP.TrimEnd('\')) 'SDK_CANONICAL_PARENT_REQUIRED'
+            SdkDirectory $taskParent
+            foreach ($name in @('PYTHONHOME','PYTHONPATH','TCL_LIBRARY','TK_LIBRARY')) { SdkRequire ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($name,'Process'))) 'SDK_NO_INJECTED_RUNTIME_PATHS' }
+            $taskRoot=Join-Path $taskParent ('stock-sleeve-primary-python31410-'+$env:GITHUB_RUN_ID+'-1')
+            SdkRequire (-not [IO.Path]::Exists($taskRoot)) 'SDK_FRESH_OWNED_ROOT_REQUIRED'
+            [void][IO.Directory]::CreateDirectory($taskRoot);SdkDirectory $taskRoot
+            $taskProof=Join-Path $taskRoot 'proof'
+            $taskSdk=Join-Path $taskRoot 'sdk'
+            [void][IO.Directory]::CreateDirectory($taskProof)
+            [void][IO.Directory]::CreateDirectory($taskSdk)
+            SdkDirectory $taskProof;SdkDirectory $taskSdk
+            SdkWriteJson (Join-Path $taskProof 'one-primary-provider-intent.json') ([ordered]@{run=$env:GITHUB_RUN_ID;attempt=1;head=$env:GITHUB_SHA;url='https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.zip';bytes=32987388;sha256='cc28026a650970cc1570bb127312f1f9634eb67abfe157ae6ca1acbbc627d091';primary_provider='fresh_unregistered_full_pythoncore_zip';retry=$false;version_or_path_fallback=$false;installer_or_manager=$false})
+            $taskStage='DOWNLOAD'
+            $taskArchive=Join-Path $taskRoot 'python-3.14.10-amd64.zip'
+            $handler=[Net.Http.HttpClientHandler]::new();$handler.AllowAutoRedirect=$false
+            $client=[Net.Http.HttpClient]::new($handler);$client.Timeout=[TimeSpan]::FromSeconds(120)
+            $cancel=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(120))
+            $response=$null;$inputStream=$null;$outputStream=$null;$taskDownloaded=[long]0
+            try {
+              $response=$client.GetAsync('https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.zip',[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$cancel.Token).GetAwaiter().GetResult()
+              SdkRequire ([int]$response.StatusCode -eq 200) 'SDK_HTTP_200_REQUIRED'
+              SdkRequire ($null -eq $response.Content.Headers.ContentLength -or $response.Content.Headers.ContentLength -eq 32987388) 'SDK_HTTP_LENGTH'
+              $inputStream=$response.Content.ReadAsStream()
+              $outputStream=[IO.FileStream]::new($taskArchive,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+              $buffer=[byte[]]::new(65536)
+              while (($count=$inputStream.ReadAsync($buffer,0,$buffer.Length,$cancel.Token).GetAwaiter().GetResult()) -gt 0) {
+                $taskDownloaded+=$count;SdkRequire ($taskDownloaded -le 32987388) 'SDK_DOWNLOAD_BOUND'
+                $outputStream.Write($buffer,0,$count)
+              }
+              $outputStream.Flush($true)
+            } finally {
+              if($null-ne $outputStream){$outputStream.Dispose()}
+              if($null-ne $inputStream){$inputStream.Dispose()}
+              if($null-ne $response){$response.Dispose()}
+              $cancel.Dispose();$client.Dispose()
+            }
+            $taskArchiveStream=[IO.FileStream]::new($taskArchive,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+            try {
+              SdkRequire ($taskDownloaded -eq 32987388 -and $taskArchiveStream.Length -eq 32987388 -and [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($taskArchiveStream)).ToLowerInvariant() -ceq 'cc28026a650970cc1570bb127312f1f9634eb67abfe157ae6ca1acbbc627d091') 'SDK_EXACT_ARCHIVE_REQUIRED'
+              $writeProbe=$null;$writeRefused=$false
+              try {
+                $writeProbe=[IO.FileStream]::new($taskArchive,[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+              } catch {
+                $baseError=$_.Exception.GetBaseException()
+                if($baseError -is [IO.IOException] -and ($baseError.HResult -band 65535) -eq 32){$writeRefused=$true}else{throw}
+              } finally {if($null-ne $writeProbe){$writeProbe.Dispose()}}
+              SdkRequire $writeRefused 'SDK_ORIGINAL_STREAM_WRITE_ACCESS_MUST_BE_REFUSED'
+              $taskReport.archive_custody=[ordered]@{original_read_stream_retained_from_full_hash_through_extraction=$true;share='Read_only_no_write_or_delete_sharing';write_access_open_refused=$true;probe_performed_no_writes_or_deletes=$true}
+            $taskReport.download=[ordered]@{bytes=$taskDownloaded;sha256='cc28026a650970cc1570bb127312f1f9634eb67abfe157ae6ca1acbbc627d091';http_status=200;redirects=0;calls=1}
+            $taskStage='PRECONSTRUCTOR'
+            $bytes=[byte[]]::new(22)
+            $taskArchiveStream.Position=32987366
+            $taskArchiveStream.ReadExactly($bytes,0,22)
+            SdkRequire ([BitConverter]::ToUInt32($bytes,0) -eq 0x06054b50 -and [BitConverter]::ToUInt16($bytes,4) -eq 0 -and [BitConverter]::ToUInt16($bytes,6) -eq 0 -and [BitConverter]::ToUInt16($bytes,8) -eq 2208 -and [BitConverter]::ToUInt16($bytes,10) -eq 2208 -and [BitConverter]::ToUInt32($bytes,12) -eq 173257 -and [BitConverter]::ToUInt32($bytes,16) -eq 32814109 -and [BitConverter]::ToUInt16($bytes,20) -eq 0) 'SDK_FIXED_CENTRAL_GEOMETRY'
+            $central=[byte[]]::new(173257)
+            $taskArchiveStream.Position=32814109
+            $taskArchiveStream.ReadExactly($central,0,$central.Length)
+            SdkRequire ((SdkSha $central) -ceq 'edfeefdc950a228fd0117fa8524db8ae63e48e55e454ee8e851d5723e904dc9b') 'SDK_FIXED_CENTRAL_BYTES'
+            $bytes=$null;$central=$null
+            $taskStage='EXTRACT_OWNED'
+            $file=$taskArchiveStream;$file.Position=0;$zip=$null
+            $members=[Collections.Generic.List[object]]::new()
+            $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            $total=[long]0
+            try {
+              $zip=[IO.Compression.ZipArchive]::new($file,[IO.Compression.ZipArchiveMode]::Read,$true)
+              SdkRequire ($zip.Entries.Count -eq 2208) 'SDK_EXACT_MEMBER_COUNT'
+              foreach($entry in $zip.Entries) {
+                $name=$entry.FullName
+                SdkRequire ($name.Length -ge 1 -and $name.Length -le 512 -and -not $name.Contains('\') -and -not $name.Contains(':') -and -not $name.StartsWith('/') -and -not $name.EndsWith('/') -and @($name.Split('/')|Where-Object {$_ -in @('','..','.') -or $_.EndsWith('.') -or $_.EndsWith(' ') -or $_ -match '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)'}).Count -eq 0 -and $names.Add($name)) 'SDK_SAFE_UNIQUE_FILE'
+                $mode=($entry.ExternalAttributes -shr 16)-band 0xf000
+                SdkRequire ($mode -in @(0,0x8000) -and ($entry.ExternalAttributes -band 0x400) -eq 0 -and $entry.Length -ge 0 -and $entry.Length -le 67108864) 'SDK_REGULAR_BOUNDED_MEMBER'
+                $dest=[IO.Path]::GetFullPath((Join-Path $taskSdk $name.Replace('/','\')))
+                SdkRequire ($dest.StartsWith($taskSdk+'\',[StringComparison]::OrdinalIgnoreCase)) 'SDK_OWNED_DESTINATION'
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+                SdkDirectory ([IO.Path]::GetDirectoryName($dest))
+                $source=$entry.Open();$target=$null
+                $hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
+                $length=[long]0
+                try {
+                  $target=[IO.FileStream]::new($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+                  $buffer=[byte[]]::new(65536)
+                  while(($count=$source.Read($buffer,0,$buffer.Length))-gt 0){
+                    $length+=$count;$total+=$count
+                    SdkRequire ($length -le $entry.Length -and $total -le 118369853) 'SDK_EXPANSION_BOUND'
+                    $hash.AppendData($buffer,0,$count);$target.Write($buffer,0,$count)
+                  }
+                  $target.Flush($true);$target.Dispose();$target=$null
+                  $sha=[Convert]::ToHexString($hash.GetHashAndReset()).ToLowerInvariant()
+                  SdkRequire ($length -eq $entry.Length -and (SdkFileSha $dest) -ceq $sha) 'SDK_EXACT_MEMBER_WRITE'
+                  SdkRequire (([IO.File]::GetAttributes($dest)-band [IO.FileAttributes]::ReparsePoint)-eq 0) 'SDK_WRITTEN_FILE_NOT_REPARSE'
+                  $members.Add([ordered]@{name=$name;bytes=$length;sha256=$sha})
+                } finally {if($null-ne $target){$target.Dispose()};$source.Dispose();$hash.Dispose()}
+              }
+            } finally {if($null-ne $zip){$zip.Dispose()}}
+            } finally {$taskArchiveStream.Dispose()}
+            SdkRequire ($members.Count -eq 2208 -and $total -eq 118369853) 'SDK_EXACT_EXPANSION'
+            $taskReport.members=$members
+            $taskStage='COMPONENTS'
+            $critical=ConvertFrom-Json -AsHashtable -InputObject '{"python.exe":{"bytes":106208,"sha256":"d718435b892db4ad5b547d12fec61be7baa7faf7a58d857ea58053be24c7a000"},"pythonw.exe":{"bytes":104672,"sha256":"36392dade900489423a15686340bf5f95a64d661d9322bb4c0e0f1d4e6a84cb7"},"python314.dll":{"bytes":6816992,"sha256":"d8a06cc6ca3348925ea29e343e1c5c5895fe0bb433ff913e1cee44caf358aa6a"},"python3.dll":{"bytes":73952,"sha256":"7bb0a7df2d5cb829319dd8d122039843e2a762361bb5a61bb5d24ca34f4040b5"},"vcruntime140.dll":{"bytes":178616,"sha256":"d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7"},"vcruntime140_1.dll":{"bytes":50112,"sha256":"a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e"},"DLLs/_tkinter.pyd":{"bytes":70880,"sha256":"2d90e065b82292f06a403383d94e7574ba5308ed3956184f554c04c54c4becb3"},"DLLs/tcl90.dll":{"bytes":3383352,"sha256":"e25b40e8a61542804c32c6aa38912953281ff69c786832a430ce9cd70df3ccf0"},"DLLs/tcl9tk90.dll":{"bytes":2152408,"sha256":"80b8ad2a25f29aadf442c68c57b2ffaa2fdba57f0d5300622475c8d4446c3d49"},"Lib/venv/scripts/nt/venvlauncher.exe":{"bytes":255200,"sha256":"5988c9b9e055a9036d449c184bf5d78647b43148f94c912914d36a6efba4af1d"},"Lib/venv/scripts/nt/venvwlauncher.exe":{"bytes":251616,"sha256":"8700450f7b25dc07af5c0603b2575debbf43a6237368f01c4ceaa11f4cdb6b6c"},"Lib/tkinter/__init__.py":{"bytes":196657,"sha256":"bf7c8cbc8d665e2993019bb6945da6b894b694061f22ee8a0fbc32cd6980034f"},"Lib/ensurepip/__init__.py":{"bytes":8505,"sha256":"ca23f1718f28f867b40233f29eb4ffb8ae09453c8a1ff07f40390484cbe79e92"},"Lib/venv/__init__.py":{"bytes":32090,"sha256":"581d307c8c0d807aa397504a553b6aeb6a98fdf5bb58ced6331503eaa6701604"},"Lib/ensurepip/_bundled/pip-26.2.2-py3-none-any.whl":{"bytes":1819850,"sha256":"fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"}}'
+            $criticalRows=[Collections.Generic.List[object]]::new()
+            foreach($name in $critical.Keys){
+              $path=Join-Path $taskSdk $name.Replace('/','\')
+              $actual=[IO.FileInfo]::new($path)
+              SdkRequire ($actual.Exists -and $actual.Length -eq $critical[$name].bytes -and (SdkFileSha $path) -ceq $critical[$name].sha256) 'SDK_EXACT_COMPONENT'
+              $criticalRows.Add([ordered]@{name=$name;bytes=$actual.Length;sha256=$critical[$name].sha256})
+            }
+            foreach($name in @('python._pth','python314._pth','pyvenv.cfg','python314t.dll','python314t.exe')){SdkRequire (-not [IO.Path]::Exists((Join-Path $taskSdk $name))) 'SDK_ORDINARY_REGULAR_LAYOUT'}
+            $taskReport.critical=$criticalRows
+            $taskStage='OS_SIGNATURE'
+            $signatures=[Collections.Generic.List[object]]::new()
+            foreach($name in @('python.exe','python314.dll')){
+              $path=Join-Path $taskSdk $name
+              $signature=Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
+              SdkRequire ($signature.Status -eq [System.Management.Automation.SignatureStatus]::Valid -and $null-ne $signature.SignerCertificate -and $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -ceq 'Python Software Foundation') 'SDK_OS_PSF_SIGNATURE_REQUIRED'
+              SdkRequire ((SdkFileSha $path)-ceq $critical[$name].sha256) 'SDK_POST_SIGNATURE_HASH'
+              $signatures.Add([ordered]@{name=$name;status='Valid';signer_simple_name='Python Software Foundation';thumbprint=$signature.SignerCertificate.Thumbprint;policy='stock_OS_Authenticode_not_fresh_revocation_proof'})
+            }
+            $taskReport.signatures=$signatures
+            SdkDirectory $taskSdk
+            $taskReport.stage='READY_FOR_EXACT_CONTROLLER'
+            $taskReport.successful=$true
+            $taskReport.runtime_root=$taskSdk
+            $taskReport.archive_preserved=$true
+            $taskReport.registry_manager_cache_or_install_actions=$false
+            SdkWriteJson (Join-Path $taskProof 'primary-runtime-result.json') $taskReport
+          } catch {
+            $taskReport.stage=$taskStage;$taskReport.failure_code=$taskFailureCode;$taskReport.successful=$false
+            $taskReport.partial_download_bytes=if($null-ne $taskDownloaded){$taskDownloaded}else{0}
+            if($null-ne $taskProof){try{SdkWriteJson (Join-Path $taskProof 'primary-runtime-failure.json') $taskReport}catch{Write-Host 'PRIMARY_RUNTIME_FAILURE_RECEIPT_UNAVAILABLE'}}
+            throw 'EXACT_PRIMARY_RUNTIME_PROVIDER_FAILED'
+          }
+          Write-Host '{"exact_primary_sdk_prepared":true,"stock_bootstrap_verified":true}'
+      - name: Build with exact owned regular CPython3.14.10 x64
         id: build
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $taskPython = Join-Path $env:RUNNER_TOOL_CACHE 'Python\3.14.10\x64\python.exe'
-          if (-not (Test-Path -LiteralPath $taskPython -PathType Leaf)) { throw 'EXACT_PREINSTALLED_PYTHON_REQUIRED' }
+          if ($env:GITHUB_RUN_ID -cnotmatch '^[0-9]{1,20}$' -or $env:GITHUB_RUN_ATTEMPT -cne '1') { throw 'EXACT_PRIMARY_INITIAL_JOB_REQUIRED' }
+          $taskSdk = Join-Path $env:RUNNER_TEMP ('stock-sleeve-primary-python31410-'+$env:GITHUB_RUN_ID+'-1\sdk')
+          $cursor = [IO.DirectoryInfo]::new($taskSdk)
+          while ($null -ne $cursor) {
+            $attributes = [IO.File]::GetAttributes($cursor.FullName)
+            if (($attributes -band [IO.FileAttributes]::Directory) -eq 0 -or ($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'EXACT_PRIMARY_NONREPARSE_ORIGIN_REQUIRED' }
+            $cursor = $cursor.Parent
+          }
+          $taskPython = Join-Path $taskSdk 'python.exe'
+          if ((Get-FileHash -LiteralPath $taskPython -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd718435b892db4ad5b547d12fec61be7baa7faf7a58d857ea58053be24c7a000' -or ([IO.File]::GetAttributes($taskPython) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'EXACT_PRIMARY_EXECUTABLE_REQUIRED' }
+          $env:STOCK_SLEEVE_PRIMARY_SDK_ROOT = $taskSdk
           & $taskPython -I -S -B tools/windows31410_build_lane.py
           exit $LASTEXITCODE
       - name: Preserve bounded build evidence even on failure
@@ -41,6 +216,15 @@ jobs:
         with:
           name: StockAndSleeve-build-evidence-${{ github.run_id }}-1
           path: ${{ runner.temp }}/stock-sleeve-windows-build-${{ github.run_id }}-1/delivery/evidence/
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: false
+      - name: Preserve bounded primary runtime provider evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: StockAndSleeve-primary-runtime-${{ github.run_id }}-1
+          path: ${{ runner.temp }}/stock-sleeve-primary-python31410-${{ github.run_id }}-1/proof/
           if-no-files-found: error
           retention-days: 7
           include-hidden-files: false

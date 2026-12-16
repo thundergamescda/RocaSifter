@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '1850e3e0d5cef70636eb699abbef73a4e38709625a6c08512945b5c7b0f069b8', 'root_scope_sha256': '3aa31d0dbf2384265b6c986e8d9b3041e2ee3d7725ec95767dce3a4871fe01a6'}
+ROOT_ADMISSION = {'source_review_sha256': '28983c340f0dad8eb6195af52aa5f9ea1e0cc546dda690f7b4398af326e87d27', 'root_scope_sha256': 'b913a5971ff7b4a398288b3ab2a86712be569d03e4b4f6b816cbe2ec7f65ac81'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
@@ -656,6 +656,32 @@ def preflight(report):
             and sysconfig.get_platform() == 'win-amd64'
             and not sysconfig.get_config_var('Py_GIL_DISABLED')
             and not sysconfig.get_config_var('Py_DEBUG'), 'EXACT_REGULAR_WINDOWS31410_X64_REQUIRED')
+    sdk_raw = os.environ.get('STOCK_SLEEVE_PRIMARY_SDK_ROOT')
+    sdk_parent = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+    sdk = sdk_parent / ('stock-sleeve-primary-python31410-' + os.environ['GITHUB_RUN_ID'] + '-1') / 'sdk'
+    require(type(sdk_raw) is str and Path(sdk_raw) == sdk,
+            'EXACT_PRIMARY_RUNTIME_ROOT_REQUIRED')
+    for directory in (sdk, *sdk.parents):
+        regular(directory, directory=True)
+    require(Path(sys.executable).resolve(strict=True) == sdk / 'python.exe'
+            and Path(sys.base_prefix).resolve(strict=True) == sdk
+            and Path(sys.prefix).resolve(strict=True) == sdk,
+            'ACTUAL_PRIMARY_RUNTIME_ORIGINS_REQUIRED')
+    require(all(Path(value).resolve(strict=False).is_relative_to(sdk) for value in sys.path)
+            and not any((sdk / name).exists() for name in (
+                'python._pth', 'python314._pth', 'pyvenv.cfg', 'python314t.dll', 'python314t.exe')),
+            'ORDINARY_ISOLATED_PRIMARY_RUNTIME_PATHS_REQUIRED')
+    provider_path = sdk.parent / 'proof' / 'primary-runtime-result.json'
+    require(regular(provider_path).st_size <= 2 * 1024 * 1024, 'PRIMARY_RUNTIME_PROOF_BOUND')
+    provider = json.loads(provider_path.read_text(encoding='utf-8'))
+    require(type(provider) is dict and provider.get('successful') is True
+            and provider.get('stage') == 'READY_FOR_EXACT_CONTROLLER'
+            and provider.get('runtime_root') == str(sdk)
+            and provider.get('registry_manager_cache_or_install_actions') is False,
+            'COMPLETED_EXACT_PRIMARY_PROVIDER_REQUIRED')
+    report['primary_runtime'] = {'mode': 'fresh_official_full_pythoncore_zip',
+        'version': '3.14.10', 'base_prefix': str(sdk), 'executable': str(sdk / 'python.exe'),
+        'provider_proof_sha256': sha(provider_path), 'provider_proof_bytes': regular(provider_path).st_size}
     require(os.environ.get('GITHUB_ACTIONS') == 'true'
             and os.environ.get('GITHUB_REPOSITORY') == 'thundergamescda/RocaSifter'
             and os.environ.get('RUNNER_OS') == 'Windows'
@@ -929,11 +955,11 @@ def main():
     return 0 if report['successful'] else 1
 
 QA_SOURCE_BUNDLE_PATH = 'tools/native_update_qa_source_bundle.json'
-QA_SOURCE_BUNDLE_SHA256 = '4c8dfadac63e8e0c9a5450f5f494eda068e6dcf4ed0b7d80ab1310cd9ff81992'
+QA_SOURCE_BUNDLE_SHA256 = 'daa549cc8a995e2f57c34ddd2ea94587509dfd786aac15dec0b6728741d801c7'
 QA_SOURCE_PINS = {
-    'tools/prepare_native_update_fixtures.py': '54ed891f32da53fecec621f284a293a50f8d1e587e0370308060dc7aa9c42964',
+    'tools/prepare_native_update_fixtures.py': '7437a4c863705203d315a36afe923d811705aa3496406e4c99915dd646a803dc',
     'test_prepare_native_update_fixtures.py': '09fa94e48810571d2eff673d490bf400b63548036f4d66dd3f1f03092ecc87ba',
-    'tools/windows_native_update_smoke.py': '934a815107f4b6a00455caf353261c890add9000aa9dfb6f607d17dd1af83ca3',
+    'tools/windows_native_update_smoke.py': 'd96785c2237ff7fe2291ab99fdb5d37b1b215c036e3d24aa6e5535a6e7222dfc',
     'test_windows_native_update_smoke.py': 'f0e0a58137741f4775c2b542054141f918c5be001224fe285c77c44ac0fa1559',
     'tools/windows_compiled_update_pipeline.py': 'd42ccdd5e5bfcb90a0e5210c3eb7f056c6eb1bd6afed4953a292e2ba23f51676',
 }
