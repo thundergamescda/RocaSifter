@@ -85,17 +85,33 @@ class FakeUI:
         self.focuses = list(focuses)
         self.current = self.focuses[0] if self.focuses else ROOT
         self.top = control(ROOT, title, 'TkTopLevel', parent=0)
-        self.owner = SimpleNamespace(pid=PID, birth=1234567, image_sha256=IMAGE)
+        self.owner = SimpleNamespace(pid=PID, birth=1234567, image_sha256=IMAGE,
+            handle=77, created=1234567, thread=THREAD,
+            image_pin={'path': 'inert-owned.exe', 'bytes': 128, 'sha256': IMAGE})
         self.calls = []
         self.text_value = ''
         self.owner_error = None
         self.partial = None
+        self.deadline = 1e300
+        self.u = SimpleNamespace(
+            IsWindowVisible=lambda hwnd: any(row.hwnd == hwnd and row.visible
+                for row in [self.top] + self.rows),
+            IsWindowEnabled=lambda hwnd: any(row.hwnd == hwnd and row.enabled
+                for row in [self.top] + self.rows))
 
     def check_owner(self, owner):
         self.calls.append(('check_owner', owner.pid))
         if self.owner_error is not None:
             raise self.owner_error
         if owner is not self.owner:
+            raise smoke.ActorError('CU_OWNER')
+
+    def _target(self, owner, hwnd, top):
+        self.check_owner(owner)
+        matches = [row for row in [self.top] + self.rows if row.hwnd == hwnd]
+        if (top is not self.top or len(matches) != 1
+                or matches[0].pid != owner.pid or matches[0].thread != top.thread
+                or matches[0].root != top.hwnd):
             raise smoke.ActorError('CU_OWNER')
 
     def find(self, owner, title, **options):
@@ -582,8 +598,10 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         expected = {'sha256': 'b'*64, 'bytes': 100}
         ui = FakeUI(file_controls(), [42], 'Choose the update release description')
         ui.text_value = 'another-file.json'
-        with patch.object(smoke, 'file_pin', return_value=expected):
-            self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).choose_file(ui.owner, ui.top.text, Path('expected.json'), expected))
+        with patch.object(smoke, 'file_pin', return_value=expected), \
+                patch.object(smoke.time, 'monotonic', return_value=0.0), \
+                patch.object(smoke.time, 'sleep'):
+            self.assert_code('CU_TEXT_NOT_READY', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).choose_file(ui.owner, ui.top.text, Path('expected.json'), expected))
         self.assertFalse(any(entry[1] == 'ENTER' for entry in ui.sent()))
         ui = FakeUI([], [], 'Choose the update release description')
         with patch.object(smoke, 'file_pin', return_value=expected):
@@ -617,6 +635,130 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 ui._class.assert_called_once_with(entry)
                 ui.read_text.assert_called_once_with(owner, entry, top)
                 ui.send.assert_not_called()
+
+
+        # Real bounded observer over inert SDK/clock seams: queued keys may not
+        # yet be consumed when the first valid WM_GETTEXT sample is returned.
+        def observation_ui():
+            value = FakeUI(file_controls(), [42])
+            value.text_value = 'Update QA 012345abcdef'
+            return value
+        expected_name = 'Update QA 012345abcdef'
+        ui = observation_ui()
+        states = ['My shop', 'Update QA ', expected_name]
+        clock = {'now': 0.0, 'consumed': 0}
+        ui.read_text = Mock(side_effect=lambda *args: states[clock['consumed']])
+        def consume_on_yield(delay):
+            self.assertGreater(delay, 0)
+            self.assertLessEqual(delay, 0.02)
+            clock['now'] += delay
+            clock['consumed'] += 1
+        with patch.object(smoke.time, 'monotonic', side_effect=lambda: clock['now']), \
+                patch.object(smoke.time, 'sleep', side_effect=consume_on_yield) as pause:
+            smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name)
+        self.assertEqual(ui.read_text.call_count, 3)
+        self.assertEqual(pause.call_count, 2)
+        self.assertEqual(ui.sent(), [])
+
+        # A stable wrong value cannot pass; the independent iteration cap
+        # terminates even if an inert clock does not advance.
+        ui = observation_ui()
+        ui.read_text = Mock(return_value='PRIVATE unmatched value')
+        with patch.object(smoke.time, 'monotonic', return_value=0.0), \
+                patch.object(smoke.time, 'sleep') as pause:
+            self.assert_code('CU_TEXT_NOT_READY', lambda:
+                smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name))
+        self.assertEqual(ui.read_text.call_count, 50)
+        self.assertEqual(pause.call_count, 49)
+        self.assertEqual(ui.sent(), [])
+
+        # Equality after the deadline is not a success, and an expired first
+        # sample cannot issue any text API.
+        for times, count in (([0.0, 0.0, 0.0, 3.0], 1),
+                             ([0.0, 0.0, 0.0, 0.0, 3.0], 1),
+                             ([0.0, 0.0, 3.0], 0), ([0.0, 3.0], 0)):
+            ui = observation_ui()
+            ui.read_text = Mock(return_value=expected_name)
+            with self.subTest(observation_deadline=times), \
+                    patch.object(smoke.time, 'monotonic', side_effect=times), \
+                    patch.object(smoke.time, 'sleep'):
+                self.assert_code('CU_TEXT_NOT_READY', lambda:
+                    smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name))
+            self.assertEqual(ui.read_text.call_count, count)
+            self.assertEqual(ui.sent(), [])
+
+        # A native read failure is never retried or reclassified as readiness.
+        ui = observation_ui()
+        ui.read_text = Mock(side_effect=smoke.ActorError('CU_TEXT'))
+        with patch.object(smoke.time, 'monotonic', return_value=0.0), \
+                patch.object(smoke.time, 'sleep') as pause:
+            self.assert_code('CU_TEXT', lambda:
+                smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name))
+        ui.read_text.assert_called_once()
+        pause.assert_not_called()
+        self.assertEqual(ui.sent(), [])
+
+        # Ownership/focus/visibility drift after a matching read prevents
+        # success and cannot cause another read, navigation or key insertion.
+        for fault, code in (('owner', 'CU_OWNER'), ('focus', 'CU_FOCUS'),
+                            ('hidden', 'CU_FOCUS'), ('disabled', 'CU_FOCUS')):
+            ui = observation_ui()
+            def changed_read(owner, hwnd, top, *, fault=fault, ui=ui):
+                if fault == 'owner':
+                    ui.owner_error = smoke.ActorError('CU_OWNER')
+                elif fault == 'focus':
+                    ui.current = ROOT
+                elif fault == 'hidden':
+                    ui.u.IsWindowVisible = lambda hwnd: False
+                else:
+                    ui.u.IsWindowEnabled = lambda hwnd: False
+                return expected_name
+            ui.read_text = Mock(side_effect=changed_read)
+            with self.subTest(observation_drift=fault), \
+                    patch.object(smoke.time, 'monotonic', return_value=0.0), \
+                    patch.object(smoke.time, 'sleep') as pause:
+                self.assert_code(code, lambda:
+                    smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name))
+            ui.read_text.assert_called_once()
+            pause.assert_not_called()
+            self.assertEqual(ui.sent(), [])
+
+
+        for field in ('handle', 'pid', 'created', 'thread', 'image_pin'):
+            ui = observation_ui()
+            def identity_drift(owner, hwnd, top, *, field=field):
+                if field == 'image_pin':
+                    owner.image_pin = dict(owner.image_pin, sha256='f' * 64)
+                else:
+                    setattr(owner, field, getattr(owner, field) + 1)
+                return expected_name
+            ui.read_text = Mock(side_effect=identity_drift)
+            with self.subTest(original_identity_drift=field), \
+                    patch.object(smoke.time, 'monotonic', return_value=0.0), \
+                    patch.object(smoke.time, 'sleep') as pause:
+                self.assert_code('CU_OWNER', lambda:
+                    smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name))
+            ui.read_text.assert_called_once()
+            pause.assert_not_called()
+            self.assertEqual(ui.sent(), [])
+
+        ui = observation_ui()
+        ui.rows = [replace(row, pid=PID + 1) if row.hwnd == 42 else row
+                   for row in ui.rows]
+        ui.read_text = Mock()
+        with patch.object(smoke.time, 'monotonic', return_value=0.0):
+            self.assert_code('CU_OWNER', lambda:
+                smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, expected_name))
+        ui.read_text.assert_not_called()
+        for value in ('', 'x' * 513, '\U0001f600' * 257, 'PRIVATE\x00value', '\ud800', 17):
+            ui = observation_ui()
+            ui.read_text = Mock()
+            with self.subTest(observation_expected_bound=type(value)):
+                self.assert_code('CU_INPUT', lambda:
+                    smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, value))
+            ui.read_text.assert_not_called()
+            self.assertEqual(ui.sent(), [])
+
 
     def test_absolute_path_utf16_bound_is_checked_before_filesystem_observation(self):
         value = 'C:/' + '\U0001f600'*254 + 'a'

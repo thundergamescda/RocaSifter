@@ -52,7 +52,7 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_CHANGED', 'CU_BOUND', 'CU_OWNER', 'CU_FOCUS', 'CU_TEXT', 'CU_PROVIDER',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
     'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED',
-    'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER'))
+    'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER', 'CU_TEXT_NOT_READY'))
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
@@ -217,6 +217,50 @@ def _require_installer_workspace_name(ui, owner, entry, top):
     value = ui.read_text(owner, entry, top)
     require(value == 'My shop', 'CU_NAME_EMPTY' if value == '' else 'CU_NAME_OTHER')
 
+
+def _wait_owned_exact_text(ui, owner, entry, top, expected):
+    # SendInput confirms insertion, not that the target consumed the keys.
+    # Only complete, owned observations may converge; input is never repeated.
+    require(type(entry) is int and entry > 0 and type(top) is Control
+        and type(expected) is str and 0 < len(expected) <= 512
+        and '\x00' not in expected
+        and not any(ord(c) < 32 or 0xd800 <= ord(c) <= 0xdfff for c in expected)
+        and len(expected.encode('utf-16-le')) // 2 <= 512, 'CU_INPUT')
+    require(type(ui.deadline) in (int, float)
+        and 0 < ui.deadline < float('inf'), 'CU_TIMEOUT')
+    require(all(type(value) is int and value > 0 for value in
+        (owner.handle, owner.pid, owner.created, owner.thread))
+        and type(owner.image_pin) is dict and top.pid == owner.pid
+        and top.thread == owner.thread and top.root == top.hwnd, 'CU_OWNER')
+    identity = (owner.handle, owner.pid, owner.created, owner.thread)
+    image_pin = dict(owner.image_pin)
+    until = min(ui.deadline, time.monotonic() + 2.0)
+
+    def owned_focused():
+        require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+            and owner.image_pin == image_pin, 'CU_OWNER')
+        ui._target(owner, entry, top)
+        require(ui.u.IsWindowVisible(top.hwnd) and ui.u.IsWindowEnabled(top.hwnd)
+            and ui.u.IsWindowVisible(entry) and ui.u.IsWindowEnabled(entry), 'CU_FOCUS')
+        require(ui.focus(owner, top) == entry, 'CU_FOCUS')
+        ui._target(owner, entry, top)
+
+    for attempt in range(50):
+        require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
+        owned_focused()
+        require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
+        value = ui.read_text(owner, entry, top)
+        require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
+        require(type(value) is str, 'CU_TEXT')
+        owned_focused()
+        require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
+        if value == expected:
+            return
+        require(attempt < 49, 'CU_TEXT_NOT_READY')
+        time.sleep(min(0.02, max(0.0, until - time.monotonic())))
+    raise ActorError('CU_TEXT_NOT_READY')
+
+
 def menu_target(controls, action):
     require(type(action) is str and action in MENU, 'CU_INPUT')
     buttons = [row for row in controls if row.text in MENU.values()]
@@ -334,7 +378,7 @@ class KeyboardActor:
         self.ui.send(owner, top, 'CTRL_A', self.budget, target=target.hwnd)
         self.ui.send(owner, top, 'UNICODE_PATH', self.budget,
                      target=target.hwnd, text=str(path))
-        require(self.ui.read_text(owner, target.hwnd, top) == str(path), 'CU_TEXT')
+        _wait_owned_exact_text(self.ui, owner, target.hwnd, top, str(path))
         require(file_pin(path) == expected_pin, 'CU_CHANGED')
         self.ui.send(owner, top, 'ENTER', self.budget, target=target.hwnd)
     def stop_dialog(self, owner, top, controls, expected_body, *, complete=False):
@@ -1294,7 +1338,7 @@ class Acceptance:
         _require_installer_workspace_name(self.ui, owner, entry, top)
         self.ui.send(owner, top, 'CTRL_A', self.budget, target=entry)
         self.ui.send(owner, top, 'UNICODE_LABEL', self.budget, target=entry, text=label)
-        require(self.ui.read_text(owner, entry, top) == label, 'CU_TEXT')
+        _wait_owned_exact_text(self.ui, owner, entry, top, label)
         self.ui.send(owner, top, 'ALT_C', self.budget)
         self.ui.send(owner, top, 'ALT_I', self.budget)
         self.ui.find(owner, DONE_TITLE, timeout=60)
