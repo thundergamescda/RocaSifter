@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '28983c340f0dad8eb6195af52aa5f9ea1e0cc546dda690f7b4398af326e87d27', 'root_scope_sha256': 'b913a5971ff7b4a398288b3ab2a86712be569d03e4b4f6b816cbe2ec7f65ac81'}
+ROOT_ADMISSION = {'source_review_sha256': '1547c443aa8d5fd1cc2da48922670ae86d23e2dd1793b264642a12eaafd4d3e2', 'root_scope_sha256': 'c363a8cacac9c883c04eb01bfa5cb4d8159729532d718004c99672a364a7d7cc'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
@@ -959,8 +959,8 @@ QA_SOURCE_BUNDLE_SHA256 = 'daa549cc8a995e2f57c34ddd2ea94587509dfd786aac15dec0b67
 QA_SOURCE_PINS = {
     'tools/prepare_native_update_fixtures.py': '7437a4c863705203d315a36afe923d811705aa3496406e4c99915dd646a803dc',
     'test_prepare_native_update_fixtures.py': '09fa94e48810571d2eff673d490bf400b63548036f4d66dd3f1f03092ecc87ba',
-    'tools/windows_native_update_smoke.py': 'd96785c2237ff7fe2291ab99fdb5d37b1b215c036e3d24aa6e5535a6e7222dfc',
-    'test_windows_native_update_smoke.py': 'f0e0a58137741f4775c2b542054141f918c5be001224fe285c77c44ac0fa1559',
+    'tools/windows_native_update_smoke.py': '78b6c5ff7a530146a710e56669f402dc35b1fbbeed931d70dfdd0d7e680a41ec',
+    'test_windows_native_update_smoke.py': '7563b42005a225da01350dc0a762855c104aa3a14836d79b1f8d970a306c2a9d',
     'tools/windows_compiled_update_pipeline.py': 'd42ccdd5e5bfcb90a0e5210c3eb7f056c6eb1bd6afed4953a292e2ba23f51676',
 }
 QA_PREPARER_TEST_IDS = (

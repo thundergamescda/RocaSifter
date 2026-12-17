@@ -89,6 +89,7 @@ class FakeUI:
             handle=77, created=1234567, thread=THREAD,
             image_pin={'path': 'inert-owned.exe', 'bytes': 128, 'sha256': IMAGE})
         self.calls = []
+        self.closing_calls = []
         self.text_value = ''
         self.owner_error = None
         self.partial = None
@@ -133,8 +134,10 @@ class FakeUI:
         self.calls.append(('focus', self.current))
         return self.current
 
-    def send(self, owner, top, token, budget, *, target=None, text=None):
+    def send(self, owner, top, token, budget, *, target=None, text=None, closing=False):
         self.check_owner(owner)
+        if closing:
+            self.closing_calls.append((token, target))
         if target is not None and target != self.current:
             raise smoke.ActorError('CU_FOCUS')
         expected = (4 if token == 'CTRL_A' else
@@ -827,6 +830,283 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 self.assert_code('CU_OWNER', lambda: ui._target(owner, 20, top))
         ui.u.SendMessageTimeoutW.assert_not_called()
         ui.u.SendInput.assert_not_called()
+
+        # Exercise the actual sender and original-wait methods over inert
+        # process/SDK data. A destroyed old window alone is never acceptance.
+        import ctypes as c
+        from ctypes import wintypes as w
+        class KEY(c.Structure):
+            _fields_ = [('vk', w.WORD), ('scan', w.WORD), ('flags', w.DWORD),
+                        ('time', w.DWORD), ('extra', c.c_size_t)]
+        class MOUSE(c.Structure):
+            _fields_ = [('dx', w.LONG), ('dy', w.LONG), ('data', w.DWORD),
+                        ('flags', w.DWORD), ('time', w.DWORD), ('extra', c.c_size_t)]
+        class UNION(c.Union):
+            _fields_ = [('key', KEY), ('mouse', MOUSE)]
+        class INPUT(c.Structure):
+            _anonymous_ = ('value',)
+            _fields_ = [('kind', w.DWORD), ('value', UNION)]
+        def closing_adapter(callback=None):
+            original_pin = {'path': 'owned.exe', 'bytes': 128, 'sha256': IMAGE}
+            process = SimpleNamespace(wait=Mock(return_value=0), kill=Mock())
+            original = smoke.OriginalOwner(77, PID, 133000000000000000,
+                dict(original_pin), process, thread=THREAD)
+            original_top = control(ROOT, 'inert owned top', 'TkTopLevel', parent=0)
+            state = {'alive': True, 'pin': dict(original_pin), 'partial': None}
+            native = object.__new__(smoke.NativeIO)
+            native.c, native.w, native.INPUT = c, w, INPUT
+            native.handles, native.deadline = [77, 88], 60.0
+            native.k = SimpleNamespace(
+                GetProcessId=Mock(side_effect=lambda handle: original.pid),
+                WaitForSingleObject=Mock(return_value=0))
+            native.birth = Mock(side_effect=lambda handle: original.created)
+            native.image = Mock(side_effect=lambda handle: Path(original.image_pin['path']))
+            native.exitcode = Mock(return_value=0)
+            native._ids = Mock(side_effect=lambda hwnd:
+                (PID, THREAD) if state['alive'] and hwnd in (ROOT, 20) else (0, 0))
+            native.focus = Mock(return_value=20)
+            def inserted(count, array, size):
+                self.assertEqual(size, c.sizeof(INPUT))
+                state['alive'] = False
+                if callback is not None:
+                    callback(native, original, state)
+                return count if state['partial'] is None else state['partial']
+            native.u = SimpleNamespace(IsChild=Mock(side_effect=lambda parent, hwnd:
+                state['alive'] and parent == ROOT and hwnd == 20),
+                IsWindowEnabled=Mock(return_value=True), GetAsyncKeyState=Mock(return_value=0),
+                SendInput=Mock(side_effect=inserted))
+            return native, original, original_top, state
+
+        native, original, original_top, state = closing_adapter()
+        budget = smoke.InputBudget()
+        with patch.object(smoke.time, 'monotonic', return_value=0), \
+                patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+            self.assert_code('CU_OWNER', lambda: native.send(
+                original, original_top, 'SPACE', budget, target=20))
+        self.assertEqual(budget.total, 2)  # Preserve inserted count before adverse post-query.
+        self.assertEqual(native._ids.call_count, 2)  # Default old post-target remains mandatory.
+        native.k.WaitForSingleObject.assert_not_called()
+        self.assertFalse(original.waited)
+
+        for action, target, count in (('SPACE', 20, 2), ('ENTER', 20, 2),
+                                     ('ALT_N', None, 4), ('ALT_S', None, 4), ('ALT_F4', None, 4)):
+            with self.subTest(qualified_closing=action):
+                native, original, original_top, state = closing_adapter()
+                budget = smoke.InputBudget()
+                with patch.object(smoke.time, 'monotonic', return_value=0), \
+                        patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+                    self.assertEqual(native.send(original, original_top, action,
+                        budget, target=target, closing=True), count)
+                    self.assertFalse(state['alive'])
+                    self.assertEqual(native._ids.call_count, 1)  # Never read a destroyed/reused HWND.
+                    self.assertFalse(original.waited)
+                    self.assertIsNone(original.returncode)
+                    native.k.WaitForSingleObject.assert_not_called()
+                    native.wait(original, 0, 17)
+                self.assertEqual((original.waited, original.returncode), (True, 0))
+                native.k.WaitForSingleObject.assert_called_once_with(77, 17000)
+                original.process.wait.assert_called_once_with(timeout=1)
+                original.process.kill.assert_not_called()
+
+        def changed_image(native, original, state):
+            original.image_pin = dict(original.image_pin, sha256='b'*64)
+            state['pin'] = dict(original.image_pin)  # A fully valid replacement must not be adopted.
+        changes = {
+            'handle': lambda native, original, state: setattr(original, 'handle', 88),
+            'PID': lambda native, original, state: setattr(original, 'pid', PID+1),
+            'birth': lambda native, original, state: setattr(original, 'created', original.created+1),
+            'thread': lambda native, original, state: setattr(original, 'thread', THREAD+1),
+            'pin': changed_image,
+        }
+        for name, changed in changes.items():
+            with self.subTest(frozen_original_identity=name):
+                native, original, original_top, state = closing_adapter(changed)
+                budget = smoke.InputBudget()
+                with patch.object(smoke.time, 'monotonic', return_value=0), \
+                        patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+                    self.assert_code('CU_OWNER', lambda: native.send(
+                        original, original_top, 'ENTER', budget, target=20, closing=True))
+                self.assertEqual(budget.total, 2)
+                native.k.WaitForSingleObject.assert_not_called()
+                self.assertFalse(original.waited)
+        def changed_file(native, original, state):
+            state['pin'] = dict(state['pin'], sha256='b'*64)
+        native, original, original_top, state = closing_adapter(changed_file)
+        with patch.object(smoke.time, 'monotonic', return_value=0), \
+                patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+            self.assert_code('CU_OWNER', lambda: native.send(original, original_top,
+                'ENTER', smoke.InputBudget(), target=20, closing=True))
+        native.k.WaitForSingleObject.assert_not_called()
+        for flag in (None, 1, 'closing'):
+            with self.subTest(closing_flag=flag):
+                native, original, original_top, state = closing_adapter()
+                self.assert_code('CU_INPUT', lambda: native.send(original,
+                    original_top, 'ENTER', smoke.InputBudget(), target=20, closing=flag))
+                native.k.GetProcessId.assert_not_called()
+                native.u.SendInput.assert_not_called()
+        for action, target, text in (('TAB', None, None), ('UNICODE_LABEL', 20, 'name'),
+                                    ('SPACE', None, None), ('ALT_S', 20, None), ('ALT_F4', 20, None)):
+            with self.subTest(unqualified_closing=(action, target)):
+                native, original, original_top, state = closing_adapter()
+                self.assert_code('CU_INPUT', lambda: native.send(original, original_top,
+                    action, smoke.InputBudget(), target=target, text=text, closing=True))
+                native.u.SendInput.assert_not_called()
+        for inserted_count in (0, 1):
+            with self.subTest(short_closing_insertion=inserted_count):
+                native, original, original_top, state = closing_adapter()
+                state['partial'] = inserted_count
+                budget = smoke.InputBudget()
+                with patch.object(smoke.time, 'monotonic', return_value=0), \
+                        patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+                    self.assert_code('CU_INPUT_PARTIAL', lambda: native.send(original,
+                        original_top, 'ENTER', budget, target=20, closing=True))
+                self.assertEqual(budget.total, inserted_count)
+                native.u.SendInput.assert_called_once()
+                self.assertEqual(native._ids.call_count, 1)
+                native.k.WaitForSingleObject.assert_not_called()
+                self.assertFalse(original.waited)
+
+        for expired_by in ('clock', 'deadline_change'):
+            with self.subTest(original_deadline=expired_by):
+                callback = (lambda native, original, state: setattr(native, 'deadline', 120.0)
+                            if expired_by == 'deadline_change' else None)
+                native, original, original_top, state = closing_adapter(callback)
+                ticks = [0.0, 60.0] if expired_by == 'clock' else [0.0]
+                with patch.object(smoke.time, 'monotonic', side_effect=ticks), \
+                        patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+                    self.assert_code('CU_TIMEOUT', lambda: native.send(original, original_top,
+                        'ENTER', smoke.InputBudget(), target=20, closing=True))
+                native.k.WaitForSingleObject.assert_not_called()
+        native, original, original_top, state = closing_adapter()
+        with patch.object(smoke.time, 'monotonic', return_value=0), \
+                patch.object(smoke, 'file_pin', side_effect=lambda path: dict(state['pin'])):
+            native.send(original, original_top, 'ENTER', smoke.InputBudget(), target=20, closing=True)
+            native.k.WaitForSingleObject.return_value = 258
+            self.assert_code('CU_TIMEOUT', lambda: native.wait(original, 0, 17))
+        self.assertFalse(original.waited)
+        self.assertIsNone(original.returncode)
+        original.process.wait.assert_not_called()
+
+        # High-level selectors opt in only at their qualified dismissal batch;
+        # all old sent-event records/assertions retain their exact shape.
+        for action in smoke.MENU:
+            rows = menu_controls()
+            selected = next(row for row in rows if row.text == smoke.MENU[action])
+            fake = FakeUI(rows, [selected.hwnd])
+            smoke.KeyboardActor(fake, smoke.InputBudget()).menu(fake.owner, action)
+            self.assertEqual(fake.closing_calls,
+                [('SPACE', selected.hwnd)] if action == 'MENU_CANCEL' else [])
+        fake = FakeUI(file_controls(), [42], 'Choose the offline update package')
+        fake.text_value = str(Path('inert-package.zip'))
+        with patch.object(smoke, 'file_pin', return_value={'sha256': 'b'*64}), \
+                patch.object(smoke.time, 'monotonic', return_value=0):
+            smoke.KeyboardActor(fake, smoke.InputBudget()).choose_file(
+                fake.owner, fake.top.text, Path('inert-package.zip'), {'sha256': 'b'*64})
+        self.assertEqual(fake.closing_calls, [('ENTER', 42)])
+        fake = FakeUI(message_controls(smoke.RECOVER_BODY, True), [51], 'Recover interrupted update')
+        smoke.KeyboardActor(fake, smoke.InputBudget()).consent(fake.owner,
+            fake.top.text, smoke.RECOVER_BODY)
+        self.assertEqual(fake.closing_calls, [('SPACE', 51)])
+        fake = FakeUI(message_controls(smoke.STATUS['FAILED']), [51], 'Stock & Sleeve')
+        smoke.KeyboardActor(fake, smoke.InputBudget()).acknowledge(fake.owner, 'FAILED')
+        self.assertEqual(fake.closing_calls, [('ENTER', 51)])
+        for complete in (False, True):
+            rows = [control(50, 'inert public body', 'Static'),
+                    control(51, '', 'Button', control_id=1)]
+            if not complete:
+                rows.append(control(52, '', 'Button', control_id=2))
+            fake = FakeUI(rows, [51], 'Stock & Sleeve')
+            fake.top = control(ROOT, fake.top.text, '#32770', parent=0)
+            smoke.KeyboardActor(fake, smoke.InputBudget()).stop_dialog(
+                fake.owner, fake.top, rows, 'inert public body', complete=complete)
+            self.assertEqual(fake.closing_calls, [('ENTER' if complete else 'SPACE', 51)])
+
+        # The real installer caller still owes its exact original wait. A
+        # dismissal insertion is not counted as a completed install.
+        class InertPath:
+            def __truediv__(self, part):
+                return self
+            def iterdir(self):
+                return [SimpleNamespace(name='created')]
+        runner = object.__new__(smoke.ScenarioRunner)
+        runner.workspaces, runner.request_raw = [], b'inert closed request'
+        runner.staged = {'A': ({}, b'{}', b'{}', Path('owned.exe'))}
+        runner.folders = SimpleNamespace(desktop=InertPath(), programs=InertPath(),
+                                         local_app_data=InertPath())
+        runner.namespace = Mock(return_value=((), ()))
+        owner = smoke.OriginalOwner(77, PID, 133000000000000000,
+            {'path': 'owned.exe', 'bytes': 128, 'sha256': IMAGE}, thread=THREAD)
+        runner.launch = Mock(return_value=owner)
+        runner.budget = smoke.InputBudget()
+        runner.ui = SimpleNamespace(find=Mock(return_value=control(ROOT)),
+            send=Mock(), focus=Mock(return_value=20),
+            wait=Mock(side_effect=smoke.ActorError('CU_WAIT')))
+        runner.receipt = {'counts': {'installs': 0, 'initializer_source_attestations': 0,
+                                     'links_created': 0}}
+        runner.resource_bound = Mock()
+        origin = SimpleNamespace(installation=SimpleNamespace(profile=Path('inert-profile')))
+        with patch.object(smoke.time, 'monotonic', side_effect=[0.0, 2.0]), \
+                patch.object(smoke.os.path, 'lexists', return_value=False), \
+                patch.object(smoke, '_require_installer_workspace_name'), \
+                patch.object(smoke, '_wait_owned_exact_text'), \
+                patch.object(smoke, '_observed_origin', return_value=origin):
+            self.assert_code('CU_WAIT', lambda: runner.install('default', 'A'))
+        runner.ui.send.assert_called_with(owner, control(ROOT), 'ALT_N',
+                                          runner.budget, closing=True)
+        runner.ui.wait.assert_called_once_with(owner, 0)
+        self.assertEqual(runner.workspaces, [])
+        self.assertEqual(runner.receipt['counts']['installs'], 0)
+        runner.resource_bound.assert_not_called()
+
+
+        # The chooser's existing Start mnemonic also destroys its original
+        # top. Its next same-original failure/runtime path remains mandatory.
+        runner = object.__new__(smoke.ScenarioRunner)
+        selected = Path('owned-runtime.exe')
+        chooser = control(ROOT, 'Stock & Sleeve workspace', 'TkTopLevel', parent=0)
+        current_control = {'current_release': {'build_id': 'build-A', 'version': '1'}}
+        workspace = SimpleNamespace(installation=SimpleNamespace(
+            profile=Path('inert-profile'), build_id='build-A'),
+            origin=SimpleNamespace(shortcuts=[{
+                'path': 'inert-start.lnk', 'location': 'desktop', 'mode': 'start'}]))
+        root = smoke.OriginalOwner(77, PID, 133000000000000000,
+            {'path': 'owned-runtime.exe', 'bytes': 128, 'sha256': IMAGE}, thread=THREAD)
+        runner.verify_selected_release = Mock()
+        runner.track = Mock(return_value=root)
+        runner.budget = smoke.InputBudget()
+        runner.receipt = {'counts': {'runtime_roots': 0}}
+        runner.ui = SimpleNamespace(shell_start=Mock(return_value=root),
+            find=Mock(return_value=chooser), check_owner=Mock(), focus=Mock(),
+            send=Mock())
+        runner._bind_failure = Mock(side_effect=smoke.ActorError('CU_CONTROL'))
+        with patch.object(smoke, '_control', return_value=(current_control, b'{}')), \
+                patch.object(smoke, '_selected', return_value=selected), \
+                patch.object(smoke, '_four_links'), \
+                patch.object(smoke.os.path, 'lexists', return_value=False):
+            self.assert_code('CU_CONTROL', lambda: runner.start(workspace, fail_bind=True))
+        runner.ui.send.assert_called_once_with(root, chooser, 'ALT_S',
+                                               runner.budget, closing=True)
+        runner._bind_failure.assert_called_once_with(workspace, root, '1')
+
+        # Browser dismissal must still wait every retained original root;
+        # failure cannot set closed_browser or release unproved handles.
+        runner = object.__new__(smoke.ScenarioRunner)
+        browser_root = smoke.OriginalOwner(88, PID, 133000000000000000,
+            {'path': 'chrome.exe', 'bytes': 128, 'sha256': IMAGE}, thread=THREAD)
+        browser_top = control(ROOT, 'inert owned Chrome', 'Chrome_WidgetWin_1', parent=0)
+        group = {'closed_browser': False, 'browser_roots': [browser_root]}
+        workspace = SimpleNamespace(active_runtime=group)
+        runner.chrome_window = Mock(return_value=(browser_root, browser_top))
+        runner.budget = smoke.InputBudget()
+        runner.ui = SimpleNamespace(u=SimpleNamespace(SetForegroundWindow=Mock(return_value=True)),
+            send=Mock(), wait=Mock(side_effect=smoke.ActorError('CU_WAIT')), close_handle=Mock())
+        with patch.object(smoke.time, 'monotonic', return_value=0):
+            self.assert_code('CU_WAIT', lambda: runner.close_browser(workspace))
+        runner.ui.send.assert_called_once_with(browser_root, browser_top, 'ALT_F4',
+                                               runner.budget, closing=True)
+        runner.ui.wait.assert_called_once_with(browser_root, 0, seconds=120)
+        runner.ui.close_handle.assert_not_called()
+        self.assertFalse(group['closed_browser'])
 
     def test_callback_exception_and_overflow_are_sticky_without_native_constructor(self):
         ui = object.__new__(smoke.NativeIO)

@@ -367,7 +367,10 @@ class KeyboardActor:
         top = self.ui.find(owner, 'Stock & Sleeve update')
         target = menu_target(self.ui.controls(owner, top), action)
         self.focus(owner, top, target, 8)
-        self.ui.send(owner, top, 'SPACE', self.budget, target=target.hwnd)
+        if action == 'MENU_CANCEL':
+            self.ui.send(owner, top, 'SPACE', self.budget, target=target.hwnd, closing=True)
+        else:
+            self.ui.send(owner, top, 'SPACE', self.budget, target=target.hwnd)
     def choose_file(self, owner, title, path, expected_pin):
         require(title in ('Choose the offline update package',
                          'Choose the update release description'), 'CU_INPUT')
@@ -380,7 +383,7 @@ class KeyboardActor:
                      target=target.hwnd, text=str(path))
         _wait_owned_exact_text(self.ui, owner, target.hwnd, top, str(path))
         require(file_pin(path) == expected_pin, 'CU_CHANGED')
-        self.ui.send(owner, top, 'ENTER', self.budget, target=target.hwnd)
+        self.ui.send(owner, top, 'ENTER', self.budget, target=target.hwnd, closing=True)
     def stop_dialog(self, owner, top, controls, expected_body, *, complete=False):
         target = stop_message_target(controls, owner, top, expected_body, complete=complete)
         if complete:
@@ -395,7 +398,7 @@ class KeyboardActor:
         # NativeIO.send repeats its original immediate owner/foreground/focus
         # checks before inserting this one existing targeted ordinary batch.
         self.ui.send(owner, top, 'ENTER' if complete else 'SPACE',
-                     self.budget, target=target.hwnd)
+                     self.budget, target=target.hwnd, closing=True)
 
     def consent(self, owner, title, body, affirmative=True):
         require(title in ('Install workspace update', 'Recover interrupted update',
@@ -403,14 +406,14 @@ class KeyboardActor:
         top = self.ui.find(owner, title)
         target = message_target(self.ui.controls(owner, top), body, affirmative, True)
         self.focus(owner, top, target, 12)
-        self.ui.send(owner, top, 'SPACE', self.budget, target=target.hwnd)
+        self.ui.send(owner, top, 'SPACE', self.budget, target=target.hwnd, closing=True)
     def acknowledge(self, owner, code, *, body=None):
         require(code in STATUS or code == 'BIND_REFUSED', 'CU_INPUT')
         expected = STATUS[code] if code != 'BIND_REFUSED' else body
         top = self.ui.find(owner, 'Stock & Sleeve', ownerless=True)
         target = message_target(self.ui.controls(owner, top), expected)
         self.focus(owner, top, target, 12)
-        self.ui.send(owner, top, 'ENTER', self.budget, target=target.hwnd)
+        self.ui.send(owner, top, 'ENTER', self.budget, target=target.hwnd, closing=True)
 
 
 def preview_body(label, current, candidate):
@@ -732,7 +735,13 @@ class NativeIO:
         require(self._ids(focused) == (owner.pid, top.thread), 'CU_OWNER')
         return focused
 
-    def send(self, owner, top, action, budget, target=None, text=None):
+    def send(self, owner, top, action, budget, target=None, text=None, *, closing=False):
+        require(type(closing) is bool, 'CU_INPUT')
+        if closing:
+            require(type(action) is str and text is None and (
+                action in ('ALT_N', 'ALT_S', 'ALT_F4') and target is None
+                or action in ('SPACE', 'ENTER') and type(target) is int and target > 0),
+                'CU_INPUT')
         self._target(owner, top.hwnd, top)
         focused = self.focus(owner, top)
         if target is not None:
@@ -762,9 +771,22 @@ class NativeIO:
         for index, (key, scan, flags) in enumerate(events):
             array[index].kind = 1
             array[index].key.vk, array[index].key.scan, array[index].key.flags = key, scan, flags
+        identity = (owner.handle, owner.pid, owner.created, owner.thread)
+        image_pin = dict(owner.image_pin)
+        deadline = self.deadline
         inserted = int(self.u.SendInput(len(array), array, self.c.sizeof(self.INPUT)))
         budget.add(len(events), inserted)
-        self._target(owner, top.hwnd, top)
+        require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+            and owner.image_pin == image_pin, 'CU_OWNER')
+        if closing:
+            # A qualified dismissal can destroy its old HWND before SendInput
+            # returns. This is only an insertion result, never an exit or
+            # transition proof: the caller still owes its exact next owned
+            # dialog/state or original-handle wait and receipt/file predicates.
+            self.check_owner(owner)
+            require(self.deadline == deadline and time.monotonic() < deadline, 'CU_TIMEOUT')
+        else:
+            self._target(owner, top.hwnd, top)
         return inserted
 
     def close(self):
@@ -1348,7 +1370,7 @@ class Acceptance:
         record_path = profiles / next(iter(new_tags)) / 'native-install.json'
         origin = _observed_origin(record_path, self.folders, metadata, metadata_raw, manifest_raw, label)
         top = self.ui.find(owner, DONE_TITLE)
-        self.ui.send(owner, top, 'ALT_N', self.budget)
+        self.ui.send(owner, top, 'ALT_N', self.budget, closing=True)
         self.ui.wait(owner, 0)
         require(not os.path.lexists(origin.installation.profile / 'station_data/runtime.json')
             and not os.path.lexists(origin.installation.profile / 'station_data/native-browser-owner.json'), 'CU_CHANGED')
@@ -1453,7 +1475,7 @@ class Acceptance:
         self.ui.check_owner(root)
         require(top.pid == root.pid and top.thread == root.thread, 'CU_OWNER')
         self.ui.focus(root, top)
-        self.ui.send(root, top, 'ALT_S', self.budget)
+        self.ui.send(root, top, 'ALT_S', self.budget, closing=True)
         if fail_bind:
             self._bind_failure(workspace, root, control['current_release']['version'])
             return root
@@ -1539,7 +1561,7 @@ class Acceptance:
         require(self.ui.u.SetForegroundWindow(top.hwnd)
             or int(self.ui.u.GetForegroundWindow() or 0) == top.hwnd, 'CU_FOCUS')
         self.ui.deadline = time.monotonic() + 60
-        self.ui.send(owner, top, 'ALT_F4', self.budget)
+        self.ui.send(owner, top, 'ALT_F4', self.budget, closing=True)
         for item in group['browser_roots']:
             self.ui.wait(item, 0, seconds=120)
             self.ui.close_handle(item.handle)  # Release member references BEFORE Job accounting/APP wait.
