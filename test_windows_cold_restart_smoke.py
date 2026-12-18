@@ -342,6 +342,207 @@ class ColdRestartControlValidationTests(unittest.TestCase):
                 cold.ColdRestartSmokeError(code))['helper_safe_code'])
 
 
+        # Exercise the actual bounded browser-wait helper. All process/window
+        # methods below are inert adapters; the clock advances only on yield.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=secret'
+        class InertBrowser:
+            pid = 321
+            def __init__(self, events):
+                self.events = events
+            def create_time(self):
+                self.events.append('birth')
+                return 4.0
+
+        def browser_wait_schedule(schedule, failed_at=None, late_window=False, initial_count=0):
+            now, events = [0.0], []
+            browser = InertBrowser(events)
+            probe = cold._new_browser_wait_probe()
+            probe['iterations_entered_capped'] = initial_count
+            fault = OSError(poison)
+            def lookup(*args, observation=None):
+                self.assertEqual(args, ('PS', 'APP', 'EXE', 'CHROME', 'URL', 'DATA'))
+                self.assertIs(observation, probe)
+                events.append('lookup')
+                if failed_at == 'FIND_BROWSER':
+                    raise fault
+                value = schedule[min(events.count('lookup') - 1, len(schedule) - 1)]
+                if value == 'incomplete':
+                    observation['candidate_read_failed'] = True
+                    return None
+                return browser if value == 'browser' else None
+            def members(*args):
+                self.assertEqual(args, ('PS', browser, 4.0, 'CHROME'))
+                events.append('members')
+                if failed_at == 'MEMBERS':
+                    raise fault
+                return {321: 4.0}
+            def windows(*args):
+                self.assertEqual(args, ('PS', {321: 4.0}, 'CHROME'))
+                events.append('windows')
+                if failed_at == 'WINDOWS':
+                    raise fault
+                if late_window:
+                    now[0] = 31.0
+                return [(12345, 321)] if schedule[-1] == 'window' else []
+            def sleep(interval):
+                self.assertEqual(interval, .1)
+                events.append('sleep')
+                now[0] += 15.0
+            result = error = None
+            with patch.object(cold.time, 'monotonic', side_effect=lambda: now[0]), \
+                    patch.object(cold.time, 'sleep', side_effect=sleep), \
+                    patch.object(cold, '_browser', side_effect=lookup), \
+                    patch.object(cold, '_browser_members', side_effect=members), \
+                    patch.object(cold, '_windows', side_effect=windows):
+                try:
+                    result = cold._wait_browser_window(
+                        'PS', 'APP', 'EXE', 'CHROME', 'URL', 'DATA', probe)
+                except BaseException as caught:
+                    error = caught
+            cold.validate_browser_wait_probe(probe)
+            self.assertNotIn(poison, json.dumps(probe))
+            return result, error, probe, events, browser, fault
+
+        # A delayed positive requires the original yield, then exact returned
+        # member/window identities; none of the diagnostic flags grants success.
+        result, error, probe, events, browser, _ = browser_wait_schedule(
+            ['none', 'browser', 'window'])
+        self.assertIsNone(error)
+        self.assertEqual(result, (browser, 4.0, {321: 4.0}, [(12345, 321)]))
+        self.assertEqual(events, ['lookup', 'sleep', 'lookup', 'birth', 'members', 'windows'])
+        self.assertEqual(probe['iterations_entered_capped'], 2)
+        self.assertEqual(probe['last_entered_check'], 'FOUND')
+        self.assertEqual(probe['browser_lookup_return'], 'PROCESS')
+        self.assertFalse(probe['deadline_loop_ended'])
+
+        for schedule, expected, unreadable in (
+                (['none'], 'LOOKUP_RETURNED_NONE', False),
+                (['incomplete'], 'LOOKUP_INCOMPLETE', True),
+                (['browser'], 'WINDOWS_RETURNED_EMPTY', False),
+                (['browser', 'none'], 'LOOKUP_RETURNED_NONE', False),
+                (['incomplete', 'none'], 'LOOKUP_RETURNED_NONE', False)):
+            with self.subTest(browser_wait=schedule):
+                result, error, probe, events, _, _ = browser_wait_schedule(schedule)
+                self.assertIsNone(result)
+                self.assertIs(type(error), cold.ColdRestartSmokeError)
+                self.assertEqual(error.code, 'OWNED_DEDICATED_CHROME_WINDOW_REQUIRED')
+                self.assertEqual(probe['iterations_entered_capped'], 2)
+                self.assertEqual(probe['last_entered_check'], expected)
+                self.assertEqual(probe['candidate_read_failed'], unreadable)
+                self.assertTrue(probe['deadline_loop_ended'])
+                self.assertEqual(events.count('sleep'), 2)
+                if expected != 'WINDOWS_RETURNED_EMPTY':
+                    self.assertEqual(probe['browser_lookup_return'], 'NONE')
+                    self.assertIsNone(probe['observed_members'])
+                    self.assertIsNone(probe['observed_visible_windows'])
+                else:
+                    self.assertEqual(probe['observed_members'], 1)
+                    self.assertEqual(probe['observed_visible_windows'], 0)
+
+        for phase, expected_events in (
+                ('FIND_BROWSER', ['lookup']),
+                ('MEMBERS', ['lookup', 'birth', 'members']),
+                ('WINDOWS', ['lookup', 'birth', 'members', 'windows'])):
+            with self.subTest(incomplete_query=phase):
+                result, error, probe, events, _, fault = browser_wait_schedule(
+                    ['browser'], failed_at=phase)
+                self.assertIsNone(result)
+                self.assertIs(error, fault)
+                self.assertEqual(events, expected_events)
+                self.assertEqual(probe['last_entered_check'], phase)
+                self.assertFalse(probe['deadline_loop_ended'])
+                self.assertIsNone(probe['observed_visible_windows'])
+
+        # Preserve the old cooperative semantics: a window query entered in
+        # budget may return later. This does not assert a hard 30-second bound.
+        result, error, probe, _, _, _ = browser_wait_schedule(
+            ['browser', 'window'], late_window=True, initial_count=1000000)
+        self.assertIsNone(error)
+        self.assertIsNotNone(result)
+        self.assertEqual(probe['iterations_entered_capped'], 1000000)
+        self.assertFalse(probe['deadline_loop_ended'])
+
+        # Real _browser still skips only the original typed query exceptions.
+        # Its optional metadata marks that lookup incomplete without extra reads.
+        class Gone(Exception):
+            pass
+        class Denied(Exception):
+            pass
+        class Unreadable:
+            def __init__(self, error):
+                self.error, self.calls = error, []
+            def exe(self):
+                self.calls.append('exe')
+                raise self.error
+            def cmdline(self):
+                raise AssertionError('no command read after failed image read')
+            def create_time(self):
+                raise AssertionError('no birth read after failed image read')
+        for error_type in (Gone, Denied):
+            adapter = Unreadable(error_type(poison))
+            probe = cold._new_browser_wait_probe()
+            with patch.object(cold, '_family', return_value=[adapter]):
+                self.assertIsNone(cold._browser(
+                    SimpleNamespace(NoSuchProcess=Gone, AccessDenied=Denied),
+                    object(), image, image, url, directory, observation=probe))
+            self.assertEqual(adapter.calls, ['exe'])
+            self.assertTrue(probe['candidate_read_failed'])
+            self.assertNotIn(poison, json.dumps(probe))
+            # The old no-observer call remains compatible and makes the same read.
+            adapter.calls.clear()
+            with patch.object(cold, '_family', return_value=[adapter]):
+                self.assertIsNone(cold._browser(
+                    SimpleNamespace(NoSuchProcess=Gone, AccessDenied=Denied),
+                    object(), image, image, url, directory))
+            self.assertEqual(adapter.calls, ['exe'])
+
+        # Closed type/size/fixed-value validation never serializes unknown state.
+        for key, invalid in (
+                ('format', poison), ('context', poison),
+                ('iterations_entered_capped', True), ('iterations_entered_capped', -1),
+                ('iterations_entered_capped', 1000001),
+                ('last_entered_check', poison), ('browser_lookup_return', True),
+                ('browser_lookup_return', poison), ('candidate_read_failed', 1),
+                ('observed_members', True), ('observed_members', 129),
+                ('observed_visible_windows', True), ('observed_visible_windows', 33),
+                ('deadline_loop_ended', 1)):
+            value = cold._new_browser_wait_probe()
+            value[key] = invalid
+            with self.subTest(browser_probe_key=key, invalid_type=type(invalid).__name__), \
+                    self.assertRaisesRegex(cold.ColdRestartSmokeError, '^SAFE_RECEIPT_BOUND$'):
+                cold.validate_browser_wait_probe(value)
+        for value in (
+                dict(cold._new_browser_wait_probe(), extra=poison),
+                dict(cold._new_browser_wait_probe(), last_entered_check='FOUND'),
+                dict(cold._new_browser_wait_probe(), observed_members=1),
+                dict(cold._new_browser_wait_probe(), last_entered_check='WINDOWS_RETURNED_EMPTY')):
+            with self.assertRaisesRegex(cold.ColdRestartSmokeError, '^SAFE_RECEIPT_BOUND$'):
+                cold.validate_browser_wait_probe(value)
+        first, second = cold._new_browser_wait_probe(), cold._new_browser_wait_probe()
+        first.update(candidate_read_failed=True, iterations_entered_capped=12)
+        self.assertFalse(second['candidate_read_failed'])
+        self.assertEqual(second['iterations_entered_capped'], 0)
+        with patch.object(cold.os, 'environ', {'FICTIONAL_ONLY': 'inert'}), \
+                patch.object(cold, '_known_folder_failure_probe',
+                    side_effect=lambda: cold._new_known_folder_probe()), \
+                patch.object(cold, '_owned_log_failure_probe',
+                    side_effect=lambda unused: cold._new_log_probe()):
+            good = cold._readiness_failure_projection(
+                cold._new_readiness_probe(), None, {'FICTIONAL_ONLY': 'inert'},
+                browser_probe=second)
+            self.assertEqual(good['format'], 'stock-and-sleeve:normal-failure-probe:v3')
+            self.assertEqual(good['browser_wait'], second)
+            self.assertLessEqual(len(json.dumps(good, allow_nan=False).encode('utf-8')), 6144)
+            invalid = dict(second, private=poison)
+            adverse = cold._readiness_failure_projection(
+                cold._new_readiness_probe(), None, {'FICTIONAL_ONLY': 'inert'},
+                browser_probe=invalid)
+            self.assertIsNone(adverse['browser_wait'])
+            self.assertTrue(adverse['collection_failed'])
+            self.assertNotIn(poison, json.dumps(adverse))
+
     def test_control_diagnostic_projects_only_fixed_enums_without_exception_text_or_paths(self):
         poison = 'FICTIONAL_PRIVATE C:\\never-export\\profile ?token=fixture-private-value'
         known = cold.provision.FrozenCLISmokeError('NORMAL_OWNED_PATH_REQUIRED')
@@ -866,7 +1067,7 @@ if (@($TaskBadErrors).Count -eq 0) { throw 'REAL_PARSER_MUST_REJECT_MALFORMED_EX
                 patch.object(cold, '_owned_log_failure_probe', return_value=value):
             failure = cold._readiness_failure_projection(ready, profile, child_environment,
                 lifecycle=state, error=Denied(poison), ps=ps)
-        self.assertEqual(failure['format'], 'stock-and-sleeve:normal-failure-probe:v2')
+        self.assertEqual(failure['format'], 'stock-and-sleeve:normal-failure-probe:v3')
         self.assertEqual(failure['readiness'], expected_ready)
         self.assertEqual(ready, expected_ready)
         self.assertIsNone(failure['readiness']['exception_class'])

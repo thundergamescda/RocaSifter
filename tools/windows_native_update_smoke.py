@@ -59,13 +59,13 @@ HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
     'station_windows_shell.py': '812ef56cdcf0f5c817e16d497dd7ef97f65797c47142224c86b212f8ede4104f',
-    'tools/prepare_native_update_fixtures.py': '7437a4c863705203d315a36afe923d811705aa3496406e4c99915dd646a803dc',
+    'tools/prepare_native_update_fixtures.py': '3bceddb6153f2e3aa176371c1761ed31cc86a19d4307dcfcceee3b9a58f0e2a8',
     'station_browser.py': 'da21fc896df4feb3fb6ade7e1d388da4af44906871b3410b0dafced45c33b1a2',
-    'tools/windows_cold_restart_smoke.py': 'e9244058ca001392b6f25261f582d9c6f7c6d476da45b5f6bee6354b3f512672',
-    'tools/windows_native_installer_smoke.py': 'b047564cf99c7f63545725a3bd26cce6e7279a6dfb21443b2220fb080152f4e4',
+    'tools/windows_cold_restart_smoke.py': '82474b73b542e752981280b37ae016661e47e15600437b1db58333be7ff127b8',
+    'tools/windows_native_installer_smoke.py': 'ba966a454cdacc73ffc29fa385ebe2fba6ff436a215c95d932ae7af9b57d7954',
 }
 _HELPER_CACHE = None
-PREPARER_GO = 'd32c08ed7fd5ea6ae5300cc1dc0eb292b39015c350a840139ad6d2a40bed7de6'
+PREPARER_GO = 'b366ef9fa36e8097c6e5b96f461bf55fad440d8c9c6bec7c2313e29881eb912d'
 REQUEST_KEYS = frozenset(('format', 'sealed_manifest', 'sealed_manifest_sha256',
     'baseline_archive', 'baseline_archive_sha256', 'baseline_source_root',
     'baseline_acceptance', 'baseline_acceptance_sha256', 'provider_receipt',

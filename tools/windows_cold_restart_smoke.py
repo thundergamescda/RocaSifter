@@ -166,7 +166,7 @@ def _runtime_owner(ps, app, app_exe, record):
     return birth
 
 
-def _browser(ps, app, app_exe, chrome, url, data):
+def _browser(ps, app, app_exe, chrome, url, data, observation=None):
     for process in _family(ps, app, app_exe):
         try:
             if (Path(process.exe()).resolve(strict=True) == chrome
@@ -175,6 +175,8 @@ def _browser(ps, app, app_exe, chrome, url, data):
                 return process
         except (ps.NoSuchProcess, ps.AccessDenied):
             # Unreadable descendants are not adopted, closed or called absent.
+            if observation is not None:
+                observation['candidate_read_failed'] = True
             continue
     return None
 
@@ -714,10 +716,84 @@ def _owned_log_failure_probe(profile):
     return validate_log_probe(value)
 
 
-def _readiness_failure_projection(probe, profile, app_environment, lifecycle=None, error=None, ps=None):
+BROWSER_WAIT_PROBE_FORMAT = 'stock-and-sleeve:normal-browser-wait-probe:v1'
+BROWSER_WAIT_PROBE_CONTEXT = 'LATEST_HELPER_RETURNS_NOT_ABSENCE_CURRENT_STATE_CAUSE_OR_CENSUS'
+BROWSER_WAIT_PROBE_CHECKS = frozenset((
+    'NOT_ENTERED', 'FIND_BROWSER', 'MEMBERS', 'WINDOWS',
+    'LOOKUP_RETURNED_NONE', 'WINDOWS_RETURNED_EMPTY', 'FOUND', 'LOOKUP_INCOMPLETE'))
+
+
+def _new_browser_wait_probe():
+    return {'format': BROWSER_WAIT_PROBE_FORMAT,
+        'context': BROWSER_WAIT_PROBE_CONTEXT, 'iterations_entered_capped': 0,
+        'last_entered_check': 'NOT_ENTERED', 'browser_lookup_return': None, 'candidate_read_failed': False,
+        'observed_members': None, 'observed_visible_windows': None,
+        'deadline_loop_ended': False}
+
+
+def validate_browser_wait_probe(value):
+    require(type(value) is dict and set(value) == set(_new_browser_wait_probe())
+        and value['format'] == BROWSER_WAIT_PROBE_FORMAT
+        and value['context'] == BROWSER_WAIT_PROBE_CONTEXT
+        and type(value['iterations_entered_capped']) is int
+        and 0 <= value['iterations_entered_capped'] <= 1000000
+        and type(value['last_entered_check']) is str
+        and value['last_entered_check'] in BROWSER_WAIT_PROBE_CHECKS
+        and (value['browser_lookup_return'] is None or type(value['browser_lookup_return']) is str and value['browser_lookup_return'] in ('NONE', 'PROCESS'))
+        and (value['observed_members'] is None or
+             type(value['observed_members']) is int and 0 <= value['observed_members'] <= 128)
+        and (value['observed_visible_windows'] is None or
+             type(value['observed_visible_windows']) is int and 0 <= value['observed_visible_windows'] <= 32)
+        and type(value['deadline_loop_ended']) is bool and type(value['candidate_read_failed']) is bool,
+        'SAFE_RECEIPT_BOUND')
+    if value['browser_lookup_return'] != 'PROCESS':
+        require(value['observed_members'] is None
+            and value['observed_visible_windows'] is None, 'SAFE_RECEIPT_BOUND')
+    if value['last_entered_check'] == 'FOUND':
+        require(value['browser_lookup_return'] == 'PROCESS'
+            and value['observed_members'] is not None and value['observed_members'] > 0
+            and value['observed_visible_windows'] is not None and value['observed_visible_windows'] > 0
+            and value['deadline_loop_ended'] is False, 'SAFE_RECEIPT_BOUND')
+    if value['last_entered_check'] == 'WINDOWS_RETURNED_EMPTY':
+        require(value['browser_lookup_return'] == 'PROCESS'
+            and value['observed_visible_windows'] == 0, 'SAFE_RECEIPT_BOUND')
+    return value
+
+
+def _wait_browser_window(ps, app, app_exe, chrome, url, data, probe):
+    # The original ownership queries, 30-second loop and 0.1-second yield.
+    # Only metadata from those SAME calls is recorded; no extra native read.
+    deadline = time.monotonic() + 30
+    browser = browser_birth = None
+    members, windows = {}, []
+    while time.monotonic() < deadline:
+        probe.update(browser_lookup_return=None, candidate_read_failed=False, observed_members=None,
+            observed_visible_windows=None, last_entered_check='FIND_BROWSER')
+        probe['iterations_entered_capped'] = min(probe['iterations_entered_capped'] + 1, 1000000)
+        browser = _browser(ps, app, app_exe, chrome, url, data, observation=probe)
+        probe['browser_lookup_return'] = 'PROCESS' if browser is not None else 'NONE'
+        if browser is not None:
+            browser_birth = browser.create_time()
+            probe['last_entered_check'] = 'MEMBERS'
+            members = _browser_members(ps, browser, browser_birth, chrome)
+            probe['observed_members'] = len(members)
+            probe['last_entered_check'] = 'WINDOWS'
+            windows = _windows(ps, members, chrome)
+            probe['observed_visible_windows'] = len(windows)
+            if windows:
+                probe['last_entered_check'] = 'FOUND'
+                return browser, browser_birth, members, windows
+            probe['last_entered_check'] = 'WINDOWS_RETURNED_EMPTY'
+        else:
+            probe['last_entered_check'] = 'LOOKUP_INCOMPLETE' if probe['candidate_read_failed'] else 'LOOKUP_RETURNED_NONE'
+        time.sleep(.1)
+    probe['deadline_loop_ended'] = True
+    raise ColdRestartSmokeError('OWNED_DEDICATED_CHROME_WINDOW_REQUIRED')
+
+def _readiness_failure_projection(probe, profile, app_environment, lifecycle=None, error=None, ps=None, browser_probe=None):
     # Secondary collection cannot replace the primary failure or promote PASS.
-    value = {'format': 'stock-and-sleeve:normal-failure-probe:v2',
-        'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None,
+    value = {'format': 'stock-and-sleeve:normal-failure-probe:v3',
+        'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None, 'browser_wait': None,
         'known_folder_environment': None, 'environment_restore_failed': False,
         'collection_failed': False}
     try:
@@ -726,6 +802,11 @@ def _readiness_failure_projection(probe, profile, app_environment, lifecycle=Non
         value['collection_failed'] = True
     try:
         value['lifecycle'] = _lifecycle_projection(lifecycle, error, ps)
+    except BaseException:
+        value['collection_failed'] = True
+    try:
+        if browser_probe is not None:
+            value['browser_wait'] = dict(validate_browser_wait_probe(browser_probe))
     except BaseException:
         value['collection_failed'] = True
     # This quiescent control process temporarily uses the EXACT existing child
@@ -757,8 +838,8 @@ def _readiness_failure_projection(probe, profile, app_environment, lifecycle=Non
         require(len(json.dumps(value, allow_nan=False).encode('utf-8')) <= 6144,
                 'SAFE_RECEIPT_BOUND')
     except BaseException:
-        value = {'format': 'stock-and-sleeve:normal-failure-probe:v2',
-            'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None,
+        value = {'format': 'stock-and-sleeve:normal-failure-probe:v3',
+            'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None, 'browser_wait': None,
             'known_folder_environment': None,
             'environment_restore_failed': value['environment_restore_failed'],
             'collection_failed': True}
@@ -779,6 +860,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
     process = app = record = browser = None
     probe = None
     lifecycle = None
+    browser_probe = None
     runtime_path = None
     ps = None
     chrome = exe = None
@@ -861,6 +943,7 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
         for cycle in range(2):
             probe = None
             lifecycle = _new_lifecycle_state()
+            browser_probe = _new_browser_wait_probe()
             row = {'cycle': cycle + 1, 'successful': False, 'started': time.monotonic()}
             receipt['cycles'].append(row)
             require(not os.path.lexists(runtime_path), 'COLD_START_RUNTIME_MUST_BE_ABSENT')
@@ -889,23 +972,12 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
             require(status == 200, 'LOCAL_SETUP_HTTP200_REQUIRED')
             validate_signed_out_readiness(provision._json(auth_raw), provision._json(setup_raw), expected_context)
             row.update(actual_signed_out_local_setup=True, commerce_ready=False)
-            deadline = time.monotonic() + 30
-            members = {}
             url = 'http://127.0.0.1:' + str(port)
-            while time.monotonic() < deadline:
-                browser = _browser(ps, app, exe, chrome, url, plan.data_directory)
-                if browser is not None:
-                    browser_birth = browser.create_time()
-                    members = _browser_members(ps, browser, browser_birth, chrome)
-                    windows = _windows(ps, members, chrome)
-                    if windows:
-                        row.update(browser_main_pid=browser.pid, browser_main_birth=browser_birth,
-                            observed_owned_browser_members=len(members),
-                            owned_native_visible_style_windows=len(windows))
-                        break
-                time.sleep(.1)
-            require(browser is not None and row.get('owned_native_visible_style_windows', 0) > 0,
-                    'OWNED_DEDICATED_CHROME_WINDOW_REQUIRED')
+            browser, browser_birth, members, windows = _wait_browser_window(
+                ps, app, exe, chrome, url, plan.data_directory, browser_probe)
+            row.update(browser_main_pid=browser.pid, browser_main_birth=browser_birth,
+                observed_owned_browser_members=len(members),
+                owned_native_visible_style_windows=len(windows))
             _lifecycle_phase(lifecycle, 'APP_SHUTDOWN')
             _shutdown(ps, process, app, exe, record, runtime_path)
             row.update(shutdown_http202=True, original_app_returncode=process.returncode,
@@ -940,11 +1012,11 @@ def run_cold_restart_smoke(executable, full_program_hashes, build_id, profile_pa
                 if probe['last_entered_check'] != 'PASS' and probe['exception_class'] is None:
                     probe['exception_class'] = _probe_exception(error)
                 receipt['failure_probe'] = _readiness_failure_projection(probe, profile, environment,
-                    lifecycle=lifecycle, error=error, ps=ps)
+                    lifecycle=lifecycle, error=error, ps=ps, browser_probe=browser_probe)
             except BaseException:
                 receipt['failure_probe'] = {
-                    'format': 'stock-and-sleeve:normal-failure-probe:v2',
-                    'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None,
+                    'format': 'stock-and-sleeve:normal-failure-probe:v3',
+                    'readiness': None, 'known_folders': None, 'owned_log': None, 'lifecycle': None, 'browser_wait': None,
                     'known_folder_environment': None, 'environment_restore_failed': False,
                     'collection_failed': True}
         if ps is not None and process is not None and app is not None and record is not None:
