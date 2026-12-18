@@ -1028,7 +1028,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 return self
             def iterdir(self):
                 return [SimpleNamespace(name='created')]
-        runner = object.__new__(smoke.ScenarioRunner)
+        runner = object.__new__(smoke.Acceptance)
         runner.workspaces, runner.request_raw = [], b'inert closed request'
         runner.staged = {'A': ({}, b'{}', b'{}', Path('owned.exe'))}
         runner.folders = SimpleNamespace(desktop=InertPath(), programs=InertPath(),
@@ -1061,7 +1061,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
 
         # The chooser's existing Start mnemonic also destroys its original
         # top. Its next same-original failure/runtime path remains mandatory.
-        runner = object.__new__(smoke.ScenarioRunner)
+        runner = object.__new__(smoke.Acceptance)
         selected = Path('owned-runtime.exe')
         chooser = control(ROOT, 'Stock & Sleeve workspace', 'TkTopLevel', parent=0)
         current_control = {'current_release': {'build_id': 'build-A', 'version': '1'}}
@@ -1090,7 +1090,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
 
         # Browser dismissal must still wait every retained original root;
         # failure cannot set closed_browser or release unproved handles.
-        runner = object.__new__(smoke.ScenarioRunner)
+        runner = object.__new__(smoke.Acceptance)
         browser_root = smoke.OriginalOwner(88, PID, 133000000000000000,
             {'path': 'chrome.exe', 'bytes': 128, 'sha256': IMAGE}, thread=THREAD)
         browser_top = control(ROOT, 'inert owned Chrome', 'Chrome_WidgetWin_1', parent=0)
