@@ -1,4 +1,4 @@
-"""HELD Windows362 source QA draft: current R16 300 baseline plus34 preparer and28 actor contracts; final pins/reviews/scope remain pending."""
+"""HELD Windows363 source QA draft: current R16 300 baseline plus34 preparer and29 actor contracts; final pins/reviews/scope remain pending."""
 import hashlib
 import importlib.metadata
 import json
@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-ROOT_ADMISSION = {'source_review_sha256': '2721df9230ce16c604bea31e1cbb240dfbb7f7ff66fd81f691b6eebbcb83a45a', 'root_scope_sha256': 'a8912e228b232e7e9066111524a5d7254b3bb57cec3cf857e55fd978a625eeaf'}
+ROOT_ADMISSION = {'source_review_sha256': '2a5316801f6ce3b7e1013d018499f17a6b85a94601d8e4670d82ae9db9ff9e35', 'root_scope_sha256': '4f7ed9dee2bfefc40e4033026d0c3cee4a1aae1b748c1bdbed608bcf67ec5f8e'}
 BOOTSTRAP_SOURCE_REVIEW_SHA256 = 'c434de58077a7b99d274900778fad2db0db35a107065725d6d5812d426ee76ec'
 BOOTSTRAP_PIP = {'version': '26.2.2', 'filename': 'pip-26.2.2-py3-none-any.whl',
                  'bytes': 1819850, 'sha256': 'fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70'}
@@ -939,7 +939,7 @@ def main():
               'standard_user_desktop_icon_installer_signing_production_acceptance': False,
               'complete_process_census': False,
               'resource_cleanup_claim': 'NOT_OBSERVED; owned work preserved',
-              'remaining_limits': '362 selected source QA cases comprise the exact current R16 300 baseline plus34 preparer and28 actor source contracts in19 groups. The complete baseline keeps all strict 23 wrapper,20 typed PowerShell, genuine CLI/normal/native diagnostics and PASS oracles. QA adds2 source wrappers plus1 pipeline wrapper, then4 nested original A/B builder/packager producers; total26 outer wrappers and4 nested producers. All CU00-CU07 are explicitly selected, including the owned-loopback bind-refusal fault before first B admission. Whole-job installations are baseline1 plus actor4, with20 actual direct links; initializers remain source-attested unless separately exported. Two real versioned copied-source builds use only known-public QA fixture trust; production EMPTY policy remains disabled. Exact source pins, same-job baseline receipts, compiled maps, owned processes/windows/listeners, no restart and profile preservation remain required. The workflow180-minute deadline is adverse, not a sum-of-maxima completion guarantee or global cleanup claim. No production signing, live customer/provider, printer/scanner, store-PC, tax/legal or release acceptance transfers.'}
+              'remaining_limits': '363 selected source QA cases comprise the exact current R16 300 baseline plus34 preparer and29 actor source contracts in19 groups. The complete baseline keeps all strict 23 wrapper,20 typed PowerShell, genuine CLI/normal/native diagnostics and PASS oracles. QA adds2 source wrappers plus1 pipeline wrapper, then4 nested original A/B builder/packager producers; total26 outer wrappers and4 nested producers. All CU00-CU07 are explicitly selected, including the owned-loopback bind-refusal fault before first B admission. Whole-job installations are baseline1 plus actor4, with20 actual direct links; initializers remain source-attested unless separately exported. Two real versioned copied-source builds use only known-public QA fixture trust; production EMPTY policy remains disabled. Exact source pins, same-job baseline receipts, compiled maps, owned processes/windows/listeners, no restart and profile preservation remain required. The workflow180-minute deadline is adverse, not a sum-of-maxima completion guarantee or global cleanup claim. No production signing, live customer/provider, printer/scanner, store-PC, tax/legal or release acceptance transfers.'}
     try:
         execute(work, evidence, package, report)
     except BaseException as error:
@@ -959,8 +959,8 @@ QA_SOURCE_BUNDLE_SHA256 = 'daa549cc8a995e2f57c34ddd2ea94587509dfd786aac15dec0b67
 QA_SOURCE_PINS = {
     'tools/prepare_native_update_fixtures.py': '7437a4c863705203d315a36afe923d811705aa3496406e4c99915dd646a803dc',
     'test_prepare_native_update_fixtures.py': '09fa94e48810571d2eff673d490bf400b63548036f4d66dd3f1f03092ecc87ba',
-    'tools/windows_native_update_smoke.py': '78b6c5ff7a530146a710e56669f402dc35b1fbbeed931d70dfdd0d7e680a41ec',
-    'test_windows_native_update_smoke.py': 'b74a8f17d4520bf2171e1c1c7f1c2273c8e00c5e6df3eee1bdcc4d8bf4dfbeee',
+    'tools/windows_native_update_smoke.py': '88032a45bab50e96a0e48b550bbdc4135f12a7e2de208851e791b351249c1002',
+    'test_windows_native_update_smoke.py': '600eb2fd0e572e6481f0904df66c9cb3a78a4ed1bf5b8e69940e6d0466fb0241',
     'tools/windows_compiled_update_pipeline.py': 'd42ccdd5e5bfcb90a0e5210c3eb7f056c6eb1bd6afed4953a292e2ba23f51676',
 }
 QA_PREPARER_TEST_IDS = (
@@ -1007,6 +1007,7 @@ QA_ACTOR_TEST_IDS = (
     'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_closed_json_rejects_nested_duplicates_nonfinite_and_invalid_bytes',
     'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_consent_traverses_to_exact_yes_or_no_without_blind_enter',
     'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_control_dto_is_frozen_and_foreign_owner_thread_root_are_refused',
+    'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_default_off_requires_original_empty_transaction_store',
     'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_exact_error_classification_ignores_hostile_exception_metaclass',
     'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_file_edit_requires_named_label_and_actual_combo_parent',
     'test_windows_native_update_smoke.NativeUpdateActorPureTests.test_file_pin_drift_before_or_after_typing_never_submits',

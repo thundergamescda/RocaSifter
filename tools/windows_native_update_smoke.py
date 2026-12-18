@@ -50,6 +50,8 @@ READY_TITLE = 'Stock & Sleeve Setup - Choose workspace'
 DONE_TITLE = 'Stock & Sleeve Setup - Installed'
 ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_CHANGED', 'CU_BOUND', 'CU_OWNER', 'CU_FOCUS', 'CU_TEXT', 'CU_PROVIDER',
+    'CU_FINAL_OWNER_RECORD', 'CU_FINAL_OWNER_PID', 'CU_FINAL_OWNER_BIRTH',
+    'CU_FINAL_OWNER_IMAGE', 'CU_FINAL_OWNER_FILE', 'CU_FINAL_OWNER_EXIT',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
     'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED',
     'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER', 'CU_TEXT_NOT_READY'))
@@ -543,11 +545,18 @@ class NativeIO:
         return None if code.value == 259 else int(code.value)
 
     def check_owner(self, owner):
-        require(type(owner) is OriginalOwner and owner.handle in self.handles
-            and self.k.GetProcessId(owner.handle) == owner.pid
-            and self.birth(owner.handle) == owner.created
-            and str(self.image(owner.handle)) == owner.image_pin['path']
-            and file_pin(Path(owner.image_pin['path'])) == owner.image_pin, 'CU_OWNER')
+        # Fixed observation location only; acceptance and call order are unchanged.
+        self._owner_phase = 'RECORD'
+        require(type(owner) is OriginalOwner and owner.handle in self.handles, 'CU_OWNER')
+        self._owner_phase = 'PID'
+        require(self.k.GetProcessId(owner.handle) == owner.pid, 'CU_OWNER')
+        self._owner_phase = 'BIRTH'
+        require(self.birth(owner.handle) == owner.created, 'CU_OWNER')
+        self._owner_phase = 'IMAGE'
+        require(str(self.image(owner.handle)) == owner.image_pin['path'], 'CU_OWNER')
+        self._owner_phase = 'FILE'
+        require(file_pin(Path(owner.image_pin['path'])) == owner.image_pin, 'CU_OWNER')
+        self._owner_phase = None
 
     def launch(self, executable, arguments, environment, budget):
         require(type(arguments) is tuple and arguments in (('--install',),)
@@ -1007,6 +1016,35 @@ def _check_snapshot(root, expected):
     require(_snapshot(root) == expected, 'CU_PROFILE')
 
 
+def _empty_transaction_store(workspace, expected=None):
+    """Bookend the provisioned empty store; never create, repair, or adopt it."""
+    root = workspace.installation.profile / 'native-update-transactions'
+    installer = _helpers()[0]
+
+    def view(info):
+        birth = getattr(info, 'st_birthtime_ns', None)
+        require(stat.S_ISDIR(info.st_mode) and type(info.st_ino) is int and info.st_ino != 0
+            and not getattr(info, 'st_reparse_tag', 0)
+            and not (getattr(info, 'st_file_attributes', 0) & 0x400)
+            and (os.name != 'nt' or type(birth) is int and birth > 0), 'CU_CHANGED')
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns, birth)
+
+    try:
+        installer._ancestors(root)
+        before = view(installer._normal(root, directory=True))
+        with os.scandir(root) as entries:
+            require(next(entries, None) is None, 'CU_CHANGED')
+        installer._ancestors(root)
+        after = view(installer._normal(root, directory=True))
+        require(before == after and (expected is None or after == expected), 'CU_CHANGED')
+        return after
+    except ActorError:
+        raise
+    except Exception:
+        raise ActorError('CU_CHANGED') from None
+
+
 @dataclass
 class Workspace:
     origin: object
@@ -1407,15 +1445,15 @@ class Acceptance:
         before = _snapshot(workspace.installation.profile)
         links = _four_links(workspace, workspace.installation.program)
         control_raw = read_file(workspace.installation.profile / 'active-release.json', 32768)
-        require(not os.path.lexists(workspace.installation.profile / 'native-update-transactions'), 'CU_CHANGED')
+        transaction_store = _empty_transaction_store(workspace)
         owner = self.update_entry(workspace)
         self.keyboard.acknowledge(owner, 'UNAVAILABLE')
         self.ui.wait(owner, 2)
         require(not os.path.lexists(workspace.installation.profile / 'station_data/runtime.json')
             and not os.path.lexists(workspace.installation.profile / 'station_data/native-browser-owner.json')
-            and not os.path.lexists(workspace.installation.profile / 'native-update-transactions')
             and read_file(workspace.installation.profile / 'active-release.json', 32768) == control_raw,
             'CU_CHANGED')
+        _empty_transaction_store(workspace, transaction_store)
         _check_snapshot(workspace.installation.profile, before)
         _four_links(workspace, workspace.installation.program, exact=links)
         self.protect(workspace)
@@ -1899,11 +1937,25 @@ class Acceptance:
         errors, remaining = [], 0
         if self.ui is not None:
             for unused_role, owner in self.owners:
+                phase = None
                 try:
+                    self.ui._owner_phase = None  # Never reuse another owner's observation.
                     self.ui.check_owner(owner)
+                    phase = 'EXIT'
                     if self.ui.exitcode(owner.handle) is None:
                         remaining += 1
                 except BaseException as error:
+                    if phase != 'EXIT':
+                        try:
+                            phase = getattr(self.ui, '_owner_phase', None)
+                        except BaseException:
+                            phase = None
+                    if type(error) is ActorError and error.code == 'CU_OWNER' and type(phase) is str:
+                        code = {'RECORD': 'CU_FINAL_OWNER_RECORD', 'PID': 'CU_FINAL_OWNER_PID',
+                            'BIRTH': 'CU_FINAL_OWNER_BIRTH', 'IMAGE': 'CU_FINAL_OWNER_IMAGE',
+                            'FILE': 'CU_FINAL_OWNER_FILE', 'EXIT': 'CU_FINAL_OWNER_EXIT'}.get(phase)
+                        if code is not None:
+                            error = ActorError(code)
                     errors.append(error)
                     remaining += 1
             if self.owned_fault is not None:

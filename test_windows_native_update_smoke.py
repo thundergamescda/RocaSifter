@@ -1,6 +1,6 @@
 """Pure QA-actor unit source; all cases are UNRUN.
 
-The real helper is exercised through inert DTOs and explicit UI/file-pin mocks.
+Real helper paths use inert DTOs, explicit UI/file-pin mocks, and owned temporary filesystem fixtures.
 No constructor loads Win32, no process/browser/COM is launched, and no product
 updater/installer handler is invoked by these tests. Native provider acceptance
 remains a separate managed Windows cohort.
@@ -1184,6 +1184,103 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         process.wait.assert_not_called()
         process.kill.assert_not_called()
 
+
+        # Same ownership predicates and direct CU_OWNER result, with bounded
+        # finalization-only observation codes. No native constructor is used.
+        def diag_setup():
+            diag_pin = {'path': 'owned-qa.exe', 'bytes': 1, 'sha256': IMAGE,
+                'device': 1, 'inode': 2, 'mtime_ns': 3}
+            diag_ui = object.__new__(smoke.NativeIO)
+            diag_ui.handles = {77}
+            diag_ui.k = SimpleNamespace(GetProcessId=Mock(return_value=PID))
+            diag_ui.birth = Mock(return_value=71)
+            diag_ui.image = Mock(return_value=Path('owned-qa.exe'))
+            diag_ui.exitcode = Mock(return_value=0)
+            diag_ui.close = Mock()
+            diag_ui.effects = []
+            diag_ui.text_reads = 0
+            diag_owner = smoke.OriginalOwner(77, PID, 71, diag_pin)
+            diag_context = object.__new__(smoke.Acceptance)
+            diag_context.ui = diag_ui
+            diag_context.owners = [('INSTALLER', diag_owner)]
+            diag_context.owned_fault = None
+            diag_context.receipt = smoke.receipt_template(IMAGE, False)
+            diag_context.budget = SimpleNamespace(entries=1, total=4)
+            return diag_context, diag_ui, diag_owner, diag_pin
+
+        for diag_stage in ('RECORD', 'PID', 'BIRTH', 'IMAGE', 'FILE'):
+            with self.subTest(final_owner_phase=diag_stage):
+                diag_context, diag_ui, diag_owner, diag_pin = diag_setup()
+                with patch.object(smoke, 'file_pin', return_value=diag_pin) as diag_file:
+                    if diag_stage == 'RECORD':
+                        diag_ui.handles.clear()
+                    elif diag_stage == 'PID':
+                        diag_ui.k.GetProcessId.return_value = PID + 1
+                    elif diag_stage == 'BIRTH':
+                        diag_ui.birth.side_effect = smoke.ActorError('CU_OWNER')
+                    elif diag_stage == 'IMAGE':
+                        diag_ui.image.side_effect = smoke.ActorError('CU_OWNER')
+                    else:
+                        diag_file.return_value = dict(diag_pin, mtime_ns=4)
+                    self.assert_code('CU_OWNER', lambda: diag_ui.check_owner(diag_owner))
+                    self.assertEqual(diag_ui._owner_phase, diag_stage)
+                    diag_errors = diag_context.finalize()
+                self.assertEqual([smoke.failure_code(error) for error in diag_errors],
+                    ['CU_FINAL_OWNER_' + diag_stage])
+                self.assertEqual(diag_context.receipt['cleanup']['remaining_original_roots'], 1)
+                diag_ui.exitcode.assert_not_called()
+                diag_ui.close.assert_called_once()
+                if diag_stage in ('RECORD', 'PID'):
+                    diag_ui.birth.assert_not_called()
+                if diag_stage in ('RECORD', 'PID', 'BIRTH'):
+                    diag_ui.image.assert_not_called()
+
+        diag_context, diag_ui, diag_owner, diag_pin = diag_setup()
+        diag_ui.exitcode.side_effect = smoke.ActorError('CU_OWNER')
+        with patch.object(smoke, 'file_pin', return_value=diag_pin):
+            diag_errors = diag_context.finalize()
+        self.assertEqual([smoke.failure_code(error) for error in diag_errors], ['CU_FINAL_OWNER_EXIT'])
+        self.assertEqual(diag_context.receipt['cleanup']['remaining_original_roots'], 1)
+
+        diag_context, diag_ui, diag_owner, diag_pin = diag_setup()
+        diag_primary = smoke.ActorError('CU_CHANGED')
+        with patch.object(smoke, 'file_pin', side_effect=diag_primary):
+            diag_errors = diag_context.finalize()
+        self.assertIs(diag_errors[0], diag_primary)
+        self.assertEqual(smoke.failure_code(diag_errors[0]), 'CU_CHANGED')
+
+        diag_context, diag_ui, diag_owner, diag_pin = diag_setup()
+        diag_ui.close.side_effect = smoke.ActorError('CU_OWNER')
+        with patch.object(smoke, 'file_pin', return_value=diag_pin):
+            diag_errors = diag_context.finalize()
+        self.assertEqual([smoke.failure_code(error) for error in diag_errors], ['CU_OWNER'])
+
+        diag_context, diag_ui, diag_owner, diag_pin = diag_setup()
+        diag_context.owners.append(('UPDATE', smoke.OriginalOwner(78, PID + 1, 72, diag_pin)))
+        diag_calls = []
+        def diag_probe(unused_owner):
+            diag_calls.append(unused_owner)
+            if len(diag_calls) == 1:
+                diag_ui._owner_phase = 'BIRTH'
+            raise smoke.ActorError('CU_OWNER')
+        diag_ui.check_owner = diag_probe
+        diag_errors = diag_context.finalize()
+        self.assertEqual([smoke.failure_code(error) for error in diag_errors],
+            ['CU_FINAL_OWNER_BIRTH', 'CU_OWNER'])
+        self.assertEqual(diag_context.receipt['cleanup']['remaining_original_roots'], 2)
+
+        class DiagForeignPhase(str):
+            def __hash__(self):
+                raise AssertionError('incoming phase hash must not run')
+            def __eq__(self, unused):
+                raise AssertionError('incoming phase equality must not run')
+        diag_context, diag_ui, diag_owner, diag_pin = diag_setup()
+        def diag_foreign_phase(unused_owner):
+            diag_ui._owner_phase = DiagForeignPhase('BIRTH')
+            raise smoke.ActorError('CU_OWNER')
+        diag_ui.check_owner = diag_foreign_phase
+        diag_errors = diag_context.finalize()
+        self.assertEqual([smoke.failure_code(error) for error in diag_errors], ['CU_OWNER'])
     def test_request_is_closed_typed_and_lexical_without_reading_files(self):
         request = request_value()
         with patch.object(smoke, 'Path', PureWindowsPath), \
@@ -1331,6 +1428,150 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             with self.subTest(mutate=mutate):
                 self.assert_code('CU_RECEIPT', lambda: smoke.validate_public_receipt(changed, require_pass=True))
 
+
+    def test_default_off_requires_original_empty_transaction_store(self):
+        import tempfile
+        import station_installer as installer
+
+        with tempfile.TemporaryDirectory() as temporary:
+            profile = Path(temporary) / 'profile'
+            profile.mkdir()
+            (profile / 'persistent.txt').write_bytes(b'preserve')
+            (profile / 'active-release.json').write_bytes(b'{}')
+            store = profile / 'native-update-transactions'
+            store.mkdir()
+            workspace = SimpleNamespace(installation=SimpleNamespace(
+                profile=profile, program=Path(temporary) / 'program.exe'))
+            owner = object()
+
+            def runner():
+                value = object.__new__(smoke.Acceptance)
+                value.ui = SimpleNamespace(wait=Mock(return_value=2))
+                value.keyboard = SimpleNamespace(acknowledge=Mock())
+                value.update_entry = Mock(return_value=owner)
+                value.protect = Mock()
+                value.resource_bound = Mock()
+                return value
+
+            fields = ('st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size',
+                'st_mtime_ns', 'st_ctime_ns', 'st_birthtime_ns',
+                'st_file_attributes', 'st_reparse_tag')
+
+            def changed_view(info, **changes):
+                values = {name: getattr(info, name, None if name == 'st_birthtime_ns' else 0)
+                    for name in fields}
+                values.update(changes)
+                return SimpleNamespace(**values)
+
+            with patch.object(smoke, '_helpers', return_value=(installer,)), \
+                    patch.object(smoke, '_four_links', return_value=('original-links',)) as links:
+                before = smoke._empty_transaction_store(workspace)
+                value = runner()
+                value.unavailable(workspace)
+                self.assertEqual(smoke._empty_transaction_store(workspace), before)
+                value.update_entry.assert_called_once_with(workspace)
+                value.keyboard.acknowledge.assert_called_once_with(owner, 'UNAVAILABLE')
+                value.ui.wait.assert_called_once_with(owner, 2)
+                value.protect.assert_called_once_with(workspace)
+                links.assert_has_calls([call(workspace, workspace.installation.program),
+                    call(workspace, workspace.installation.program, exact=('original-links',))])
+                self.assertTrue(store.is_dir())
+
+                for kind in ('file', 'transaction'):
+                    with self.subTest(nonempty=kind):
+                        child = store / ('a' * 32)
+                        if kind == 'file':
+                            child.write_bytes(b'unexpected')
+                        else:
+                            child.mkdir()
+                            (child / 'intent.json').write_bytes(b'{}')
+                        value = runner()
+                        self.assert_code('CU_CHANGED', lambda: value.unavailable(workspace))
+                        value.update_entry.assert_not_called()
+                        value.ui.wait.assert_not_called()
+                        if kind == 'file':
+                            child.unlink()
+                        else:
+                            (child / 'intent.json').unlink()
+                            child.rmdir()
+
+                for kind in ('missing', 'file'):
+                    with self.subTest(invalid_store=kind):
+                        store.rmdir()
+                        if kind == 'file':
+                            store.write_bytes(b'not a directory')
+                        value = runner()
+                        self.assert_code('CU_CHANGED', lambda: value.unavailable(workspace))
+                        value.update_entry.assert_not_called()
+                        if kind == 'file':
+                            store.unlink()
+                        store.mkdir()
+
+                value = runner()
+                late = store / ('b' * 32)
+                def create_transaction(*unused):
+                    late.mkdir()
+                    (late / 'intent.json').write_bytes(b'{}')
+                value.keyboard.acknowledge.side_effect = create_transaction
+                self.assert_code('CU_CHANGED', lambda: value.unavailable(workspace))
+                value.update_entry.assert_called_once_with(workspace)
+                value.ui.wait.assert_called_once_with(owner, 2)
+                value.protect.assert_not_called()
+                (late / 'intent.json').unlink()
+                late.rmdir()
+
+                with patch.object(smoke.os, 'scandir', side_effect=OSError('private filesystem detail')):
+                    self.assert_code('CU_CHANGED', lambda: smoke._empty_transaction_store(workspace))
+
+                real_normal = installer._normal
+                for field in fields[:8]:
+                    with self.subTest(bookend_drift=field):
+                        calls = []
+                        def normal(path, *, directory=None):
+                            info = real_normal(path, directory=directory)
+                            if path == store and directory is True:
+                                calls.append(info)
+                                if len(calls) == 2:
+                                    old = getattr(info, field, None)
+                                    new = ((old ^ 0o100) if field == 'st_mode'
+                                        else 1 if old is None else old + 1)
+                                    return changed_view(info, **{field: new})
+                            return info
+                        value = runner()
+                        with patch.object(installer, '_normal', side_effect=normal):
+                            self.assert_code('CU_CHANGED', lambda: value.unavailable(workspace))
+                        value.update_entry.assert_not_called()
+                        self.assertEqual(len(calls), 2)
+
+                invalid_views = [{'st_ino': 0},
+                    {'st_reparse_tag': 0x9000001a, 'st_file_attributes': 0x400}]
+                if smoke.os.name == 'nt':
+                    invalid_views.append({'st_birthtime_ns': None})
+                for changes in invalid_views:
+                    with self.subTest(unavailable_identity=changes):
+                        def invalid(path, *, directory=None):
+                            info = real_normal(path, directory=directory)
+                            return changed_view(info, **changes) if path == store and directory is True else info
+                        value = runner()
+                        with patch.object(installer, '_normal', side_effect=invalid):
+                            self.assert_code('CU_CHANGED', lambda: value.unavailable(workspace))
+                        value.update_entry.assert_not_called()
+
+                calls = []
+                def replaced(path, *, directory=None):
+                    info = real_normal(path, directory=directory)
+                    if path == store and directory is True:
+                        calls.append(info)
+                        if len(calls) > 2:
+                            return changed_view(info, st_ino=info.st_ino + 1)
+                    return info
+                value = runner()
+                with patch.object(installer, '_normal', side_effect=replaced):
+                    self.assert_code('CU_CHANGED', lambda: value.unavailable(workspace))
+                self.assertEqual(len(calls), 4)
+                value.update_entry.assert_called_once_with(workspace)
+                value.ui.wait.assert_called_once_with(owner, 2)
+                value.protect.assert_not_called()
 
 if __name__ == '__main__':
     unittest.main()
