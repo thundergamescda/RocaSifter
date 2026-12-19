@@ -500,6 +500,84 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 smoke.stop_message_target(good, owner, top, complete_body, complete=bad)
         self.assertIs(smoke.message_target(rows := message_controls(body, True), body, True, True), rows[1])
 
+
+        # Status acknowledgements share the direct MessageBox provider shape,
+        # but retain their own exact public bodies and original exit obligations.
+        for status, expected in tuple(smoke.STATUS.items()) + (('BIND_REFUSED', 'Fixed bind refusal'),):
+            for sole in (1, 2):
+                with self.subTest(status_ack=(status, sole)), patch.object(smoke.time, 'monotonic', return_value=0):
+                    rows = stop_rows(expected, [sole])
+                    # An empty icon Static is permitted; no extra message is.
+                    rows.append(control(60, '', 'Static'))
+                    ui, state = adapter(rows, 51)
+                    ui.find = Mock(return_value=top)
+                    budget = smoke.InputBudget()
+                    smoke.KeyboardActor(ui, budget).acknowledge(owner, status,
+                        **({'body': expected} if status == 'BIND_REFUSED' else {}))
+                    ui.find.assert_called_once_with(owner, 'Stock & Sleeve', ownerless=True)
+                    self.assertEqual(state['batches'], [[(13, 0, 0), (13, 0, 2)]])
+                    self.assertEqual(budget.total, 2)
+                    self.assertEqual(ui._enumerate.call_count, 1)
+                    self.assertEqual(ui.u.SendMessageTimeoutW.call_count, 3)
+                    self.assertEqual(ui.u.GetDlgCtrlID.call_count, 3)
+                    self.assertEqual(ui.u.GetGUIThreadInfo.call_count, 2)
+
+        expected = smoke.STATUS['UNAVAILABLE']
+        good_ack = stop_rows(expected, [2])
+        bad_ack = [
+            ('CU_ACK_BUTTONS', stop_rows(expected, [])),
+            ('CU_ACK_BUTTONS', stop_rows(expected, [1, 2])),
+            ('CU_ACK_BUTTONS', stop_rows(expected, [7])),
+            ('CU_ACK_BUTTONS', stop_rows(expected, [2, 2])),
+            ('CU_ACK_BUTTONS', [good_ack[0], replace(good_ack[1], enabled=False)]),
+            ('CU_ACK_SNAPSHOT', good_ack + [good_ack[1]]),
+            ('CU_ACK_SNAPSHOT', [good_ack[0], replace(good_ack[1], visible=False)]),
+            ('CU_ACK_SNAPSHOT', [good_ack[0], replace(good_ack[1], control_id=True)]),
+            ('CU_ACK_SNAPSHOT', good_ack + [control(60, '', 'Edit')]),
+            ('CU_ACK_SNAPSHOT', [good_ack[0], SimpleNamespace(**good_ack[1].__dict__)]),
+            ('CU_ACK_SNAPSHOT', [replace(good_ack[0], text=NonexactText(expected)), good_ack[1]]),
+            ('CU_OWNER', [good_ack[0], replace(good_ack[1], pid=PID + 1)]),
+            ('CU_OWNER', [good_ack[0], replace(good_ack[1], thread=THREAD + 1)]),
+            ('CU_OWNER', [good_ack[0], replace(good_ack[1], root=ROOT + 1)]),
+            ('CU_TEXT', [replace(good_ack[0], text='FICTIONAL_PRIVATE_ACK_VALUE'), good_ack[1]]),
+            ('CU_TEXT', [replace(good_ack[0], text=''), good_ack[1]]),
+            ('CU_TEXT', good_ack + [control(60, 'FICTIONAL_PRIVATE_SECOND_MESSAGE', 'Static')]),
+        ]
+        for code, rows in bad_ack:
+            with self.subTest(status_snapshot_rejected=code):
+                ui = FakeUI(rows, [51], 'Stock & Sleeve')
+                ui.top = replace(ui.top, class_name='#32770')
+                self.assert_code(code, lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(
+                    ui.owner, 'UNAVAILABLE'))
+                self.assertEqual(ui.sent(), [])
+                self.assertFalse(any(row[0] == 'focus' for row in ui.calls))
+        for wrong_top in (replace(top, class_name='TkTopLevel'), replace(top, text='Other'),
+                replace(top, thread=0), replace(top, visible=False), replace(top, enabled=False),
+                replace(top, pid=PID + 1)):
+            with self.subTest(status_top_rejected=True), self.assertRaises(smoke.ActorError):
+                smoke.acknowledgement_target(good_ack, owner, wrong_top, expected)
+
+        for case, initial, sequence, extra in (
+                ('same-id-other-hwnd', 52, (), [control(52, 'not a selector', 'Button', control_id=2)]),
+                ('null', 0, (), []),
+                ('foreign', 52, (), [control(52, 'not a selector', 'Button', control_id=2, pid=PID + 1)]),
+                ('immediate-drift', 51, (51, 52), [control(52, 'not a selector', 'Button', control_id=2)])):
+            with self.subTest(status_focus_rejected=case), patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(good_ack, initial, extra=extra, focus_sequence=sequence)
+                ui.find = Mock(return_value=top)
+                with self.assertRaises(smoke.ActorError):
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(owner, 'UNAVAILABLE')
+                self.assertEqual(state['events'], [])
+                ui.u.SendInput.assert_not_called()
+        with patch.object(smoke.time, 'monotonic', return_value=0):
+            ui, state = adapter(good_ack, 51)
+            ui.find = Mock(return_value=top)
+            ui.check_owner.side_effect = smoke.ActorError('CU_OWNER')
+            self.assert_code('CU_OWNER', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(
+                owner, 'UNAVAILABLE'))
+            ui.u.SendInput.assert_not_called()
+            self.assertEqual(state['events'], [])
+
     def test_input_budget_keeps_actual_partial_count_and_requires_full_insertion(self):
         budget = smoke.InputBudget()
         budget.new_entry()
@@ -790,10 +868,12 @@ class NativeUpdateActorPureTests(unittest.TestCase):
 
     def test_status_acknowledgement_requires_exact_body_idok_and_preserves_failure(self):
         ui = FakeUI(message_controls(smoke.STATUS['FAILED']), [51], 'Stock & Sleeve')
+        ui.top = replace(ui.top, class_name='#32770')
         smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED')
         self.assertEqual(ui.sent(), [('send', 'ENTER', 51, None)])
         self.assertEqual(ui.calls[1], ('find', 'Stock & Sleeve', {'ownerless': True}))
         ui = FakeUI(message_controls(smoke.STATUS['COMMITTED_UNSTARTED']), [51], 'Stock & Sleeve')
+        ui.top = replace(ui.top, class_name='#32770')
         self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED'))
         self.assertEqual(ui.sent(), [])
         self.assert_code('CU_INPUT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'ARBITRARY_PASS'))
@@ -1476,6 +1556,17 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 links.assert_has_calls([call(workspace, workspace.installation.program),
                     call(workspace, workspace.installation.program, exact=('original-links',))])
                 self.assertTrue(store.is_dir())
+
+                # A correct status dismissal is not an accepted CU00 until the
+                # original updater wait and all unchanged state proofs return.
+                for code in ('CU_WAIT', 'CU_OWNER'):
+                    value = runner()
+                    value.ui.wait.side_effect = smoke.ActorError(code)
+                    self.assert_code(code, lambda: value.unavailable(workspace))
+                    value.keyboard.acknowledge.assert_called_once_with(owner, 'UNAVAILABLE')
+                    value.ui.wait.assert_called_once_with(owner, 2)
+                    value.protect.assert_not_called()
+                    value.resource_bound.assert_not_called()
 
                 for kind in ('file', 'transaction'):
                     with self.subTest(nonempty=kind):

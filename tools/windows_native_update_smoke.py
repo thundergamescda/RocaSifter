@@ -54,7 +54,8 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_FINAL_OWNER_IMAGE', 'CU_FINAL_OWNER_FILE', 'CU_FINAL_OWNER_EXIT',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
     'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED',
-    'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER', 'CU_TEXT_NOT_READY'))
+    'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER', 'CU_TEXT_NOT_READY',
+    'CU_ACK_SNAPSHOT', 'CU_ACK_BUTTONS'))
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
@@ -298,6 +299,37 @@ def message_target(controls, expected_body, affirmative=True, yes_no=False):
     return next(row for row in buttons if row.control_id == target)
 
 
+def acknowledgement_target(controls, owner, top, expected_body):
+    # Direct informational/error MessageBox status is a dismissal role. The
+    # observed child ID is not a MessageBox return-value or caption inference.
+    require(type(expected_body) is str and 0 < len(expected_body) <= 2048, 'CU_INPUT')
+    require(type(controls) is list and len(controls) <= 128
+        and type(top) is Control and type(top.hwnd) is int and top.hwnd > 0
+        and type(top.pid) is int and top.pid > 0
+        and type(top.thread) is int and top.thread > 0
+        and type(top.class_name) is str and type(top.text) is str
+        and top.class_name == '#32770' and top.text == 'Stock & Sleeve'
+        and top.visible is True and top.enabled is True, 'CU_ACK_SNAPSHOT')
+    owned_control(top, owner, top)
+    require(all(type(row) is Control and type(row.hwnd) is int and row.hwnd > 0
+        and type(row.pid) is int and row.pid > 0
+        and type(row.thread) is int and row.thread > 0
+        and type(row.root) is int and row.root > 0
+        and type(row.class_name) is str and type(row.text) is str
+        and type(row.control_id) is int and row.visible is True
+        and row.class_name in ('Static', 'Button')
+        for row in controls), 'CU_ACK_SNAPSHOT')
+    for row in controls:
+        owned_control(row, owner, top)
+    require(len({row.hwnd for row in controls}) == len(controls), 'CU_ACK_SNAPSHOT')
+    messages = [row for row in controls if row.class_name == 'Static' and row.text]
+    require(len(messages) == 1 and messages[0].text == expected_body, 'CU_TEXT')
+    buttons = [row for row in controls if row.class_name == 'Button']
+    require(len(buttons) == 1 and buttons[0].enabled is True
+        and buttons[0].control_id in (1, 2), 'CU_ACK_BUTTONS')
+    return buttons[0]
+
+
 def stop_message_target(controls, owner, top, expected_body, *, complete=False):
     # Stop has a separate provider contract from updater Yes/No questions.
     # All HWNDs/IDs below come from the ONE existing child-control snapshot.
@@ -413,8 +445,13 @@ class KeyboardActor:
         require(code in STATUS or code == 'BIND_REFUSED', 'CU_INPUT')
         expected = STATUS[code] if code != 'BIND_REFUSED' else body
         top = self.ui.find(owner, 'Stock & Sleeve', ownerless=True)
-        target = message_target(self.ui.controls(owner, top), expected)
-        self.focus(owner, top, target, 12)
+        controls = self.ui.controls(owner, top)
+        target = acknowledgement_target(controls, owner, top, expected)
+        focused = self.ui.focus(owner, top)
+        same_snapshot = [row for row in controls if row.hwnd == focused]
+        require(len(same_snapshot) == 1 and same_snapshot[0] is target, 'CU_FOCUS')
+        # No TAB repair or implicit default. NativeIO.send repeats the immediate
+        # original-owner/foreground/exact-focus checks before this one batch.
         self.ui.send(owner, top, 'ENTER', self.budget, target=target.hwnd, closing=True)
 
 
