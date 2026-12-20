@@ -1088,6 +1088,13 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             fake.top.text, smoke.RECOVER_BODY)
         self.assertEqual(fake.closing_calls, [('SPACE', 51)])
         fake = FakeUI(message_controls(smoke.STATUS['FAILED']), [51], 'Stock & Sleeve')
+        # This connected dismissal test must use the actual native status
+        # provider, while an unqualified Tk fake must still insert no input.
+        self.assert_code('CU_ACK_SNAPSHOT', lambda:
+            smoke.KeyboardActor(fake, smoke.InputBudget()).acknowledge(fake.owner, 'FAILED'))
+        self.assertEqual(fake.sent(), [])
+        self.assertEqual(fake.closing_calls, [])
+        fake.top = replace(fake.top, class_name='#32770')
         smoke.KeyboardActor(fake, smoke.InputBudget()).acknowledge(fake.owner, 'FAILED')
         self.assertEqual(fake.closing_calls, [('ENTER', 51)])
         for complete in (False, True):
