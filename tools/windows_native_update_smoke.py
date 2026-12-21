@@ -59,14 +59,14 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
-    'station_windows_shell.py': '812ef56cdcf0f5c817e16d497dd7ef97f65797c47142224c86b212f8ede4104f',
-    'tools/prepare_native_update_fixtures.py': '3bceddb6153f2e3aa176371c1761ed31cc86a19d4307dcfcceee3b9a58f0e2a8',
+    'station_windows_shell.py': '4778a3a018b776b6cc4c61fbc7ae62eda657552dc330576d9c7f633fa9ad695a',
+    'tools/prepare_native_update_fixtures.py': '46643330267365522aa87598c5eaf7bab44a136b5dcae6b9d6a1d873fb9b95ae',
     'station_browser.py': 'da21fc896df4feb3fb6ade7e1d388da4af44906871b3410b0dafced45c33b1a2',
     'tools/windows_cold_restart_smoke.py': '82474b73b542e752981280b37ae016661e47e15600437b1db58333be7ff127b8',
-    'tools/windows_native_installer_smoke.py': 'ba966a454cdacc73ffc29fa385ebe2fba6ff436a215c95d932ae7af9b57d7954',
+    'tools/windows_native_installer_smoke.py': '1c4b53e27702e23411dd62fbc50b7f43f0d49ffd3cfbf6a489d12303bb3efeec',
 }
 _HELPER_CACHE = None
-PREPARER_GO = 'b366ef9fa36e8097c6e5b96f461bf55fad440d8c9c6bec7c2313e29881eb912d'
+PREPARER_GO = 'f4d8c604df9297d28d8841068430f3d9534420d043ad39c869bef904f624b8cd'
 REQUEST_KEYS = frozenset(('format', 'sealed_manifest', 'sealed_manifest_sha256',
     'baseline_archive', 'baseline_archive_sha256', 'baseline_source_root',
     'baseline_acceptance', 'baseline_acceptance_sha256', 'provider_receipt',
@@ -264,6 +264,40 @@ def _wait_owned_exact_text(ui, owner, entry, top, expected):
     raise ActorError('CU_TEXT_NOT_READY')
 
 
+def _wait_owned_focus_change(ui, owner, top, target, previous, *, identity, image_pin, deadline):
+    # One inserted Tab is not proof that its queued focus transition ran.
+    # Wait only on valid, unchanged observations; never repeat that input.
+    require(type(top) is Control and type(target) is Control
+        and type(previous) is int and previous > 0,
+            'CU_INPUT')
+    until = min(deadline, time.monotonic() + 1.0)
+
+    def bookend():
+        require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+            and owner.image_pin == image_pin, 'CU_OWNER')
+        require(ui.deadline == deadline, 'CU_TIMEOUT')
+        ui._target(owner, top.hwnd, top)
+        ui._target(owner, target.hwnd, top)
+        require(ui.u.IsWindowVisible(top.hwnd) and ui.u.IsWindowEnabled(top.hwnd)
+            and ui.u.IsWindowVisible(target.hwnd) and ui.u.IsWindowEnabled(target.hwnd),
+                'CU_FOCUS')
+
+    for attempt in range(50):
+        require(time.monotonic() < until, 'CU_FOCUS')
+        bookend()
+        require(time.monotonic() < until, 'CU_FOCUS')
+        focused = ui.focus(owner, top)
+        require(time.monotonic() < until, 'CU_FOCUS')
+        require(type(focused) is int and focused > 0, 'CU_FOCUS')
+        bookend()
+        require(time.monotonic() < until, 'CU_FOCUS')
+        if focused != previous:
+            return focused
+        require(attempt < 49, 'CU_FOCUS')
+        time.sleep(min(0.02, max(0.0, until - time.monotonic())))
+    raise ActorError('CU_FOCUS')
+
+
 def menu_target(controls, action):
     require(type(action) is str and action in MENU, 'CU_INPUT')
     buttons = [row for row in controls if row.text in MENU.values()]
@@ -387,15 +421,33 @@ class KeyboardActor:
     def focus(self, owner, top, target, bound):
         require(bound in (8, 12), 'CU_INPUT')
         owned_control(target, owner, top)
+        require(all(type(value) is int and value > 0 for value in
+            (owner.handle, owner.pid, owner.created, owner.thread))
+            and type(owner.image_pin) is dict, 'CU_OWNER')
+        deadline = self.ui.deadline
+        require(type(deadline) in (int, float) and 0 < deadline < float('inf')
+            and time.monotonic() < deadline, 'CU_TIMEOUT')
+        identity = (owner.handle, owner.pid, owner.created, owner.thread)
+        image_pin = dict(owner.image_pin)
         seen = set()
+        previous = None
         for index in range(bound + 1):
             self.ui.check_owner(owner)
-            focused = self.ui.focus(owner, top)
+            if index == 0:
+                focused = self.ui.focus(owner, top)
+            else:
+                focused = _wait_owned_focus_change(self.ui, owner, top, target, previous,
+                    identity=identity, image_pin=image_pin, deadline=deadline)
+            require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+                and owner.image_pin == image_pin, 'CU_OWNER')
+            require(self.ui.deadline == deadline and time.monotonic() < deadline,
+                    'CU_TIMEOUT')
             if focused == target.hwnd:
                 return
             require(focused not in seen and index < bound, 'CU_FOCUS')
             seen.add(focused)
             self.ui.send(owner, top, 'TAB', self.budget)
+            previous = focused
         raise ActorError('CU_FOCUS')
     def menu(self, owner, action):
         top = self.ui.find(owner, 'Stock & Sleeve update')

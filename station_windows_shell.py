@@ -836,8 +836,8 @@ class _WidgetTextMirror:
         return self.refresh()
 
     def _focus_state(self, api, hwnd, top_hwnd):
-        # Tk logical focus may be an Entry while native focus is its toplevel.
-        # Accept only this exact Entry or its own active client as the source.
+        # Tk logical focus may name a widget while native focus is its client.
+        # Accept only this exact opted-in widget or its own active client.
         if (not self._owned(api, hwnd) or self.widget.focus_get() is not self.widget):
             return None
         top = self.widget.winfo_toplevel()
@@ -878,7 +878,7 @@ class _WidgetTextMirror:
             if before is None:
                 raise ShellError('SHELL_OPERATION_FAILED')
             if before[1] != hwnd:
-                api.set_focus(hwnd)  # One own-Entry alignment; no force/attach/retry.
+                api.set_focus(hwnd)  # One exact own-widget alignment; no force/attach/retry.
             after = self._focus_state(api, hwnd, top_hwnd)
             if (after != (before[0], hwnd) or api.read(hwnd, self.limit) != value
                     or self.value_source() != value
@@ -894,14 +894,18 @@ class _WidgetTextMirror:
         finally:
             self.focus_aligning = False
 
-    def attach(self, variable=None):
+    def attach(self, variable=None, *, align_focus=False):
         try:
+            if type(align_focus) is not bool:
+                raise ShellError('SHELL_OPERATION_FAILED')
             self.bindings = [('<Map>', self.widget.bind('<Map>', self._callback, add='+'))]
             self.bindings.append(('<Destroy>', self.widget.bind('<Destroy>', self.close, add='+')))
             if variable is not None:
                 self.trace = (variable, variable.trace_add('write', self._callback))
-                # The sole nonsecret Entry keeps native and logical focus aligned
-                # only inside its already-active owned root, after text readback.
+            if variable is not None or align_focus:
+                # Only the nonsecret Entry and four fixed update-menu buttons
+                # align logical/native focus inside their already-active owned
+                # root, after exact caption/value publication and readback.
                 self.bindings.append(('<FocusIn>', self.widget.bind(
                     '<FocusIn>', self._focus_callback, add='+')))
             self.refresh()
@@ -949,7 +953,7 @@ def mirror_installer_workspace_name(entry, variable):
 
 
 def mirror_update_action_buttons(buttons):
-    """Mirror only the four fixed public offline-update menu captions."""
+    """Mirror four fixed public menu captions and their owned logical focus."""
     if os.name != 'nt':
         return ()
     try:
@@ -965,7 +969,7 @@ def mirror_update_action_buttons(buttons):
                 if actual != expected:
                     raise ShellError('SHELL_OPERATION_FAILED')
                 return actual
-            result.append(_WidgetTextMirror(button, value, limit=128).attach())
+            result.append(_WidgetTextMirror(button, value, limit=128).attach(align_focus=True))
         return tuple(result)
     except Exception:
         return ()

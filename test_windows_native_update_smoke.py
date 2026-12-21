@@ -613,6 +613,118 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         self.assertEqual(ui.current, rows[0].hwnd)
         self.assertFalse(any(entry[1] in ('SPACE', 'ENTER') for entry in ui.sent()))
 
+
+    def test_tab_focus_observation_yields_for_dispatch_and_keeps_original_bounds(self):
+        import ctypes as c
+        from ctypes import wintypes as w
+        class GUI(c.Structure):
+            _fields_ = [('size', w.DWORD), ('flags', w.DWORD),
+                ('active', w.HWND), ('focus', w.HWND), ('capture', w.HWND),
+                ('menu', w.HWND), ('move', w.HWND), ('caret', w.HWND), ('rect', w.RECT)]
+        cases = ('immediate', 'delayed', 'last', 'unchanged', 'late', 'late-read',
+                 'handle', 'pid', 'created', 'thread', 'image', 'deadline',
+                 'top', 'target', 'hidden', 'disabled', 'foreign-focus', 'query-error',
+                 'owner-api', 'partial', 'cycle')
+        for case in cases:
+            with self.subTest(tab_dispatch=case):
+                rows = menu_controls()
+                ui = FakeUI(rows)
+                top, target = ui.top, rows[0]
+                ui.current, ui.deadline, ui.c, ui.GUI = ROOT, 110.0, c, GUI
+                clock, sleeps, queries, attempts = [100.0], [], [], []
+                state = {'hidden': False, 'disabled': False}
+                ui._ids = Mock(side_effect=lambda hwnd:
+                    (PID + 1, THREAD) if hwnd == 999 else (PID, THREAD))
+                ui.u.GetForegroundWindow = Mock(return_value=ROOT)
+                ui.u.IsChild = Mock(side_effect=lambda parent, hwnd:
+                    parent == ROOT and hwnd in {999, *(row.hwnd for row in rows)})
+                ui.u.IsWindowVisible = Mock(side_effect=lambda hwnd:
+                    hwnd in {ROOT, *(row.hwnd for row in rows)} and not state['hidden'])
+                ui.u.IsWindowEnabled = Mock(side_effect=lambda hwnd:
+                    hwnd in {ROOT, *(row.hwnd for row in rows)} and not state['disabled'])
+                def gui(thread, output):
+                    self.assertEqual(thread, THREAD)
+                    queries.append(ui.current)
+                    if case == 'query-error' and len(queries) == 2:
+                        raise OSError('FICTIONAL_PRIVATE_GUI_FAILURE')
+                    if case == 'late-read' and sleeps:
+                        clock[0] += 2.0
+                    c.cast(output, c.POINTER(GUI)).contents.focus = ui.current
+                    return 1
+                ui.u.GetGUIThreadInfo = Mock(side_effect=gui)
+                ui.focus = lambda owner, window: smoke.NativeIO.focus(ui, owner, window)
+                original_send = ui.send
+                def send(*args, **kwargs):
+                    attempts.append(args[2])
+                    result = original_send(*args, **kwargs)
+                    if case == 'immediate':
+                        ui.current = target.hwnd
+                    return result
+                ui.send = send
+                if case == 'partial':
+                    ui.partial = 1
+                def yield_dispatch(seconds):
+                    self.assertGreater(seconds, 0.0)
+                    self.assertLessEqual(seconds, 0.02)
+                    sleeps.append(seconds)
+                    clock[0] += seconds
+                    if case in ('delayed', 'last'):
+                        if len(sleeps) == (2 if case == 'delayed' else 49):
+                            ui.current = target.hwnd
+                    elif case in ('late', 'late-read'):
+                        ui.current = target.hwnd
+                        if case == 'late':
+                            clock[0] += 2.0
+                    elif case in ('handle', 'pid', 'created', 'thread'):
+                        setattr(ui.owner, case, getattr(ui.owner, case) + 1)
+                    elif case == 'image':
+                        ui.owner.image_pin['sha256'] = 'f' * 64
+                    elif case == 'deadline':
+                        ui.deadline += 1.0
+                    elif case == 'top':
+                        ui.top = replace(ui.top, pid=PID + 1)
+                    elif case == 'target':
+                        ui.rows[0] = replace(target, pid=PID + 1)
+                    elif case in ('hidden', 'disabled'):
+                        state[case] = True
+                    elif case == 'foreign-focus':
+                        ui.current = 999
+                    elif case == 'owner-api':
+                        ui.owner_error = smoke.ActorError('CU_OWNER')
+                    elif case == 'cycle':
+                        ui.current = rows[3].hwnd if ui.current == ROOT else ROOT
+                actor = smoke.KeyboardActor(ui, smoke.InputBudget())
+                with patch.object(smoke.time, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch.object(smoke.time, 'sleep', side_effect=yield_dispatch):
+                    if case in ('immediate', 'delayed', 'last'):
+                        actor.focus(ui.owner, top, target, 8)
+                        self.assertEqual(ui.current, target.hwnd)
+                        self.assertEqual(len(sleeps), {'immediate': 0, 'delayed': 2, 'last': 49}[case])
+                    elif case == 'query-error':
+                        with self.assertRaises(OSError):
+                            actor.focus(ui.owner, top, target, 8)
+                        self.assertEqual(len(queries), 2)
+                        self.assertEqual(sleeps, [])
+                    else:
+                        expected = ('CU_INPUT_PARTIAL' if case == 'partial' else
+                            'CU_TIMEOUT' if case == 'deadline' else
+                            'CU_OWNER' if case in ('handle', 'pid', 'created', 'thread',
+                                'image', 'top', 'target', 'foreign-focus', 'owner-api') else 'CU_FOCUS')
+                        self.assert_code(expected, lambda: actor.focus(ui.owner, top, target, 8))
+                    self.assertEqual(attempts, ['TAB', 'TAB'] if case == 'cycle' else ['TAB'])
+                    if case == 'partial':
+                        self.assertEqual(ui.sent(), [])
+                        self.assertEqual(actor.budget.total, 1)
+                    else:
+                        self.assertEqual([row[1] for row in ui.sent()], attempts)
+                    self.assertLessEqual(len(queries), 51)
+                    self.assertFalse(any(row[1] in ('SPACE', 'ENTER') for row in ui.sent()))
+                    if case in ('handle', 'pid', 'created', 'thread', 'image', 'deadline',
+                                'top', 'target', 'hidden', 'disabled', 'owner-api', 'late'):
+                        self.assertEqual(len(queries), 2)
+                    if case == 'partial':
+                        self.assertEqual(len(queries), 1)
+
     def test_focus_refuses_foreign_target_before_reading_or_sending_keys(self):
         for delta in ({'pid': PID+1}, {'thread': THREAD+1}, {'root': ROOT+1}):
             with self.subTest(delta=delta):

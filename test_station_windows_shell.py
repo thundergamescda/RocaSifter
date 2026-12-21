@@ -1020,6 +1020,128 @@ class OwnedWidgetTextMirrorTests(unittest.TestCase):
             mirror.attach()
             self.assertEqual([row[0] for row in widget.bindings], ['<Map>', '<Destroy>'])
 
+
+    def test_update_buttons_align_only_qualified_logical_focus_and_fence_faults(self):
+        from types import ModuleType
+        tk, ttk = ModuleType('tkinter'), ModuleType('tkinter.ttk')
+        class Button(_TextWidget):
+            pass
+        tk.ttk, ttk.Button = ttk, Button
+        def setup():
+            api = _TextAPI()
+            buttons = tuple(Button(201+i, text=caption)
+                for i, caption in enumerate(shell.UPDATE_ACTION_CAPTIONS))
+            with mock.patch.object(shell, '_native_text_api', return_value=api):
+                mirrors = shell.mirror_update_action_buttons(buttons)
+            self.assertEqual(len(mirrors), 4)
+            self.assertTrue(all(mirror.current for mirror in mirrors))
+            for button in buttons:
+                self.assertEqual([row[0] for row in button.bindings],
+                    ['<Map>', '<Destroy>', '<FocusIn>'])
+            return buttons, mirrors, api
+        with self.context(), mock.patch.dict(shell.sys.modules,
+                {'tkinter': tk, 'tkinter.ttk': ttk}), mock.patch.object(shell.os, 'name', 'nt'):
+            buttons, mirrors, api = setup()
+            for index, (button, mirror) in enumerate(zip(buttons, mirrors)):
+                for other in buttons:
+                    other.logical_focus = button
+                api.native_focus = button.top.hwnd
+                focus = next(row[1] for row in button.bindings if row[0] == '<FocusIn>')
+                before = len([row for row in api.events if row[0] == 'set-focus'])
+                self.assertTrue(focus(object()))
+                self.assertEqual(api.native_focus, button.hwnd)
+                self.assertEqual(api.values[button.hwnd], shell.UPDATE_ACTION_CAPTIONS[index])
+                self.assertTrue(mirror.current)
+                self.assertEqual(len([row for row in api.events if row[0] == 'set-focus']), before+1)
+                self.assertTrue(focus(object()))
+                self.assertEqual(len([row for row in api.events if row[0] == 'set-focus']), before+1)
+            for fault in ('logical', 'hidden', 'pid', 'tid', 'foreground', 'readback',
+                          'caption', 'clear', 'sibling', 'no-change', 'value-drift', 'close',
+                          'post-foreground', 'reentrant'):
+                with self.subTest(update_button_focus=fault):
+                    buttons, mirrors, api = setup()
+                    button, mirror = buttons[0], mirrors[0]
+                    focus = next(row[1] for row in button.bindings if row[0] == '<FocusIn>')
+                    api.events.clear()
+                    if fault == 'logical':
+                        button.logical_focus = buttons[1]
+                    elif fault == 'hidden':
+                        api.window_visible = False
+                    elif fault == 'pid':
+                        api.identity = (4243, 987)
+                    elif fault == 'tid':
+                        api.identity = (4242, 988)
+                    elif fault == 'foreground':
+                        api.foreground_hwnd = 999
+                    elif fault == 'readback':
+                        api.read = mock.Mock(return_value='FICTIONAL_PRIVATE_OTHER_CAPTION')
+                    elif fault == 'caption':
+                        button.text = 'FICTIONAL_PRIVATE_CHANGED_CAPTION'
+                    elif fault == 'clear':
+                        api.write_results = [False, False]
+                    elif fault == 'sibling':
+                        api.native_focus = buttons[1].hwnd
+                    original_set = api.set_focus
+                    def set_focus(hwnd):
+                        self.assertFalse(mirror.current)
+                        self.assertEqual(api.values[hwnd], shell.UPDATE_ACTION_CAPTIONS[0])
+                        if fault == 'no-change':
+                            api.events.append(('set-focus', hwnd))
+                            return
+                        if fault == 'reentrant':
+                            self.assertFalse(focus(object()))
+                            self.assertTrue(mirror._callback())
+                            self.assertFalse(mirror.current)
+                        original_set(hwnd)
+                        if fault == 'value-drift':
+                            button.text = 'FICTIONAL_PRIVATE_CHANGED_DURING_FOCUS'
+                        elif fault == 'close':
+                            mirror.close()
+                        elif fault == 'post-foreground':
+                            api.foreground_hwnd = 999
+                    api.set_focus = mock.Mock(side_effect=set_focus)
+                    result = focus(object())
+                    self.assertEqual(result, fault == 'reentrant')
+                    self.assertEqual(mirror.current, fault == 'reentrant')
+                    self.assertFalse(mirror.focus_aligning)
+                    self.assertLessEqual(api.set_focus.call_count, 1)
+                    if fault not in ('no-change', 'value-drift', 'close', 'post-foreground', 'reentrant'):
+                        api.set_focus.assert_not_called()
+                    if not result:
+                        self.assertEqual(mirror.code, 'SHELL_OPERATION_FAILED')
+                    api.CloseHandle.assert_not_called()
+                    api.DestroyWindow.assert_not_called()
+            # Registration is complete or permanently fenced, even with a Map
+            # callback already installed before the FocusIn subscription fails.
+            buttons = tuple(Button(301+i, text=caption)
+                for i, caption in enumerate(shell.UPDATE_ACTION_CAPTIONS))
+            original_bind = buttons[0].bind
+            def fail_focus(event, callback, add=None):
+                if event == '<FocusIn>':
+                    raise RuntimeError('FICTIONAL_PRIVATE_BIND_FAILURE')
+                return original_bind(event, callback, add)
+            buttons[0].bind = mock.Mock(side_effect=fail_focus)
+            api = _TextAPI()
+            with mock.patch.object(shell, '_native_text_api', return_value=api):
+                mirrors = shell.mirror_update_action_buttons(buttons)
+            self.assertTrue(mirrors[0].closed)
+            for event, callback, unused, token in buttons[0].bindings:
+                self.assertFalse(callback(object()))
+            self.assertFalse(mirrors[0]._focus_callback(object()))
+            self.assertFalse(mirrors[0].current)
+            self.assertFalse(any(row[0] == 'set-focus' for row in api.events))
+            # Other caption-only registrations keep their old lifecycle.
+            mirror, widget, variable, api, factory = self.mirror()
+            mirror.attach()
+            self.assertEqual([row[0] for row in widget.bindings], ['<Map>', '<Destroy>'])
+            self.assertTrue(mirror._callback())
+            self.assertFalse(any(row[0] == 'set-focus' for row in api.events))
+            mirror, widget, variable, api, factory = self.mirror()
+            mirror.attach(align_focus=1)
+            self.assertTrue(mirror.closed)
+            self.assertEqual(widget.bindings, [])
+            factory.assert_not_called()
+
     def test_sdk_text_signatures_are_exact_without_loading_a_native_library(self):
         from ctypes import wintypes as w
         from types import SimpleNamespace
