@@ -539,9 +539,9 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             ('CU_OWNER', [good_ack[0], replace(good_ack[1], pid=PID + 1)]),
             ('CU_OWNER', [good_ack[0], replace(good_ack[1], thread=THREAD + 1)]),
             ('CU_OWNER', [good_ack[0], replace(good_ack[1], root=ROOT + 1)]),
-            ('CU_TEXT_ACK', [replace(good_ack[0], text='FICTIONAL_PRIVATE_ACK_VALUE'), good_ack[1]]),
-            ('CU_TEXT_ACK', [replace(good_ack[0], text=''), good_ack[1]]),
-            ('CU_TEXT_ACK', good_ack + [control(60, 'FICTIONAL_PRIVATE_SECOND_MESSAGE', 'Static')]),
+            ('CU_ACK_TEXT_OTHER', [replace(good_ack[0], text='FICTIONAL_PRIVATE_ACK_VALUE'), good_ack[1]]),
+            ('CU_ACK_TEXT_EMPTY', [replace(good_ack[0], text=''), good_ack[1]]),
+            ('CU_ACK_TEXT_COUNT', good_ack + [control(60, 'FICTIONAL_PRIVATE_SECOND_MESSAGE', 'Static')]),
         ]
         for code, rows in bad_ack:
             with self.subTest(status_snapshot_rejected=code):
@@ -577,6 +577,59 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 owner, 'UNAVAILABLE'))
             ui.u.SendInput.assert_not_called()
             self.assertEqual(state['events'], [])
+
+        # R18 identifies only a failed acknowledgment from the SAME native
+        # returned snapshot. A known public body is still never acceptance.
+        ack_categories = (
+            ('COMMITTED_UNSTARTED', 'CU_ACK_BODY_COMMITTED'),
+            ('RECOVERED_COMMITTED', 'CU_ACK_BODY_RECOVERED_COMMITTED'),
+            ('RECOVERED_OLD', 'CU_ACK_BODY_RECOVERED_OLD'),
+            ('ROLLED_BACK_UNSTARTED', 'CU_ACK_BODY_ROLLED_BACK'),
+            ('NO_CHANGE', 'CU_ACK_BODY_NO_CHANGE'),
+            ('UNAVAILABLE', 'CU_ACK_BODY_UNAVAILABLE'),
+            ('FAILED', 'CU_ACK_BODY_FAILED'),
+        )
+        for actual_status, code in ack_categories:
+            expected_status = 'FAILED' if actual_status != 'FAILED' else 'COMMITTED_UNSTARTED'
+            for sole in (1, 2):
+                with self.subTest(failed_ack_body=(actual_status, sole)), \
+                        patch.object(smoke.time, 'monotonic', return_value=0):
+                    rows = stop_rows(smoke.STATUS[actual_status], [sole])
+                    rows.append(control(60, '', 'Static'))  # Existing empty icon shape.
+                    ui, state = adapter(rows, 51)
+                    ui.find = Mock(return_value=top)
+                    self.assert_code(code, lambda: smoke.KeyboardActor(
+                        ui, smoke.InputBudget()).acknowledge(owner, expected_status))
+                    self.assertEqual(ui._enumerate.call_count, 1)
+                    self.assertEqual(ui.u.SendMessageTimeoutW.call_count, 3)
+                    ui.u.GetGUIThreadInfo.assert_not_called()
+                    ui.u.SendInput.assert_not_called()
+                    self.assertEqual(state['events'], [])
+        failed = smoke.STATUS['FAILED']
+        for code, rows in (
+                ('CU_ACK_TEXT_EMPTY', stop_rows('', [2])),
+                ('CU_ACK_TEXT_COUNT', stop_rows(failed, [2])
+                    + [control(60, 'FICTIONAL_PRIVATE_SECOND_BODY', 'Static')]),
+                ('CU_ACK_TEXT_OTHER', stop_rows('FICTIONAL_PRIVATE_ACK_BODY', [2])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(failed + ' ', [2])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(failed, [])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(failed, [1, 2])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(failed, [7])),
+                ('CU_ACK_TEXT_OTHER', [stop_rows(failed, [2])[0],
+                    replace(stop_rows(failed, [2])[1], enabled=False)])):
+            with self.subTest(failed_ack_category=code), \
+                    patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(rows, 51)
+                ui.find = Mock(return_value=top)
+                with self.assertRaises(smoke.ActorError) as caught:
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(
+                        owner, 'COMMITTED_UNSTARTED')
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(str(caught.exception), code)
+                self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+                ui.u.GetGUIThreadInfo.assert_not_called()
+                ui.u.SendInput.assert_not_called()
+                self.assertEqual(state['events'], [])
 
         # R17 observes only failed predicates. Exact LF remains the sole
         # positive message, including the existing Yes/No selection contract.
@@ -1156,7 +1209,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         self.assertEqual(ui.calls[1], ('find', 'Stock & Sleeve', {'ownerless': True}))
         ui = FakeUI(message_controls(smoke.STATUS['COMMITTED_UNSTARTED']), [51], 'Stock & Sleeve')
         ui.top = replace(ui.top, class_name='#32770')
-        self.assert_code('CU_TEXT_ACK', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED'))
+        self.assert_code('CU_ACK_BODY_COMMITTED', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED'))
         self.assertEqual(ui.sent(), [])
         self.assert_code('CU_INPUT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'ARBITRARY_PASS'))
 

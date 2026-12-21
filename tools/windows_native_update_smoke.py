@@ -59,7 +59,11 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_TEXT_TYPE', 'CU_TEXT_EXPECTED', 'CU_TEXT_ACK', 'CU_TEXT_STOP',
     'CU_TEXT_CAPTION', 'CU_TEXT_NATIVE', 'CU_TEXT_UNITS',
     'CU_TEXT_MESSAGE_EMPTY', 'CU_TEXT_MESSAGE_COUNT',
-    'CU_TEXT_MESSAGE_CRLF', 'CU_TEXT_MESSAGE_OTHER'))
+    'CU_TEXT_MESSAGE_CRLF', 'CU_TEXT_MESSAGE_OTHER',
+    'CU_ACK_TEXT_EMPTY', 'CU_ACK_TEXT_COUNT', 'CU_ACK_TEXT_OTHER',
+    'CU_ACK_BODY_COMMITTED', 'CU_ACK_BODY_RECOVERED_COMMITTED',
+    'CU_ACK_BODY_RECOVERED_OLD', 'CU_ACK_BODY_ROLLED_BACK',
+    'CU_ACK_BODY_NO_CHANGE', 'CU_ACK_BODY_UNAVAILABLE', 'CU_ACK_BODY_FAILED'))
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
@@ -386,6 +390,33 @@ def message_target(controls, expected_body, affirmative=True, yes_no=False):
     return next(row for row in buttons if row.control_id == target)
 
 
+def _acknowledgement_text_failure(controls):
+    # Called only after acknowledgement_target qualified the SAME returned
+    # owned-visible DTOs. Categories remain adverse; no second native read.
+    messages = [row.text for row in controls if row.class_name == 'Static' and row.text]
+    if not messages:
+        return 'CU_ACK_TEXT_EMPTY'
+    if len(messages) != 1:
+        return 'CU_ACK_TEXT_COUNT'
+    buttons = [row for row in controls if row.class_name == 'Button']
+    if (len(buttons) != 1 or buttons[0].enabled is not True
+            or buttons[0].control_id not in (1, 2)):
+        return 'CU_ACK_TEXT_OTHER'
+    categories = (
+        ('COMMITTED_UNSTARTED', 'CU_ACK_BODY_COMMITTED'),
+        ('RECOVERED_COMMITTED', 'CU_ACK_BODY_RECOVERED_COMMITTED'),
+        ('RECOVERED_OLD', 'CU_ACK_BODY_RECOVERED_OLD'),
+        ('ROLLED_BACK_UNSTARTED', 'CU_ACK_BODY_ROLLED_BACK'),
+        ('NO_CHANGE', 'CU_ACK_BODY_NO_CHANGE'),
+        ('UNAVAILABLE', 'CU_ACK_BODY_UNAVAILABLE'),
+        ('FAILED', 'CU_ACK_BODY_FAILED'),
+    )
+    for status, code in categories:
+        if messages[0] == STATUS[status]:
+            return code
+    return 'CU_ACK_TEXT_OTHER'
+
+
 def acknowledgement_target(controls, owner, top, expected_body):
     # Direct informational/error MessageBox status is a dismissal role. The
     # observed child ID is not a MessageBox return-value or caption inference.
@@ -410,7 +441,8 @@ def acknowledgement_target(controls, owner, top, expected_body):
         owned_control(row, owner, top)
     require(len({row.hwnd for row in controls}) == len(controls), 'CU_ACK_SNAPSHOT')
     messages = [row for row in controls if row.class_name == 'Static' and row.text]
-    require(len(messages) == 1 and messages[0].text == expected_body, 'CU_TEXT_ACK')
+    if len(messages) != 1 or messages[0].text != expected_body:
+        raise ActorError(_acknowledgement_text_failure(controls))
     buttons = [row for row in controls if row.class_name == 'Button']
     require(len(buttons) == 1 and buttons[0].enabled is True
         and buttons[0].control_id in (1, 2), 'CU_ACK_BUTTONS')
