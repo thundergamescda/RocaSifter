@@ -55,7 +55,11 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
     'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED',
     'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER', 'CU_TEXT_NOT_READY',
-    'CU_ACK_SNAPSHOT', 'CU_ACK_BUTTONS'))
+    'CU_ACK_SNAPSHOT', 'CU_ACK_BUTTONS',
+    'CU_TEXT_TYPE', 'CU_TEXT_EXPECTED', 'CU_TEXT_ACK', 'CU_TEXT_STOP',
+    'CU_TEXT_CAPTION', 'CU_TEXT_NATIVE', 'CU_TEXT_UNITS',
+    'CU_TEXT_MESSAGE_EMPTY', 'CU_TEXT_MESSAGE_COUNT',
+    'CU_TEXT_MESSAGE_CRLF', 'CU_TEXT_MESSAGE_OTHER'))
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
@@ -254,7 +258,7 @@ def _wait_owned_exact_text(ui, owner, entry, top, expected):
         require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
         value = ui.read_text(owner, entry, top)
         require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
-        require(type(value) is str, 'CU_TEXT')
+        require(type(value) is str, 'CU_TEXT_TYPE')
         owned_focused()
         require(time.monotonic() < until, 'CU_TEXT_NOT_READY')
         if value == expected:
@@ -320,10 +324,59 @@ def file_edit_target(controls):
     return edits[0]
 
 
+def _message_text_failure(controls, expected_body, affirmative=True, yes_no=False):
+    """Failure-only categories; no mismatching text becomes acceptance."""
+    if (type(controls) not in (list, tuple) or len(controls) > 128
+            or type(expected_body) is not str or not 0 < len(expected_body) <= 2048
+            or type(affirmative) is not bool or type(yes_no) is not bool):
+        return 'CU_TEXT_MESSAGE_OTHER'
+    nonempty = []
+    for row in controls:
+        if (type(row) is not Control or type(row.class_name) is not str
+                or type(row.text) is not str):
+            return 'CU_TEXT_MESSAGE_OTHER'
+        if row.class_name == 'Static' and row.text:
+            nonempty.append(row.text)
+    if not nonempty:
+        return 'CU_TEXT_MESSAGE_EMPTY'
+    if len(nonempty) != 1:
+        return 'CU_TEXT_MESSAGE_COUNT'
+    if not ('\r' not in expected_body and '\n' in expected_body
+            and nonempty[0] == expected_body.replace('\n', '\r\n')):
+        return 'CU_TEXT_MESSAGE_OTHER'
+    # Qualify only this CRLF category using the SAME returned DTO snapshot.
+    # NativeIO.controls performed the original-owner/native bookends upstream.
+    # This in-memory shape check is not another OS observation or census.
+    identity, seen, buttons = None, set(), []
+    for row in controls:
+        if (row.class_name not in ('Static', 'Button') or row.visible is not True
+                or type(row.enabled) is not bool
+                or any(type(value) is not int or value <= 0 for value in
+                       (row.hwnd, row.parent, row.pid, row.thread, row.root))
+                or type(row.control_id) is not int or row.hwnd == row.root
+                or row.hwnd in seen):
+            return 'CU_TEXT_MESSAGE_OTHER'
+        seen.add(row.hwnd)
+        current = (row.pid, row.thread, row.root)
+        if identity is None:
+            identity = current
+        elif current != identity:
+            return 'CU_TEXT_MESSAGE_OTHER'
+        if row.class_name == 'Button':
+            buttons.append(row)
+    required = {6, 7} if yes_no else {1}
+    if (len(buttons) != len(required)
+            or {row.control_id for row in buttons} != required
+            or any(row.enabled is not True for row in buttons)):
+        return 'CU_TEXT_MESSAGE_OTHER'
+    # Still adverse: never normalize or accept the observed text.
+    return 'CU_TEXT_MESSAGE_CRLF'
+
 def message_target(controls, expected_body, affirmative=True, yes_no=False):
-    require(type(expected_body) is str and 0 < len(expected_body) <= 2048, 'CU_TEXT')
+    require(type(expected_body) is str and 0 < len(expected_body) <= 2048, 'CU_TEXT_EXPECTED')
     body = [row for row in controls if row.class_name == 'Static' and row.text == expected_body]
-    require(len(body) == 1, 'CU_TEXT')
+    if len(body) != 1:
+        raise ActorError(_message_text_failure(controls, expected_body, affirmative, yes_no))
     required = {6, 7} if yes_no else {1}
     buttons = [row for row in controls if row.class_name == 'Button'
                and row.control_id in required and row.enabled]
@@ -357,7 +410,7 @@ def acknowledgement_target(controls, owner, top, expected_body):
         owned_control(row, owner, top)
     require(len({row.hwnd for row in controls}) == len(controls), 'CU_ACK_SNAPSHOT')
     messages = [row for row in controls if row.class_name == 'Static' and row.text]
-    require(len(messages) == 1 and messages[0].text == expected_body, 'CU_TEXT')
+    require(len(messages) == 1 and messages[0].text == expected_body, 'CU_TEXT_ACK')
     buttons = [row for row in controls if row.class_name == 'Button']
     require(len(buttons) == 1 and buttons[0].enabled is True
         and buttons[0].control_id in (1, 2), 'CU_ACK_BUTTONS')
@@ -388,7 +441,7 @@ def stop_message_target(controls, owner, top, expected_body, *, complete=False):
         owned_control(row, owner, top)
     require(len({row.hwnd for row in controls}) == len(controls), 'CU_PROVIDER')
     messages = [row for row in controls if row.class_name == 'Static' and row.text]
-    require(len(messages) == 1 and messages[0].text == expected_body, 'CU_TEXT')
+    require(len(messages) == 1 and messages[0].text == expected_body, 'CU_TEXT_STOP')
     buttons = [row for row in controls if row.class_name == 'Button']
     require(all(row.enabled is True for row in buttons), 'CU_PROVIDER')
     ids = sorted(row.control_id for row in buttons)
@@ -733,7 +786,7 @@ class NativeIO:
     def _caption(self, hwnd):
         buffer = self.c.create_unicode_buffer(257)
         count = self.u.GetWindowTextW(hwnd, buffer, len(buffer))
-        require(0 <= count < 256, 'CU_TEXT')
+        require(0 <= count < 256, 'CU_TEXT_CAPTION')
         return buffer.value
 
     def _enumerate(self, parent=None):
@@ -805,9 +858,9 @@ class NativeIO:
         buffer = self.c.create_unicode_buffer(2049); copied = self.c.c_size_t()
         returned = self.u.SendMessageTimeoutW(hwnd, 0x000D, len(buffer),
             self.c.cast(buffer, self.c.c_void_p), 0x0002 | 0x0020, 500, self.c.byref(copied))
-        require(returned and copied.value < 2048, 'CU_TEXT')
+        require(returned and copied.value < 2048, 'CU_TEXT_NATIVE')
         text = buffer.value
-        require(len(text.encode('utf-16-le')) // 2 == copied.value, 'CU_TEXT')
+        require(len(text.encode('utf-16-le')) // 2 == copied.value, 'CU_TEXT_UNITS')
         self._target(owner, hwnd, top)
         return text
 

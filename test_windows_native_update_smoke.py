@@ -301,7 +301,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         rows = message_controls(body, yes_no=True)
         self.assertIs(smoke.message_target(rows, body, True, True), rows[1])
         self.assertIs(smoke.message_target(rows, body, False, True), rows[2])
-        self.assert_code('CU_TEXT', lambda: smoke.message_target(rows, body+' altered', True, True))
+        self.assert_code('CU_TEXT_MESSAGE_OTHER', lambda: smoke.message_target(rows, body+' altered', True, True))
         self.assert_code('CU_PROVIDER', lambda: smoke.message_target(rows[:2], body, True, True))
         self.assert_code('CU_PROVIDER', lambda: smoke.message_target(rows+[rows[1]], body, True, True))
         okay = message_controls(smoke.STATUS['FAILED'])
@@ -539,9 +539,9 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             ('CU_OWNER', [good_ack[0], replace(good_ack[1], pid=PID + 1)]),
             ('CU_OWNER', [good_ack[0], replace(good_ack[1], thread=THREAD + 1)]),
             ('CU_OWNER', [good_ack[0], replace(good_ack[1], root=ROOT + 1)]),
-            ('CU_TEXT', [replace(good_ack[0], text='FICTIONAL_PRIVATE_ACK_VALUE'), good_ack[1]]),
-            ('CU_TEXT', [replace(good_ack[0], text=''), good_ack[1]]),
-            ('CU_TEXT', good_ack + [control(60, 'FICTIONAL_PRIVATE_SECOND_MESSAGE', 'Static')]),
+            ('CU_TEXT_ACK', [replace(good_ack[0], text='FICTIONAL_PRIVATE_ACK_VALUE'), good_ack[1]]),
+            ('CU_TEXT_ACK', [replace(good_ack[0], text=''), good_ack[1]]),
+            ('CU_TEXT_ACK', good_ack + [control(60, 'FICTIONAL_PRIVATE_SECOND_MESSAGE', 'Static')]),
         ]
         for code, rows in bad_ack:
             with self.subTest(status_snapshot_rejected=code):
@@ -577,6 +577,176 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 owner, 'UNAVAILABLE'))
             ui.u.SendInput.assert_not_called()
             self.assertEqual(state['events'], [])
+
+        # R17 observes only failed predicates. Exact LF remains the sole
+        # positive message, including the existing Yes/No selection contract.
+        public_body = 'Workspace: Public QA\n\nCurrent release: A\nNew release: B'
+        private_marker = 'FICTIONAL_PRIVATE_TEXT_MUST_NOT_ENTER_SAFE_CODES'
+        diagnostic_rows = (
+            ('CU_TEXT_MESSAGE_EMPTY', message_controls('', True)),
+            ('CU_TEXT_MESSAGE_COUNT', message_controls('first', True)
+                + [control(60, 'second', 'Static')]),
+            ('CU_TEXT_MESSAGE_CRLF', message_controls(public_body.replace('\n', '\r\n'), True)),
+            ('CU_TEXT_MESSAGE_OTHER', message_controls(public_body + ' ', True)),
+            ('CU_TEXT_MESSAGE_OTHER', message_controls(public_body.replace('\n', ' '), True)),
+            ('CU_TEXT_MESSAGE_OTHER', message_controls(private_marker, True)),
+        )
+        for code, rows in diagnostic_rows:
+            with self.subTest(failed_message_category=code), \
+                    patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(rows, 51)
+                ui.find = Mock(return_value=top)
+                with self.assertRaises(smoke.ActorError) as caught:
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).consent(
+                        owner, 'Install workspace update', public_body)
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(str(caught.exception), code)
+                self.assertNotIn(private_marker, str(caught.exception))
+                self.assertEqual(state['events'], [])
+                ui.u.SendInput.assert_not_called()
+        # CRLF never implies that unrelated source-backed snapshot predicates
+        # passed. Malformed shape stays OTHER using the same returned DTOs.
+        crlf_rows = message_controls(public_body.replace('\n', '\r\n'), True)
+        malformed_crlf = (
+            crlf_rows + [control(60, 'not a known message control', 'Edit')],
+            [crlf_rows[0], replace(crlf_rows[1], enabled=False), crlf_rows[2]],
+            crlf_rows[:2],
+            [crlf_rows[0], crlf_rows[1], replace(crlf_rows[2], control_id=8)],
+            crlf_rows + [control(60, 'duplicate role', 'Button', control_id=6)],
+            crlf_rows + [crlf_rows[1]],
+        )
+        for rows in malformed_crlf:
+            with self.subTest(malformed_crlf_shape=True), \
+                    patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(rows, 51)
+                ui.find = Mock(return_value=top)
+                self.assert_code('CU_TEXT_MESSAGE_OTHER', lambda:
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).consent(
+                        owner, 'Install workspace update', public_body))
+                ui.u.SendInput.assert_not_called()
+                self.assertEqual(state['events'], [])
+        for changed in (
+                replace(crlf_rows[0], pid=PID + 1),
+                replace(crlf_rows[0], thread=THREAD + 1),
+                replace(crlf_rows[0], root=ROOT + 1),
+                replace(crlf_rows[0], hwnd=0),
+                replace(crlf_rows[0], hwnd=ROOT),
+                replace(crlf_rows[0], visible=False)):
+            self.assertEqual(smoke._message_text_failure(
+                [changed, *crlf_rows[1:]], public_body, True, True),
+                'CU_TEXT_MESSAGE_OTHER')
+        for yes_no in (False, True):
+            rows = message_controls(public_body.replace('\n', '\r\n'), yes_no)
+            for affirmative in (False, True):
+                self.assert_code('CU_TEXT_MESSAGE_CRLF', lambda:
+                    smoke.message_target(rows, public_body, affirmative, yes_no))
+        class ContextPoison:
+            def __bool__(self):
+                raise AssertionError('failed text must not coerce an unknown context')
+        poison = ContextPoison()
+        self.assertEqual(smoke._message_text_failure(
+            crlf_rows, public_body, poison, True), 'CU_TEXT_MESSAGE_OTHER')
+        self.assertEqual(smoke._message_text_failure(
+            crlf_rows, public_body, True, poison), 'CU_TEXT_MESSAGE_OTHER')
+
+        # Discriminate the actual Stop wrong-text tag after a qualified owned
+        # message/control snapshot; ownership/shape faults keep their own codes.
+        for expected, ids, complete in (
+                (confirm_body, [1, 2], False),
+                (complete_body, [1], True),
+                (complete_body, [2], True)):
+            with self.subTest(stop_wrong_text_tag=tuple(ids)), \
+                    patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(stop_rows(expected + ' altered', ids), 51)
+                rows = ui.controls(owner, top)
+                self.assert_code('CU_TEXT_STOP', lambda:
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).stop_dialog(
+                        owner, top, rows, expected, complete=complete))
+                ui.u.SendInput.assert_not_called()
+                self.assertEqual(state['events'], [])
+
+        exact_rows = message_controls(public_body, True)
+        self.assertIs(smoke.message_target(exact_rows, public_body, True, True), exact_rows[1])
+        self.assertIs(smoke.message_target(exact_rows, public_body, False, True), exact_rows[2])
+        self.assert_code('CU_PROVIDER', lambda:
+            smoke.message_target(exact_rows[:2], public_body, True, True))
+        for invalid in (None, True, '', 'x' * 2049):
+            with self.subTest(invalid_expected_text=type(invalid).__name__):
+                self.assert_code('CU_TEXT_EXPECTED', lambda:
+                    smoke.message_target([], invalid, True, True))
+
+        class DiagnosticPoison:
+            def __str__(self):
+                raise AssertionError('diagnostic must not stringify')
+            def __eq__(self, unused):
+                raise AssertionError('diagnostic must not compare a nonexact string')
+        for rows, expected in (
+                (object(), public_body),
+                ([object()], public_body),
+                ([replace(exact_rows[0], text=DiagnosticPoison())], public_body),
+                (exact_rows * 44, public_body),
+                (exact_rows, DiagnosticPoison())):
+            self.assertEqual(smoke._message_text_failure(rows, expected),
+                             'CU_TEXT_MESSAGE_OTHER')
+
+        # Actual NativeIO read/caption methods over owned inert SDK state.
+        # Each adverse result is immediate, with no additional native read/input.
+        native_cases = (
+            (0, 0, '', 'CU_TEXT_NATIVE'),
+            (1, 2048, '', 'CU_TEXT_NATIVE'),
+            (1, 1, '', 'CU_TEXT_UNITS'),
+            (1, 0, 'nonempty', 'CU_TEXT_UNITS'),
+            (1, 0, '', None),
+            (1, 2047, 'v' * 2047, None),
+        )
+        for returned, copied_units, value, code in native_cases:
+            with self.subTest(native_text_category=code, returned=returned,
+                              copied_units=copied_units), \
+                    patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(good_ack, 51)
+                def native_result(hwnd, message, bound, buffer, flags, timeout, copied):
+                    self.assertEqual((hwnd, message, bound, flags, timeout),
+                                     (50, 0x000D, 2049, 0x22, 500))
+                    if value:
+                        raw = c.create_unicode_buffer(value)
+                        c.memmove(buffer, raw, c.sizeof(raw))
+                    c.cast(copied, c.POINTER(c.c_size_t)).contents.value = copied_units
+                    return returned
+                ui.u.SendMessageTimeoutW = Mock(side_effect=native_result)
+                if code:
+                    self.assert_code(code, lambda: ui.read_text(owner, 50, top))
+                else:
+                    self.assertEqual(ui.read_text(owner, 50, top), value)
+                ui.u.SendMessageTimeoutW.assert_called_once()
+                self.assertEqual(ui.text_reads, 1)
+                ui.u.SendInput.assert_not_called()
+                self.assertEqual(state['events'], [])
+        for count in (0, 255, 256, -1):
+            with self.subTest(caption_count=count):
+                ui, state = adapter(good_ack, 51)
+                value = 'c' * max(count, 0)
+                def caption(hwnd, buffer, bound):
+                    self.assertEqual((hwnd, bound), (ROOT, 257))
+                    buffer.value = value
+                    return count
+                ui.u.GetWindowTextW = Mock(side_effect=caption)
+                if 0 <= count < 256:
+                    self.assertEqual(ui._caption(ROOT), value)
+                else:
+                    self.assert_code('CU_TEXT_CAPTION', lambda: ui._caption(ROOT))
+                ui.u.GetWindowTextW.assert_called_once()
+                ui.u.SendInput.assert_not_called()
+                self.assertEqual(state['events'], [])
+
+        ui = FakeUI(file_controls(), [42], 'Choose the offline update package')
+        ui.read_text = Mock(return_value=None)
+        with patch.object(smoke.time, 'monotonic', return_value=0), \
+                patch.object(smoke.time, 'sleep') as pause:
+            self.assert_code('CU_TEXT_TYPE', lambda:
+                smoke._wait_owned_exact_text(ui, ui.owner, 42, ui.top, 'typed field'))
+        ui.read_text.assert_called_once()
+        pause.assert_not_called()
+        self.assertEqual(ui.sent(), [])
 
     def test_input_budget_keeps_actual_partial_count_and_requires_full_insertion(self):
         budget = smoke.InputBudget()
@@ -975,7 +1145,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 smoke.KeyboardActor(ui, smoke.InputBudget()).consent(ui.owner, ui.top.text, smoke.RECOVER_BODY, affirmative)
                 self.assertEqual(ui.sent(), [('send', 'SPACE', target, None)])
         ui = FakeUI(message_controls(smoke.RECOVER_BODY, True), [51], 'Recover interrupted update')
-        self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).consent(ui.owner, ui.top.text, 'altered consent'))
+        self.assert_code('CU_TEXT_MESSAGE_OTHER', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).consent(ui.owner, ui.top.text, 'altered consent'))
         self.assertEqual(ui.sent(), [])
 
     def test_status_acknowledgement_requires_exact_body_idok_and_preserves_failure(self):
@@ -986,7 +1156,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         self.assertEqual(ui.calls[1], ('find', 'Stock & Sleeve', {'ownerless': True}))
         ui = FakeUI(message_controls(smoke.STATUS['COMMITTED_UNSTARTED']), [51], 'Stock & Sleeve')
         ui.top = replace(ui.top, class_name='#32770')
-        self.assert_code('CU_TEXT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED'))
+        self.assert_code('CU_TEXT_ACK', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED'))
         self.assertEqual(ui.sent(), [])
         self.assert_code('CU_INPUT', lambda: smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'ARBITRARY_PASS'))
 
