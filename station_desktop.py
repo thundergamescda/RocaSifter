@@ -417,10 +417,10 @@ def _native_update_ui(startup):
         else:
             raise NativeEntryError('NATIVE_ENTRY_ARGUMENTS')
         return _native_update_outcome(outcome)
-    except Exception:
+    except Exception as error:
         message('Stock & Sleeve could not finish this update. Your saved workspace was kept. '
-                'Do not replace or remove its files. Use this update window to recover an interrupted update.',
-                error=True)
+                'Do not replace or remove its files. Use this update window to recover an interrupted update. '
+                + native_update.safe_message(error), error=True)
         return 1
     finally:
         root.destroy()

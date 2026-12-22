@@ -44,6 +44,37 @@ STATUS = {
     'UNAVAILABLE': 'Updates aren’t available for this installation yet.',
     'FAILED': 'Stock & Sleeve could not finish this update. Your saved workspace was kept. Do not replace or remove its files. Use this update window to recover an interrupted update.',
 }
+UPDATE_FAILURE_REASONS = {
+    'NU_DISABLED': 'Updates aren’t available for this installation yet.',
+    'NU_ORIGIN': 'This installation is not eligible for this update.',
+    'NU_AMBIGUOUS': 'The workspace installation could not be identified safely.',
+    'NU_CONTROL': 'The workspace update record could not be verified.',
+    'NU_BUSY': 'This workspace is starting or being updated. Try again after it finishes.',
+    'NU_INACTIVE': 'Open this workspace using its current installed shortcut.',
+    'NU_CAPABILITY': 'The workspace startup permission could not be verified.',
+    'NU_ORIGIN_CHANGED': 'The original installation record changed. Existing work was kept.',
+    'NU_GATE_CHANGED': 'The workspace update lock changed. Existing work was kept.',
+    'NU_ADMISSION': 'Workspace startup has not been confirmed.',
+    'NU_DESCRIPTOR': 'The selected update information could not be verified.',
+    'NU_TRUST': 'The selected update is not an approved release.',
+    'NU_INCOMPATIBLE': 'The selected update is not compatible with this workspace.',
+    'NU_ARCHIVE': 'The selected update files did not match their approved release.',
+    'NU_PATH': 'The installation files could not be used safely.',
+    'NU_DESTINATION': 'That update destination already exists. Existing files were kept.',
+    'NU_SPACE': 'There is not enough free space to prepare this update.',
+    'NU_LINK': 'The workspace shortcuts changed. Existing files were kept.',
+    'NU_STOP': 'The running workspace did not confirm a safe stop.',
+    'NU_STOP_TIMEOUT': 'The running workspace has not finished stopping.',
+    'NU_PROCESS': 'The original workspace process could not be verified.',
+    'NU_BROWSER': 'Close this workspace browser before updating. Its ownership must be verified.',
+    'NU_BROWSER_RESTART': 'Close the app, install Google Chrome, then start this workspace again.',
+    'NU_RECOVERY': 'This update needs recovery before the workspace can start.',
+    'NU_CAS': 'The update record changed. Review the current workspace state.',
+    'NU_RECEIPT': 'The update result could not be verified. Existing files were kept.',
+    'NU_CONSENT': 'Confirm the update before continuing.',
+    'NU_ROLLBACK': 'This release cannot be rolled back automatically after workspace admission.',
+    'NU_INTERNAL': 'The update could not finish. Existing work was kept.',
+}
 RECOVER_BODY = 'Close this workspace’s browser windows before continuing. Recover this workspace’s interrupted update? The workspace will not restart automatically.'
 ROLLBACK_BODY = 'Close this workspace’s browser windows before continuing. Return to the retained release only if this update has never opened the workspace? Saved work will not be restored or replaced. The workspace will not restart automatically.'
 READY_TITLE = 'Stock & Sleeve Setup - Choose workspace'
@@ -63,18 +94,47 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_ACK_TEXT_EMPTY', 'CU_ACK_TEXT_COUNT', 'CU_ACK_TEXT_OTHER',
     'CU_ACK_BODY_COMMITTED', 'CU_ACK_BODY_RECOVERED_COMMITTED',
     'CU_ACK_BODY_RECOVERED_OLD', 'CU_ACK_BODY_ROLLED_BACK',
-    'CU_ACK_BODY_NO_CHANGE', 'CU_ACK_BODY_UNAVAILABLE', 'CU_ACK_BODY_FAILED'))
+    'CU_ACK_BODY_NO_CHANGE', 'CU_ACK_BODY_UNAVAILABLE', 'CU_ACK_BODY_FAILED',
+    'CU_ACK_UPDATE_NU_DISABLED',
+    'CU_ACK_UPDATE_NU_ORIGIN',
+    'CU_ACK_UPDATE_NU_AMBIGUOUS',
+    'CU_ACK_UPDATE_NU_CONTROL',
+    'CU_ACK_UPDATE_NU_BUSY',
+    'CU_ACK_UPDATE_NU_INACTIVE',
+    'CU_ACK_UPDATE_NU_CAPABILITY',
+    'CU_ACK_UPDATE_NU_ORIGIN_CHANGED',
+    'CU_ACK_UPDATE_NU_GATE_CHANGED',
+    'CU_ACK_UPDATE_NU_ADMISSION',
+    'CU_ACK_UPDATE_NU_DESCRIPTOR',
+    'CU_ACK_UPDATE_NU_TRUST',
+    'CU_ACK_UPDATE_NU_INCOMPATIBLE',
+    'CU_ACK_UPDATE_NU_ARCHIVE',
+    'CU_ACK_UPDATE_NU_PATH',
+    'CU_ACK_UPDATE_NU_DESTINATION',
+    'CU_ACK_UPDATE_NU_SPACE',
+    'CU_ACK_UPDATE_NU_LINK',
+    'CU_ACK_UPDATE_NU_STOP',
+    'CU_ACK_UPDATE_NU_STOP_TIMEOUT',
+    'CU_ACK_UPDATE_NU_PROCESS',
+    'CU_ACK_UPDATE_NU_BROWSER',
+    'CU_ACK_UPDATE_NU_BROWSER_RESTART',
+    'CU_ACK_UPDATE_NU_RECOVERY',
+    'CU_ACK_UPDATE_NU_CAS',
+    'CU_ACK_UPDATE_NU_RECEIPT',
+    'CU_ACK_UPDATE_NU_CONSENT',
+    'CU_ACK_UPDATE_NU_ROLLBACK',
+    'CU_ACK_UPDATE_NU_INTERNAL'))
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '1b7b3a15f5d320f2f1c0a4504dd41ef03b378315d2ae28067351e475e3681369',
     'station_windows_shell.py': '4778a3a018b776b6cc4c61fbc7ae62eda657552dc330576d9c7f633fa9ad695a',
-    'tools/prepare_native_update_fixtures.py': '46643330267365522aa87598c5eaf7bab44a136b5dcae6b9d6a1d873fb9b95ae',
+    'tools/prepare_native_update_fixtures.py': '65bcafb2d315e31663ac84f850e4f1a1db54bff050b318b0931d3c16bbbb2e02',
     'station_browser.py': 'da21fc896df4feb3fb6ade7e1d388da4af44906871b3410b0dafced45c33b1a2',
     'tools/windows_cold_restart_smoke.py': '82474b73b542e752981280b37ae016661e47e15600437b1db58333be7ff127b8',
-    'tools/windows_native_installer_smoke.py': '1c4b53e27702e23411dd62fbc50b7f43f0d49ffd3cfbf6a489d12303bb3efeec',
+    'tools/windows_native_installer_smoke.py': 'dd1c0fd986a428ad86a961033c0aa3e60e646c9488391698c67db2b0071124f5',
 }
 _HELPER_CACHE = None
-PREPARER_GO = 'f4d8c604df9297d28d8841068430f3d9534420d043ad39c869bef904f624b8cd'
+PREPARER_GO = '8a961e1fa2205ec7dfa6d74b8787fc14f9db93f3dd52824e62417299041162ce'
 REQUEST_KEYS = frozenset(('format', 'sealed_manifest', 'sealed_manifest_sha256',
     'baseline_archive', 'baseline_archive_sha256', 'baseline_source_root',
     'baseline_acceptance', 'baseline_acceptance_sha256', 'provider_receipt',
@@ -414,13 +474,17 @@ def _acknowledgement_text_failure(controls):
     for status, code in categories:
         if messages[0] == STATUS[status]:
             return code
+    for reason, message in UPDATE_FAILURE_REASONS.items():
+        if messages[0] == STATUS['FAILED'] + ' ' + message:
+            return 'CU_ACK_UPDATE_' + reason
     return 'CU_ACK_TEXT_OTHER'
 
 
-def acknowledgement_target(controls, owner, top, expected_body):
+def acknowledgement_target(controls, owner, top, expected_body, *, allow_failed_reason=False):
     # Direct informational/error MessageBox status is a dismissal role. The
     # observed child ID is not a MessageBox return-value or caption inference.
-    require(type(expected_body) is str and 0 < len(expected_body) <= 2048, 'CU_INPUT')
+    require(type(expected_body) is str and 0 < len(expected_body) <= 2048
+        and type(allow_failed_reason) is bool, 'CU_INPUT')
     require(type(controls) is list and len(controls) <= 128
         and type(top) is Control and type(top.hwnd) is int and top.hwnd > 0
         and type(top.pid) is int and top.pid > 0
@@ -441,7 +505,10 @@ def acknowledgement_target(controls, owner, top, expected_body):
         owned_control(row, owner, top)
     require(len({row.hwnd for row in controls}) == len(controls), 'CU_ACK_SNAPSHOT')
     messages = [row for row in controls if row.class_name == 'Static' and row.text]
-    if len(messages) != 1 or messages[0].text != expected_body:
+    expected_failure_reason = (allow_failed_reason is True and expected_body == STATUS['FAILED']
+        and len(messages) == 1 and any(messages[0].text == expected_body + ' ' + message
+            for message in UPDATE_FAILURE_REASONS.values()))
+    if len(messages) != 1 or (messages[0].text != expected_body and not expected_failure_reason):
         raise ActorError(_acknowledgement_text_failure(controls))
     buttons = [row for row in controls if row.class_name == 'Button']
     require(len(buttons) == 1 and buttons[0].enabled is True
@@ -583,7 +650,8 @@ class KeyboardActor:
         expected = STATUS[code] if code != 'BIND_REFUSED' else body
         top = self.ui.find(owner, 'Stock & Sleeve', ownerless=True)
         controls = self.ui.controls(owner, top)
-        target = acknowledgement_target(controls, owner, top, expected)
+        target = acknowledgement_target(controls, owner, top, expected,
+            allow_failed_reason=code == 'FAILED')
         focused = self.ui.focus(owner, top)
         same_snapshot = [row for row in controls if row.hwnd == focused]
         require(len(same_snapshot) == 1 and same_snapshot[0] is target, 'CU_FOCUS')
@@ -629,6 +697,7 @@ class NativeIO:
         self.u = c.WinDLL('user32', use_last_error=True)
         self.shell = c.WinDLL('shell32', use_last_error=True)
         self.handles, self.effects = [], []
+        self._handle_tokens, self._wait_proofs = {}, {}
         self.text_reads, self.deadline = 0, None
         class GUI(c.Structure):
             _fields_ = [('size', w.DWORD), ('flags', w.DWORD),
@@ -696,9 +765,14 @@ class NativeIO:
         value = int(handle or 0)
         require(value not in (0, -1, 2 ** 64 - 1), 'CU_OWNER')
         self.handles.append(value)  # Before identity/facts/callbacks can fail.
+        if not hasattr(self, '_handle_tokens'):
+            self._handle_tokens = {}
+        self._handle_tokens[value] = object()
         return value
 
     def close_handle(self, handle):
+        # Even an adverse close attempt permanently invalidates this lifetime.
+        getattr(self, '_handle_tokens', {}).pop(handle, None)
         require(handle in self.handles and self.k.CloseHandle(handle), 'CU_OWNER')
         self.handles.remove(handle)
 
@@ -772,16 +846,85 @@ class NativeIO:
         budget.new_entry()
         return owner
 
+    @staticmethod
+    def _terminal_snapshot(owner):
+        require(type(owner) is OriginalOwner
+            and all(type(value) is int and value > 0
+                for value in (owner.handle, owner.pid, owner.created))
+            and type(owner.thread) is int and owner.thread >= 0
+            and type(owner.image_pin) is dict and 3 <= len(owner.image_pin) <= 16,
+            'CU_OWNER')
+        pin = owner.image_pin
+        require(all(type(key) is str and type(value) in (str, int)
+                for key, value in pin.items())
+            and type(pin.get('path')) is str and type(pin.get('bytes')) is int
+            and type(pin.get('sha256')) is str, 'CU_OWNER')
+        return (owner.handle, owner.pid, owner.created, owner.thread,
+            tuple(sorted(pin.items())))
+
     def wait(self, owner, expected, seconds=180):
+        if not hasattr(self, '_wait_proofs'):
+            self._wait_proofs = {}
+        proofs = self._wait_proofs
+        require(type(proofs) is dict, 'CU_OWNER')
+        # A newer attempt must not be overwritten by this in-flight wait.
+        attempt = (owner, None)
+        proofs[id(owner)] = attempt
         self.check_owner(owner)
         require(type(expected) is int and expected in (0, 1, 2)
             and type(seconds) is int and 0 < seconds <= 180, 'CU_INPUT')
-        require(self.k.WaitForSingleObject(owner.handle, seconds * 1000) == 0, 'CU_TIMEOUT')
-        code = self.exitcode(owner.handle)
-        if owner.process is not None:
-            require(owner.process.wait(timeout=1) == code, 'CU_WAIT')
+        snapshot = self._terminal_snapshot(owner)
+        handle, process = snapshot[0], owner.process
+        token = getattr(self, '_handle_tokens', {}).get(handle)
+        require(token is not None and handle in self.handles, 'CU_OWNER')
+        require(self.k.WaitForSingleObject(handle, seconds * 1000) == 0, 'CU_TIMEOUT')
+        code = self.exitcode(handle)
+        if process is not None:
+            require(process.wait(timeout=1) == code, 'CU_WAIT')
         owner.waited, owner.returncode = True, code
-        require(code == expected, 'CU_WAIT')
+        require(type(code) is int and code == expected, 'CU_WAIT')
+        require(self._wait_proofs is proofs and proofs.get(id(owner)) is attempt
+            and self._terminal_snapshot(owner) == snapshot and owner.process is process
+            and handle in self.handles
+            and getattr(self, '_handle_tokens', {}).get(handle) is token, 'CU_OWNER')
+        proofs[id(owner)] = (owner, snapshot, process, token, code)
+
+    def proved_terminal(self, owner):
+        # Finalization only: this proves an original exit, not current file state.
+        self._owner_phase = 'RECORD'
+        proofs = getattr(self, '_wait_proofs', {})
+        require(type(proofs) is dict, 'CU_OWNER')
+        if id(owner) not in proofs:
+            self._owner_phase = None
+            return False
+        proof = proofs[id(owner)]
+        require(type(proof) is tuple and len(proof) == 5 and proof[0] is owner,
+            'CU_OWNER')
+        unused_owner, snapshot, process, token, expected = proof
+        require(self._terminal_snapshot(owner) == snapshot and owner.process is process
+            and owner.handle in self.handles
+            and getattr(self, '_handle_tokens', {}).get(owner.handle) is token
+            and owner.waited is True and type(owner.returncode) is int
+            and owner.returncode == expected
+            and type(expected) is int and expected in (0, 1, 2), 'CU_OWNER')
+        handle = snapshot[0]
+        self._owner_phase = 'PID'
+        require(self.k.GetProcessId(handle) == snapshot[1], 'CU_OWNER')
+        self._owner_phase = 'BIRTH'
+        require(self.birth(handle) == snapshot[2], 'CU_OWNER')
+        self._owner_phase = 'EXIT'
+        result = self.k.WaitForSingleObject(handle, 0)
+        require(type(result) is int and result == 0, 'CU_OWNER')
+        code = self.exitcode(handle)
+        require(type(code) is int and code == expected, 'CU_OWNER')
+        require(self._wait_proofs is proofs and proofs.get(id(owner)) is proof
+            and self._terminal_snapshot(owner) == snapshot and owner.process is process
+            and handle in self.handles
+            and getattr(self, '_handle_tokens', {}).get(handle) is token
+            and owner.waited is True and type(owner.returncode) is int
+            and owner.returncode == code, 'CU_OWNER')
+        self._owner_phase = None
+        return True
 
     def open_job(self, name):
         require(type(name) is str and re.fullmatch(
@@ -2114,10 +2257,11 @@ class Acceptance:
                 phase = None
                 try:
                     self.ui._owner_phase = None  # Never reuse another owner's observation.
-                    self.ui.check_owner(owner)
-                    phase = 'EXIT'
-                    if self.ui.exitcode(owner.handle) is None:
-                        remaining += 1
+                    if type(self.ui) is not NativeIO or not self.ui.proved_terminal(owner):
+                        self.ui.check_owner(owner)
+                        phase = 'EXIT'
+                        if self.ui.exitcode(owner.handle) is None:
+                            remaining += 1
                 except BaseException as error:
                     if phase != 'EXIT':
                         try:

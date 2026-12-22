@@ -631,6 +631,115 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 ui.u.SendInput.assert_not_called()
                 self.assertEqual(state['events'], [])
 
+        # R19 accepts only the source-derived public failure alternatives in
+        # the expected FAILED context. Labels describe copy, never its cause.
+        expected_update_reasons = {
+            'NU_DISABLED': 'Updates aren’t available for this installation yet.',
+            'NU_ORIGIN': 'This installation is not eligible for this update.',
+            'NU_AMBIGUOUS': 'The workspace installation could not be identified safely.',
+            'NU_CONTROL': 'The workspace update record could not be verified.',
+            'NU_BUSY': 'This workspace is starting or being updated. Try again after it finishes.',
+            'NU_INACTIVE': 'Open this workspace using its current installed shortcut.',
+            'NU_CAPABILITY': 'The workspace startup permission could not be verified.',
+            'NU_ORIGIN_CHANGED': 'The original installation record changed. Existing work was kept.',
+            'NU_GATE_CHANGED': 'The workspace update lock changed. Existing work was kept.',
+            'NU_ADMISSION': 'Workspace startup has not been confirmed.',
+            'NU_DESCRIPTOR': 'The selected update information could not be verified.',
+            'NU_TRUST': 'The selected update is not an approved release.',
+            'NU_INCOMPATIBLE': 'The selected update is not compatible with this workspace.',
+            'NU_ARCHIVE': 'The selected update files did not match their approved release.',
+            'NU_PATH': 'The installation files could not be used safely.',
+            'NU_DESTINATION': 'That update destination already exists. Existing files were kept.',
+            'NU_SPACE': 'There is not enough free space to prepare this update.',
+            'NU_LINK': 'The workspace shortcuts changed. Existing files were kept.',
+            'NU_STOP': 'The running workspace did not confirm a safe stop.',
+            'NU_STOP_TIMEOUT': 'The running workspace has not finished stopping.',
+            'NU_PROCESS': 'The original workspace process could not be verified.',
+            'NU_BROWSER': 'Close this workspace browser before updating. Its ownership must be verified.',
+            'NU_BROWSER_RESTART': 'Close the app, install Google Chrome, then start this workspace again.',
+            'NU_RECOVERY': 'This update needs recovery before the workspace can start.',
+            'NU_CAS': 'The update record changed. Review the current workspace state.',
+            'NU_RECEIPT': 'The update result could not be verified. Existing files were kept.',
+            'NU_CONSENT': 'Confirm the update before continuing.',
+            'NU_ROLLBACK': 'This release cannot be rolled back automatically after workspace admission.',
+            'NU_INTERNAL': 'The update could not finish. Existing work was kept.',
+        }
+        self.assertEqual(smoke.UPDATE_FAILURE_REASONS, expected_update_reasons)
+        self.assertEqual(len(set(expected_update_reasons.values())), 29)
+        for reason, public_reason in expected_update_reasons.items():
+            fixed_body = smoke.STATUS['FAILED'] + ' ' + public_reason
+            fixed_code = 'CU_ACK_UPDATE_' + reason
+            self.assertIn(fixed_code, smoke.ERRORS)
+            self.assertLessEqual(len(fixed_code), 64)
+            for sole in (1, 2):
+                with self.subTest(public_update_failure=(reason, sole)), \
+                        patch.object(smoke.time, 'monotonic', return_value=0):
+                    rows = stop_rows(fixed_body, [sole]) + [control(60, '', 'Static')]
+                    ui, state = adapter(rows, 51)
+                    ui.find = Mock(return_value=top)
+                    budget = smoke.InputBudget()
+                    smoke.KeyboardActor(ui, budget).acknowledge(owner, 'FAILED')
+                    self.assertEqual(state['batches'], [[(13, 0, 0), (13, 0, 2)]])
+                    self.assertEqual(budget.total, 2)
+                    self.assertEqual(ui._enumerate.call_count, 1)
+                    self.assertEqual(ui.u.SendMessageTimeoutW.call_count, 3)
+                    self.assertEqual(ui.u.GetGUIThreadInfo.call_count, 2)
+                with self.subTest(public_failure_not_success=(reason, sole)), \
+                        patch.object(smoke.time, 'monotonic', return_value=0):
+                    ui, state = adapter(rows, 51)
+                    ui.find = Mock(return_value=top)
+                    self.assert_code(fixed_code, lambda: smoke.KeyboardActor(
+                        ui, smoke.InputBudget()).acknowledge(owner, 'COMMITTED_UNSTARTED'))
+                    self.assertEqual(ui._enumerate.call_count, 1)
+                    self.assertEqual(ui.u.SendMessageTimeoutW.call_count, 3)
+                    ui.u.GetGUIThreadInfo.assert_not_called()
+                    ui.u.SendInput.assert_not_called()
+                    self.assertEqual(state['events'], [])
+        fixed_body = smoke.STATUS['FAILED'] + ' ' + expected_update_reasons['NU_INTERNAL']
+        fixed_rows = stop_rows(fixed_body, [2])
+        self.assert_code('CU_ACK_UPDATE_NU_INTERNAL', lambda: smoke.acknowledgement_target(
+            fixed_rows, owner, top, smoke.STATUS['FAILED']))
+        self.assert_code('CU_ACK_UPDATE_NU_INTERNAL', lambda: smoke.acknowledgement_target(
+            fixed_rows, owner, top, smoke.STATUS['COMMITTED_UNSTARTED'], allow_failed_reason=True))
+        for context in (None, 0, 1, 'FAILED'):
+            self.assert_code('CU_INPUT', lambda: smoke.acknowledgement_target(
+                fixed_rows, owner, top, smoke.STATUS['FAILED'], allow_failed_reason=context))
+        for code, rows in (
+                ('CU_ACK_TEXT_OTHER', stop_rows(smoke.STATUS['FAILED'] + ' FICTIONAL_PRIVATE_REASON', [2])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(smoke.STATUS['FAILED'] + '  '
+                    + expected_update_reasons['NU_INTERNAL'], [2])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(smoke.STATUS['FAILED']
+                    + expected_update_reasons['NU_INTERNAL'], [2])),
+                ('CU_ACK_TEXT_OTHER', stop_rows(fixed_body + ' ', [2])),
+                ('CU_ACK_TEXT_COUNT', fixed_rows + [control(60, 'FICTIONAL_PRIVATE_SECOND', 'Static')]),
+                ('CU_ACK_BUTTONS', stop_rows(fixed_body, [])),
+                ('CU_ACK_BUTTONS', stop_rows(fixed_body, [1, 2])),
+                ('CU_ACK_BUTTONS', stop_rows(fixed_body, [7])),
+                ('CU_ACK_BUTTONS', [fixed_rows[0], replace(fixed_rows[1], enabled=False)]),
+                ('CU_ACK_SNAPSHOT', fixed_rows + [control(60, '', 'Edit')]),
+                ('CU_ACK_SNAPSHOT', fixed_rows + [fixed_rows[1]]),
+                ('CU_ACK_SNAPSHOT', [fixed_rows[0], replace(fixed_rows[1], visible=False)]),
+                ('CU_OWNER', [fixed_rows[0], replace(fixed_rows[1], pid=PID + 1)]),
+                ('CU_OWNER', [fixed_rows[0], replace(fixed_rows[1], thread=THREAD + 1)]),
+                ('CU_OWNER', [fixed_rows[0], replace(fixed_rows[1], root=ROOT + 1)])):
+            with self.subTest(public_failure_rejected=code):
+                ui = FakeUI(rows, [51], 'Stock & Sleeve')
+                ui.top = replace(ui.top, class_name='#32770')
+                with self.assertRaises(smoke.ActorError) as caught:
+                    smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(ui.owner, 'FAILED')
+                self.assertEqual(caught.exception.code, code)
+                self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+                self.assertEqual(ui.sent(), [])
+                self.assertFalse(any(row[0] == 'focus' for row in ui.calls))
+        with patch.object(smoke.time, 'monotonic', return_value=0):
+            ui, state = adapter(fixed_rows, 51, extra=[control(52, '', 'Button', control_id=2)],
+                focus_sequence=(51, 52))
+            ui.find = Mock(return_value=top)
+            self.assert_code('CU_FOCUS', lambda: smoke.KeyboardActor(
+                ui, smoke.InputBudget()).acknowledge(owner, 'FAILED'))
+            ui.u.SendInput.assert_not_called()
+            self.assertEqual(state['events'], [])
+
         # R17 observes only failed predicates. Exact LF remains the sole
         # positive message, including the existing Yes/No selection contract.
         public_body = 'Workspace: Public QA\n\nCurrent release: A\nNew release: B'
@@ -1271,6 +1380,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             native = object.__new__(smoke.NativeIO)
             native.c, native.w, native.INPUT = c, w, INPUT
             native.handles, native.deadline = [77, 88], 60.0
+            native._handle_tokens, native._wait_proofs = {77: object(), 88: object()}, {}
             native.k = SimpleNamespace(
                 GetProcessId=Mock(side_effect=lambda handle: original.pid),
                 WaitForSingleObject=Mock(return_value=0))
@@ -1559,6 +1669,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
     def test_original_handle_waits_and_partial_launch_facts_survive_adverse_identity(self):
         ui = object.__new__(smoke.NativeIO)
         ui.handles, ui.effects = [77], []
+        ui._handle_tokens, ui._wait_proofs = {77: object()}, {}
         ui.k = SimpleNamespace(GetProcessId=Mock(return_value=PID),
                                WaitForSingleObject=Mock(return_value=0))
         ui.birth = Mock(return_value=133000000000000000)
@@ -1703,6 +1814,208 @@ class NativeUpdateActorPureTests(unittest.TestCase):
         diag_ui.check_owner = diag_foreign_phase
         diag_errors = diag_context.finalize()
         self.assertEqual([smoke.failure_code(error) for error in diag_errors], ['CU_OWNER'])
+
+        # Only a verified original wait can suppress a later image-file query.
+        def terminal_setup(expected=0, *, do_wait=True):
+            terminal_pin = {'path': 'owned-qa.exe', 'bytes': 1, 'sha256': IMAGE,
+                'device': 1, 'inode': 2, 'mtime_ns': 3}
+            terminal_ui = object.__new__(smoke.NativeIO)
+            terminal_ui.handles, terminal_ui.effects = [77], []
+            terminal_ui._handle_tokens, terminal_ui._wait_proofs = {77: object()}, {}
+            terminal_ui.k = SimpleNamespace(GetProcessId=Mock(return_value=PID),
+                WaitForSingleObject=Mock(return_value=0), CloseHandle=Mock(return_value=True))
+            terminal_ui.birth = Mock(return_value=71)
+            terminal_ui.image = Mock(return_value=Path('owned-qa.exe'))
+            terminal_ui.exitcode = Mock(return_value=expected)
+            terminal_ui.text_reads = 0
+            terminal_process = SimpleNamespace(wait=Mock(return_value=expected), kill=Mock())
+            terminal_owner = smoke.OriginalOwner(77, PID, 71, dict(terminal_pin),
+                terminal_process, thread=THREAD)
+            terminal_context = object.__new__(smoke.Acceptance)
+            terminal_context.ui = terminal_ui
+            terminal_context.owners = [('INSTALLER', terminal_owner)]
+            terminal_context.owned_fault = None
+            terminal_context.receipt = smoke.receipt_template(IMAGE, False)
+            terminal_context.budget = SimpleNamespace(entries=1, total=4)
+            if do_wait:
+                with patch.object(smoke, 'file_pin', return_value=dict(terminal_pin)):
+                    terminal_ui.wait(terminal_owner, expected, 17)
+            return terminal_context, terminal_ui, terminal_owner, terminal_pin, terminal_process
+
+        def final_codes(context):
+            return [smoke.failure_code(error) for error in context.finalize()]
+
+        for expected in (0, 1, 2):
+            with self.subTest(verified_terminal_exit=expected):
+                context, terminal_ui, terminal_owner, terminal_pin, terminal_process = terminal_setup(expected)
+                terminal_ui.image.reset_mock()
+                terminal_ui.image.side_effect = AssertionError('terminal proof must not query image')
+                with patch.object(smoke, 'file_pin',
+                        side_effect=AssertionError('terminal proof must not query current file')):
+                    self.assertEqual(final_codes(context), [])
+                self.assertEqual(terminal_ui.k.WaitForSingleObject.call_args_list,
+                    [call(77, 17000), call(77, 0)])
+                terminal_process.wait.assert_called_once_with(timeout=1)
+                terminal_process.kill.assert_not_called()
+                terminal_ui.image.assert_not_called()
+                self.assertEqual(context.receipt['cleanup']['remaining_original_roots'], 0)
+                self.assertTrue(context.receipt['cleanup']['actor_handles_closed'])
+                self.assertEqual(terminal_ui.handles, [])
+                self.assertNotIn(77, terminal_ui._handle_tokens)
+
+        context, terminal_ui, terminal_owner, terminal_pin, unused_process = terminal_setup(do_wait=False)
+        terminal_owner.waited, terminal_owner.returncode = True, 0
+        terminal_ui.image.side_effect = smoke.ActorError('CU_OWNER')
+        self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_IMAGE'])
+        terminal_ui.image.assert_called_once_with(77)
+        terminal_ui.k.WaitForSingleObject.assert_not_called()
+
+        for wait_fault in ('wrong_expected', 'popen_mismatch', 'popen_raises', 'timeout_after_proof'):
+            with self.subTest(wait_proof_not_published=wait_fault):
+                context, terminal_ui, terminal_owner, terminal_pin, terminal_process = terminal_setup(
+                    do_wait=wait_fault == 'timeout_after_proof')
+                if wait_fault == 'wrong_expected':
+                    terminal_ui.exitcode.return_value = 1
+                    terminal_process.wait.return_value = 1
+                elif wait_fault == 'popen_mismatch':
+                    terminal_process.wait.return_value = 1
+                elif wait_fault == 'popen_raises':
+                    terminal_process.wait.side_effect = RuntimeError('inert wait failure')
+                else:
+                    terminal_ui.k.WaitForSingleObject.return_value = 258
+                with patch.object(smoke, 'file_pin', return_value=dict(terminal_pin)):
+                    if wait_fault == 'popen_raises':
+                        with self.assertRaises(RuntimeError):
+                            terminal_ui.wait(terminal_owner, 0, 17)
+                    else:
+                        self.assert_code('CU_TIMEOUT' if wait_fault == 'timeout_after_proof' else 'CU_WAIT',
+                            lambda: terminal_ui.wait(terminal_owner, 0, 17))
+                if wait_fault == 'wrong_expected':
+                    self.assertEqual((terminal_owner.waited, terminal_owner.returncode), (True, 1))
+                terminal_ui.image.reset_mock()
+                terminal_ui.k.WaitForSingleObject.reset_mock()
+                self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_RECORD'])
+                terminal_ui.image.assert_not_called()
+                terminal_ui.k.WaitForSingleObject.assert_not_called()
+
+        for drift in ('handle', 'pid', 'created', 'thread', 'pin', 'process', 'token'):
+            with self.subTest(mutation_during_original_wait=drift):
+                context, terminal_ui, terminal_owner, terminal_pin, terminal_process = terminal_setup(do_wait=False)
+                def during_wait(timeout, drift=drift):
+                    self.assertEqual(timeout, 1)
+                    if drift == 'pin':
+                        terminal_owner.image_pin['mtime_ns'] += 1
+                    elif drift == 'process':
+                        terminal_owner.process = SimpleNamespace(wait=Mock(return_value=0))
+                    elif drift == 'token':
+                        terminal_ui._handle_tokens[77] = object()
+                    else:
+                        setattr(terminal_owner, drift, getattr(terminal_owner, drift) + 1)
+                    return 0
+                terminal_process.wait.side_effect = during_wait
+                with patch.object(smoke, 'file_pin', return_value=dict(terminal_pin)):
+                    self.assert_code('CU_OWNER', lambda: terminal_ui.wait(terminal_owner, 0, 17))
+                terminal_ui.exitcode.assert_called_once_with(77)
+                terminal_ui.image.reset_mock()
+                self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_RECORD'])
+                terminal_ui.image.assert_not_called()
+
+        for drift in ('owner', 'process', 'thread', 'pin', 'flag', 'returncode',
+                      'close_reuse', 'failed_close'):
+            with self.subTest(invalid_present_terminal_proof=drift):
+                context, terminal_ui, terminal_owner, terminal_pin, terminal_process = terminal_setup()
+                if drift == 'owner':
+                    replacement = smoke.OriginalOwner(77, PID, 71, dict(terminal_pin),
+                        terminal_process, thread=THREAD, waited=True, returncode=0)
+                    terminal_ui._wait_proofs[id(replacement)] = terminal_ui._wait_proofs[id(terminal_owner)]
+                    context.owners = [('INSTALLER', replacement)]
+                elif drift == 'process':
+                    terminal_owner.process = SimpleNamespace(wait=Mock(return_value=0))
+                elif drift == 'thread':
+                    terminal_owner.thread += 1
+                elif drift == 'pin':
+                    terminal_owner.image_pin['mtime_ns'] += 1
+                elif drift == 'flag':
+                    terminal_owner.waited = False
+                elif drift == 'returncode':
+                    terminal_owner.returncode = 1
+                elif drift == 'close_reuse':
+                    terminal_ui.close_handle(77)
+                    self.assertEqual(terminal_ui.register(77), 77)
+                else:
+                    terminal_ui.k.CloseHandle.return_value = False
+                    self.assert_code('CU_OWNER', lambda: terminal_ui.close_handle(77))
+                    terminal_ui.k.CloseHandle.return_value = True
+                terminal_ui.image.reset_mock()
+                terminal_ui.k.WaitForSingleObject.reset_mock()
+                self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_RECORD'])
+                terminal_ui.image.assert_not_called()
+                terminal_ui.k.WaitForSingleObject.assert_not_called()
+
+        for fault in ('pid', 'birth', 'timeout', 'failed', 'exit', 'late_drift'):
+            with self.subTest(retained_terminal_query_adverse=fault):
+                context, terminal_ui, terminal_owner, terminal_pin, unused_process = terminal_setup()
+                if fault == 'pid':
+                    terminal_ui.k.GetProcessId.return_value = PID + 1
+                elif fault == 'birth':
+                    terminal_ui.birth.return_value = 72
+                elif fault == 'timeout':
+                    terminal_ui.k.WaitForSingleObject.return_value = 258
+                elif fault == 'failed':
+                    terminal_ui.k.WaitForSingleObject.return_value = 0xffffffff
+                elif fault == 'exit':
+                    terminal_ui.exitcode.return_value = 1
+                else:
+                    def late_drift(handle, timeout):
+                        self.assertEqual((handle, timeout), (77, 0))
+                        terminal_owner.thread += 1
+                        return 0
+                    terminal_ui.k.WaitForSingleObject.side_effect = late_drift
+                terminal_ui.image.reset_mock()
+                terminal_ui.exitcode.reset_mock()
+                expected_phase = 'PID' if fault == 'pid' else 'BIRTH' if fault == 'birth' else 'EXIT'
+                self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_' + expected_phase])
+                self.assertEqual(context.receipt['cleanup']['remaining_original_roots'], 1)
+                terminal_ui.image.assert_not_called()
+                if fault in ('pid', 'birth', 'timeout', 'failed'):
+                    terminal_ui.exitcode.assert_not_called()
+
+        for invalidation in ('newer_adverse_attempt', 'registry_replaced'):
+            with self.subTest(inflight_wait_registry=invalidation):
+                context, terminal_ui, terminal_owner, terminal_pin, terminal_process = terminal_setup(do_wait=False)
+                def nested_attempt(timeout, invalidation=invalidation):
+                    self.assertEqual(timeout, 1)
+                    if invalidation == 'newer_adverse_attempt':
+                        with patch.object(terminal_ui, 'check_owner', side_effect=smoke.ActorError('CU_OWNER')):
+                            self.assert_code('CU_OWNER', lambda: terminal_ui.wait(terminal_owner, 0, 17))
+                    else:
+                        terminal_ui._wait_proofs = dict(terminal_ui._wait_proofs)
+                    return 0
+                terminal_process.wait.side_effect = nested_attempt
+                with patch.object(smoke, 'file_pin', return_value=dict(terminal_pin)):
+                    self.assert_code('CU_OWNER', lambda: terminal_ui.wait(terminal_owner, 0, 17))
+                terminal_ui.image.reset_mock()
+                self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_RECORD'])
+                terminal_ui.image.assert_not_called()
+
+        for invalidation in ('slot_tombstoned', 'registry_replaced'):
+            with self.subTest(inflight_terminal_registry=invalidation):
+                context, terminal_ui, terminal_owner, unused_pin, terminal_process = terminal_setup()
+                def invalidate_on_zero_wait(handle, timeout, invalidation=invalidation):
+                    self.assertEqual((handle, timeout), (77, 0))
+                    if invalidation == 'slot_tombstoned':
+                        terminal_ui._wait_proofs[id(terminal_owner)] = (terminal_owner, None)
+                    else:
+                        terminal_ui._wait_proofs = dict(terminal_ui._wait_proofs)
+                    return 0
+                terminal_ui.k.WaitForSingleObject.side_effect = invalidate_on_zero_wait
+                terminal_ui.image.reset_mock()
+                self.assertEqual(final_codes(context), ['CU_FINAL_OWNER_EXIT'])
+                self.assertEqual(context.receipt['cleanup']['remaining_original_roots'], 1)
+                terminal_ui.image.assert_not_called()
+                terminal_process.wait.assert_called_once_with(timeout=1)
+
+
     def test_request_is_closed_typed_and_lexical_without_reading_files(self):
         request = request_value()
         with patch.object(smoke, 'Path', PureWindowsPath), \

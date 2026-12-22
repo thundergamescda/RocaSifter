@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 import station_desktop as entry
+import station_native_update as real_native_update
 
 
 BASE = Path(os.path.abspath(os.path.join(os.sep, 'stock-sleeve-entry-fixture')))
@@ -443,6 +444,7 @@ class NativeUpdateEntryIntegration(unittest.TestCase):
             verify_admission_capability=mock.Mock(return_value=self.installation),
             publisher_enabled=mock.Mock(return_value=False),
             preview_offline_update=mock.Mock(return_value=self.preview),
+            safe_message=real_native_update.safe_message,
             perform_update=mock.Mock(return_value=SimpleNamespace(
                 status='COMMITTED_UNSTARTED', committed=True)),
             recover_update=mock.Mock(return_value=SimpleNamespace(
@@ -681,6 +683,42 @@ class NativeUpdateEntryIntegration(unittest.TestCase):
         self.assertNotIn('PRIVATE', entry.message.call_args.args[0])
         self.assertTrue(entry.message.call_args.kwargs['error'])
         self.api.acquire_startup.assert_not_called()
+        tk.Tk.return_value.destroy.assert_called_once_with()
+        generic = ('Stock & Sleeve could not finish this update. Your saved workspace was kept. '
+                   'Do not replace or remove its files. Use this update window to recover an interrupted update. ')
+        self.assertEqual(entry.message.call_args.args[0],
+            generic + real_native_update.MESSAGES['NU_INTERNAL'])
+        # The real existing safe-message provider supplies only fixed public
+        # reasons. No exception message/path/token is rendered by the entry UI.
+        for code in real_native_update.MESSAGES:
+            with self.subTest(public_update_reason=code):
+                error = real_native_update.NativeUpdateError(code)
+                self.api.perform_update.reset_mock()
+                self.api.perform_update.side_effect = error
+                entry.message.reset_mock()
+                tk, dialogs, confirmation = self.ui('Choose offline update', consent=True)
+                with mock.patch.dict(sys.modules, {'tkinter': tk,
+                        'station_windows_shell': SimpleNamespace(mirror_update_action_buttons=mirror)}):
+                    self.assertEqual(entry._native_update_ui(self.startup), 1)
+                self.assertEqual(entry.message.call_args.args[0],
+                    generic + real_native_update.MESSAGES[code])
+                self.assertTrue(entry.message.call_args.kwargs['error'])
+                self.api.perform_update.assert_called_once_with(self.preview, consent=True)
+                self.api.acquire_startup.assert_not_called()
+                tk.Tk.return_value.destroy.assert_called_once_with()
+        class PrivateError(RuntimeError):
+            def __str__(self):
+                raise AssertionError('Never stringify a private update failure')
+        self.api.perform_update.side_effect = PrivateError('PRIVATE path token details')
+        entry.message.reset_mock()
+        tk, dialogs, confirmation = self.ui('Choose offline update', consent=True)
+        with mock.patch.dict(sys.modules, {'tkinter': tk,
+                'station_windows_shell': SimpleNamespace(mirror_update_action_buttons=mirror)}):
+            self.assertEqual(entry._native_update_ui(self.startup), 1)
+        self.assertEqual(entry.message.call_args.args[0],
+            generic + real_native_update.MESSAGES['NU_INTERNAL'])
+        self.assertNotIn('PRIVATE', entry.message.call_args.args[0])
+        self.assertTrue(entry.message.call_args.kwargs['error'])
         tk.Tk.return_value.destroy.assert_called_once_with()
 
 

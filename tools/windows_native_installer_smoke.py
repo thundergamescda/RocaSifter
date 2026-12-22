@@ -40,7 +40,7 @@ HELPER_PINS = {
     'tools/windows_cold_restart_smoke.py': '82474b73b542e752981280b37ae016661e47e15600437b1db58333be7ff127b8',
     'station_windows_shell.py': '4778a3a018b776b6cc4c61fbc7ae62eda657552dc330576d9c7f633fa9ad695a',
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
-    'station_desktop.py': '85b6b2bfba62bef0ecb2bb135381999ba8614ea72cc7c30948691ade23241f29',
+    'station_desktop.py': 'ae97683446da795568b97a8fc2d5dd6c8d51462462a06cd665327158ae2d2f87',
 }
 RECORD_KEYS = frozenset(('schema', 'launcher_kind', 'transaction_id', 'tag',
     'workspace_label', 'version', 'build_id', 'program', 'profile', 'port',
