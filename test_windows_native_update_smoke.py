@@ -2319,5 +2319,228 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 value.ui.wait.assert_called_once_with(owner, 2)
                 value.protect.assert_not_called()
 
+        # R20 diagnoses only the failed exact persistent snapshot comparison.
+        # All filesystem fixtures below remain inside this additional owned root.
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(smoke, '_helpers', return_value=(installer,)):
+            owned = Path(temporary)
+
+            def profile_fixture(name):
+                root = owned / name
+                root.mkdir()
+                first, second = root / 'first.bin', root / 'second.bin'
+                first.write_bytes(b'preserve')
+                second.write_bytes(b'steady')
+                return root, first, second, smoke._snapshot(root)
+
+            root, first, second, expected = profile_fixture('snapshot-positive')
+            transient_names = [
+                'active-release.json', 'station_data/runtime.json',
+                'station_data/native-browser-owner.json', 'station_data/station.log',
+                'station_data/station.log.1', 'station_data/station.log.2', 'station_data/station.log.3',
+                'station_data/native-browser-quiescence-' + 'a' * 48 + '.json',
+                'station_data/native-browser-reuse-' + 'b' * 48 + '-1.json',
+                'station_data/native-browser-reuse-' + 'b' * 48 + '-12.json',
+                'station_data/native-browser-' + 'c' * 48 + '.uncertain.json',
+            ]
+            transaction = 'native-update-transactions/' + 'd' * 32 + '/'
+            transient_names += [transaction + name + '.json'
+                for name in ('intent', 'prepared', 'terminal')]
+            transient_names += [transaction + 'links/' + str(index) + '.' + kind + '.lnk'
+                for index in range(4) for kind in ('old', 'new')]
+            for name in transient_names:
+                path = root.joinpath(*name.split('/'))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'fixed transient fixture')
+            self.assertEqual(set(smoke._snapshot(root)), {'first.bin', 'second.bin'})
+            self.assertIsNone(smoke._check_snapshot(root, expected))
+            not_excluded = root / 'station_data' / 'persistent.bin'
+            not_excluded.write_bytes(b'not a whole-directory exemption')
+            self.assert_code('CU_PROFILE_SET', lambda: smoke._check_snapshot(root, expected))
+            not_excluded.unlink()
+            self.assertIsNone(smoke._check_snapshot(root, expected))
+
+            empty = owned / 'snapshot-empty'
+            empty.mkdir()
+            self.assert_code('CU_PROFILE_EMPTY', lambda: smoke._snapshot(empty))
+
+            root, first, second, expected = profile_fixture('snapshot-members')
+            extra = root / 'extra.bin'
+            extra.write_bytes(b'extra')
+            self.assert_code('CU_PROFILE_SET', lambda: smoke._check_snapshot(root, expected))
+            extra.unlink()
+            retained_member = owned / 'retained-member-first.bin'
+            first.rename(retained_member)
+            self.assert_code('CU_PROFILE_SET', lambda: smoke._check_snapshot(root, expected))
+            retained_member.rename(first)
+            smoke.os.utime(first, ns=(first.stat().st_atime_ns, expected['first.bin']['mtime_ns']))
+            self.assertIsNone(smoke._check_snapshot(root, expected))
+
+            root, first, second, expected = profile_fixture('snapshot-bytes')
+            first.write_bytes(b'different byte count')
+            self.assert_code('CU_PROFILE_BYTES', lambda: smoke._check_snapshot(root, expected))
+
+            root, first, second, expected = profile_fixture('snapshot-sha')
+            first.write_bytes(b'changed!')
+            self.assertEqual(first.stat().st_size, expected['first.bin']['bytes'])
+            self.assert_code('CU_PROFILE_SHA', lambda: smoke._check_snapshot(root, expected))
+
+            root, first, second, expected = profile_fixture('snapshot-mtime')
+            info = first.stat()
+            smoke.os.utime(first, ns=(info.st_atime_ns, expected['first.bin']['mtime_ns'] + 2000000000))
+            self.assertNotEqual(first.stat().st_mtime_ns, expected['first.bin']['mtime_ns'])
+            self.assert_code('CU_PROFILE_MTIME', lambda: smoke._check_snapshot(root, expected))
+
+            root, first, second, expected = profile_fixture('snapshot-identity')
+            retained_original = owned / 'retained-identity-first.bin'
+            first.rename(retained_original)
+            first.write_bytes(b'preserve')
+            smoke.os.utime(first, ns=(first.stat().st_atime_ns, expected['first.bin']['mtime_ns']))
+            replacement = smoke._snapshot(root)
+            self.assertNotEqual(replacement['first.bin']['inode'], expected['first.bin']['inode'])
+            for field in ('path', 'bytes', 'sha256', 'device', 'mtime_ns'):
+                self.assertEqual(replacement['first.bin'][field], expected['first.bin'][field])
+            self.assertTrue(retained_original.is_file())  # Prevent old-inode reuse.
+            self.assert_code('CU_PROFILE_IDENTITY', lambda: smoke._check_snapshot(root, expected))
+
+            base = copy.deepcopy(expected)
+            synthetic_changes = (
+                ('bytes', base['first.bin']['bytes'] + 1, 'CU_PROFILE_BYTES'),
+                ('sha256', ('0' if base['first.bin']['sha256'][0] != '0' else '1')
+                    + base['first.bin']['sha256'][1:], 'CU_PROFILE_SHA'),
+                ('path', base['first.bin']['path'] + '.different', 'CU_PROFILE_PATH'),
+                ('device', base['first.bin']['device'] + 1, 'CU_PROFILE_IDENTITY'),
+                ('inode', base['first.bin']['inode'] + 1, 'CU_PROFILE_IDENTITY'),
+                ('mtime_ns', base['first.bin']['mtime_ns'] + 1, 'CU_PROFILE_MTIME'),
+            )
+            for field, value, code in synthetic_changes:
+                changed = copy.deepcopy(base)
+                changed['first.bin'][field] = value
+                with self.subTest(profile_component=field):
+                    self.assertEqual(smoke._profile_snapshot_failure(changed, base), code)
+                    self.assertEqual(smoke._profile_snapshot_failure(base, changed), code)
+                    self.assertIn(code, smoke.ERRORS)
+
+            # The global priority applies across members; later components can
+            # also differ. These codes are never evidence that they agree.
+            priority_cases = []
+            changed = copy.deepcopy(base)
+            changed['extra.bin'] = dict(base['first.bin'])
+            changed['first.bin']['bytes'] += 1
+            priority_cases.append(('CU_PROFILE_SET', changed))
+            changed = copy.deepcopy(base)
+            changed['second.bin']['bytes'] += 1
+            changed['first.bin']['sha256'] = 'different'
+            priority_cases.append(('CU_PROFILE_BYTES', changed))
+            changed = copy.deepcopy(base)
+            changed['second.bin']['sha256'] = 'different'
+            changed['first.bin']['path'] += '.different'
+            priority_cases.append(('CU_PROFILE_SHA', changed))
+            changed = copy.deepcopy(base)
+            changed['second.bin']['path'] += '.different'
+            changed['first.bin']['device'] += 1
+            priority_cases.append(('CU_PROFILE_PATH', changed))
+            changed = copy.deepcopy(base)
+            changed['second.bin']['inode'] += 1
+            changed['first.bin']['mtime_ns'] += 1
+            priority_cases.append(('CU_PROFILE_IDENTITY', changed))
+            for code, changed in priority_cases:
+                self.assertEqual(smoke._profile_snapshot_failure(changed, base), code)
+            self.assertEqual(smoke._profile_snapshot_failure(base, copy.deepcopy(base)), 'CU_PROFILE')
+
+            class HostileValue:
+                def __eq__(self, unused):
+                    raise AssertionError('diagnostic equality hook')
+                def __bool__(self):
+                    raise AssertionError('diagnostic bool hook')
+                def __iter__(self):
+                    raise AssertionError('diagnostic iteration hook')
+                def __str__(self):
+                    raise AssertionError('FICTIONAL_PRIVATE_PROFILE_VALUE')
+                __repr__ = __str__
+
+            class HostileString(str):
+                __hash__ = str.__hash__
+                def __eq__(self, unused):
+                    raise AssertionError('diagnostic string hook')
+                def __str__(self):
+                    raise AssertionError('FICTIONAL_PRIVATE_PROFILE_STRING')
+                __repr__ = __str__
+
+            class HostileInt(int):
+                def __eq__(self, unused):
+                    raise AssertionError('diagnostic integer hook')
+                def __str__(self):
+                    raise AssertionError('FICTIONAL_PRIVATE_PROFILE_INTEGER')
+                __repr__ = __str__
+
+            class HostileMapping(dict):
+                def __len__(self):
+                    raise AssertionError('diagnostic mapping length hook')
+                def __iter__(self):
+                    raise AssertionError('diagnostic mapping iteration hook')
+                def items(self):
+                    raise AssertionError('diagnostic mapping items hook')
+                def __eq__(self, unused):
+                    raise AssertionError('diagnostic mapping equality hook')
+
+            malformed = [None, [], {}, HostileMapping(base),
+                {1: dict(base['first.bin'])}, {HostileString('first.bin'): dict(base['first.bin'])},
+                {'first.bin': HostileValue()}, {'first.bin': HostileMapping(base['first.bin'])}]
+            for field in ('path', 'sha256'):
+                for invalid in (None, 1, HostileValue(), HostileString('private')):
+                    bad = copy.deepcopy(base)
+                    bad['first.bin'][field] = invalid
+                    malformed.append(bad)
+            for field in ('bytes', 'device', 'inode', 'mtime_ns'):
+                for invalid in (True, None, '1', 1.0, HostileInt(1)):
+                    bad = copy.deepcopy(base)
+                    bad['first.bin'][field] = invalid
+                    malformed.append(bad)
+            bad = copy.deepcopy(base)
+            del bad['first.bin']['bytes']
+            malformed.append(bad)
+            bad = copy.deepcopy(base)
+            bad['first.bin']['extra'] = HostileValue()
+            malformed.append(bad)
+            bad = copy.deepcopy(base)
+            bad['first.bin'] = {1: base['first.bin']['path'], **{
+                name: value for name, value in base['first.bin'].items() if name != 'path'}}
+            malformed.append(bad)
+            malformed.append({'entry-' + str(index): dict(base['first.bin']) for index in range(20001)})
+            # Hostile/no-hook guarantees belong to the classifier, not to the
+            # retained equality-first _check_snapshot predicate on invalid DTOs.
+            for index, bad in enumerate(malformed):
+                with self.subTest(malformed_profile=index):
+                    for actual, expected_value in ((bad, base), (base, bad)):
+                        code = smoke._profile_snapshot_failure(actual, expected_value)
+                        self.assertEqual(code, 'CU_PROFILE')
+                        self.assertNotIn('FICTIONAL_PRIVATE', code)
+
+            # Equality success does not invoke diagnostics; mismatch passes
+            # the SAME one returned object without a second filesystem read.
+            with patch.object(smoke, '_snapshot', return_value=base) as snapshot_call, \
+                    patch.object(smoke, '_profile_snapshot_failure',
+                        side_effect=AssertionError('equal snapshot must not classify')) as classifier_call:
+                self.assertIsNone(smoke._check_snapshot(root, copy.deepcopy(base)))
+                snapshot_call.assert_called_once_with(root)
+                classifier_call.assert_not_called()
+            changed = copy.deepcopy(base)
+            changed['first.bin']['mtime_ns'] += 1
+            with patch.object(smoke, '_snapshot',
+                    side_effect=[changed, AssertionError('second snapshot forbidden')]) as snapshot_call, \
+                    patch.object(smoke, '_profile_snapshot_failure',
+                        wraps=smoke._profile_snapshot_failure) as classifier_call:
+                self.assert_code('CU_PROFILE_MTIME', lambda: smoke._check_snapshot(root, base))
+                snapshot_call.assert_called_once_with(root)
+                classifier_call.assert_called_once_with(changed, base)
+                self.assertIs(classifier_call.call_args.args[0], changed)
+                self.assertIs(classifier_call.call_args.args[1], base)
+            with patch.object(smoke, '_snapshot', side_effect=smoke.ActorError('CU_CHANGED')) as snapshot_call, \
+                    patch.object(smoke, '_profile_snapshot_failure') as classifier_call:
+                self.assert_code('CU_CHANGED', lambda: smoke._check_snapshot(root, base))
+                snapshot_call.assert_called_once_with(root)
+                classifier_call.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main()

@@ -85,6 +85,8 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_FINAL_OWNER_IMAGE', 'CU_FINAL_OWNER_FILE', 'CU_FINAL_OWNER_EXIT',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
     'CU_LINK', 'CU_JOB', 'CU_STAGE', 'CU_PROFILE', 'CU_CANCELLED', 'CU_UNEXPECTED',
+    'CU_PROFILE_EMPTY', 'CU_PROFILE_SET', 'CU_PROFILE_BYTES', 'CU_PROFILE_SHA',
+    'CU_PROFILE_PATH', 'CU_PROFILE_IDENTITY', 'CU_PROFILE_MTIME',
     'CU_NAME_CLASS', 'CU_NAME_EMPTY', 'CU_NAME_OTHER', 'CU_TEXT_NOT_READY',
     'CU_ACK_SNAPSHOT', 'CU_ACK_BUTTONS',
     'CU_TEXT_TYPE', 'CU_TEXT_EXPECTED', 'CU_TEXT_ACK', 'CU_TEXT_STOP',
@@ -1325,12 +1327,48 @@ def _snapshot(root):
         pin = file_pin(path)
         total += pin['bytes']; require(total <= 512 * 1024 ** 2, 'CU_BOUND')
         result[name] = pin
-    require(result, 'CU_PROFILE')
+    require(result, 'CU_PROFILE_EMPTY')
     return result
 
 
+def _profile_snapshot_failure(actual, expected):
+    # Diagnostic only, after the unchanged whole-dictionary equality failed.
+    # Exact primitive shapes prevent hooks; no re-read or values are exported.
+    fields = {'path', 'bytes', 'sha256', 'device', 'inode', 'mtime_ns'}
+    for snapshot in (actual, expected):
+        if type(snapshot) is not dict or not 1 <= len(snapshot) <= 20000:
+            return 'CU_PROFILE'
+        for name, row in snapshot.items():
+            if type(name) is not str or type(row) is not dict or len(row) != 6:
+                return 'CU_PROFILE'
+            if not all(type(key) is str for key in row) or set(row) != fields:
+                return 'CU_PROFILE'
+            if (type(row['path']) is not str or type(row['sha256']) is not str
+                    or any(type(row[field]) is not int
+                        for field in ('bytes', 'device', 'inode', 'mtime_ns'))):
+                return 'CU_PROFILE'
+    if set(actual) != set(expected):
+        return 'CU_PROFILE_SET'
+    # Global component priority, not a claim that later components agree.
+    if any(actual[name]['bytes'] != expected[name]['bytes'] for name in expected):
+        return 'CU_PROFILE_BYTES'
+    if any(actual[name]['sha256'] != expected[name]['sha256'] for name in expected):
+        return 'CU_PROFILE_SHA'
+    if any(actual[name]['path'] != expected[name]['path'] for name in expected):
+        return 'CU_PROFILE_PATH'
+    if any((actual[name]['device'], actual[name]['inode'])
+            != (expected[name]['device'], expected[name]['inode']) for name in expected):
+        return 'CU_PROFILE_IDENTITY'
+    if any(actual[name]['mtime_ns'] != expected[name]['mtime_ns'] for name in expected):
+        return 'CU_PROFILE_MTIME'
+    return 'CU_PROFILE'
+
+
 def _check_snapshot(root, expected):
-    require(_snapshot(root) == expected, 'CU_PROFILE')
+    current = _snapshot(root)
+    if current == expected:
+        return
+    raise ActorError(_profile_snapshot_failure(current, expected))
 
 
 def _empty_transaction_store(workspace, expected=None):
