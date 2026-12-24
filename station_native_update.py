@@ -73,6 +73,21 @@ MESSAGES = {
     'NU_ROLLBACK': 'This release cannot be rolled back automatically after workspace admission.',
     'NU_INTERNAL': 'The update could not finish. Existing work was kept.',
 }
+PROCESS_OBSERVATION_MESSAGES = MappingProxyType({
+    'PLATFORM': 'The workspace process platform could not be verified.',
+    'HANDLE': 'The workspace process handle could not be verified.',
+    'CLOSE': 'The workspace process handle closure could not be confirmed.',
+    'BIRTH': 'The original workspace process creation time could not be verified.',
+    'IMAGE': 'The original workspace program could not be verified.',
+    'IDENTITY': 'The original workspace process identity could not be verified.',
+    'EXIT': 'The original workspace process exit could not be verified.',
+    'SETUP': 'The workspace process setup could not be confirmed.',
+    'RECORD': 'The workspace runtime record could not be verified.',
+    'REPLY': 'The workspace runtime reply could not be verified.',
+    'STATE': 'The original workspace process state could not be verified.',
+    'CLEANUP': 'The workspace update cleanup could not be confirmed.',
+})
+
 CONTROL_KEYS = frozenset(('format', 'original_record_sha256', 'revision',
     'release_generation', 'phase', 'transaction_id', 'current_release',
     'candidate_release', 'previous_release', 'first_admission_generation',
@@ -107,6 +122,10 @@ UpdateError = NativeUpdateError
 
 def safe_message(error):
     code = getattr(error, 'code', None) if type(error) is NativeUpdateError else None
+    if type(code) is str and code == 'NU_PROCESS':
+        observation = getattr(error, '_process_observation', None)
+        if type(observation) is str and observation in PROCESS_OBSERVATION_MESSAGES:
+            return PROCESS_OBSERVATION_MESSAGES[observation]
     return MESSAGES.get(code, MESSAGES['NU_INTERNAL']) if type(code) is str else MESSAGES['NU_INTERNAL']
 
 
@@ -117,6 +136,18 @@ def _fail(code):
 def _require(value, code):
     if not value:
         _fail(code)
+
+
+def _process_fail(observation):
+    error = NativeUpdateError('NU_PROCESS')
+    if type(observation) is str and observation in PROCESS_OBSERVATION_MESSAGES:
+        error._process_observation = observation
+    raise error
+
+
+def _process_require(value, observation):
+    if not value:
+        _process_fail(observation)
 
 
 def _installer():
@@ -571,7 +602,7 @@ def _cleanup(ops, cap, primary):
         failures.append('NU_PROCESS')
     if failures:
         if primary is None:
-            _fail('NU_PROCESS')
+            _process_fail('CLEANUP')
         _secondary(primary)
 
 
@@ -982,10 +1013,10 @@ class _NativeOps:
     messages, suspended launch, breakaway or kill-on-close policy is used.
     """
     def __init__(self):
-        _require(os.name == 'nt' and sys.getwindowsversion().major >= 10, 'NU_PROCESS')
+        _process_require(os.name == 'nt' and sys.getwindowsversion().major >= 10, 'PLATFORM')
         import ctypes as c
         from ctypes import wintypes as w
-        _require(c.sizeof(c.c_void_p) == 8, 'NU_PROCESS')
+        _process_require(c.sizeof(c.c_void_p) == 8, 'PLATFORM')
         self.c, self.w, self.handles, self.cleanup_failures = c, w, set(), []
         self.k = c.WinDLL('kernel32', use_last_error=True, winmode=0x00000800)
         self.u = c.WinDLL('user32', use_last_error=True, winmode=0x00000800)
@@ -1014,8 +1045,8 @@ class _NativeOps:
             _fields_ = [('cb', w.DWORD), ('flags', w.DWORD), ('active', w.HWND),
                 ('focus', w.HWND), ('capture', w.HWND), ('menu', w.HWND),
                 ('move', w.HWND), ('caret', w.HWND), ('rect', w.RECT)]
-        _require(tuple(c.sizeof(x) for x in (SA, SI, SIX, PI, ACCOUNT, LIMIT, GUI))
-            == (24, 104, 112, 24, 48, 64, 72), 'NU_PROCESS')
+        _process_require(tuple(c.sizeof(x) for x in (SA, SI, SIX, PI, ACCOUNT, LIMIT, GUI))
+            == (24, 104, 112, 24, 48, 64, 72), 'PLATFORM')
         self.SA, self.SIX, self.PI, self.ACCOUNT, self.LIMIT, self.GUI = SA, SIX, PI, ACCOUNT, LIMIT, GUI
         bindings = (
             ('CreateJobObjectW', [c.c_void_p, w.LPCWSTR], w.HANDLE),
@@ -1044,13 +1075,13 @@ class _NativeOps:
 
     def _register(self, handle):
         value = int(handle or 0)
-        _require(value not in (0, 2 ** 64 - 1), 'NU_PROCESS')
+        _process_require(value not in (0, 2 ** 64 - 1), 'HANDLE')
         self.handles.add(value)
         return value
 
     def close_handle(self, handle):
         if handle in self.handles:
-            _require(bool(self.k.CloseHandle(handle)), 'NU_PROCESS')
+            _process_require(bool(self.k.CloseHandle(handle)), 'CLOSE')
             self.handles.remove(handle)
 
     def close(self, *, last=None):
@@ -1064,23 +1095,23 @@ class _NativeOps:
 
     def birth(self, handle):
         values = [self.w.FILETIME() for unused in range(4)]
-        _require(self.k.GetProcessTimes(handle, *(self.c.byref(value) for value in values)), 'NU_PROCESS')
+        _process_require(self.k.GetProcessTimes(handle, *(self.c.byref(value) for value in values)), 'BIRTH')
         return (values[0].dwHighDateTime << 32) | values[0].dwLowDateTime
 
     def image(self, handle):
         size = self.w.DWORD(32768); buffer = self.c.create_unicode_buffer(size.value)
-        _require(self.k.QueryFullProcessImageNameW(handle, 0, buffer, self.c.byref(size))
-            and 0 < size.value < 32768, 'NU_PROCESS')
+        _process_require(self.k.QueryFullProcessImageNameW(handle, 0, buffer, self.c.byref(size))
+            and 0 < size.value < 32768, 'IMAGE')
         return _absolute(buffer.value)
 
     def process(self, pid, image, created=None):
-        _require(type(pid) is int and 0 < pid <= 0xffffffff, 'NU_PROCESS')
+        _process_require(type(pid) is int and 0 < pid <= 0xffffffff, 'IDENTITY')
         handle = self._register(self.k.OpenProcess(0x00101000, False, pid))
         try:
             actual_birth = self.birth(handle)
-            _require(self.k.GetProcessId(handle) == pid and self.image(handle) == _absolute(image)
+            _process_require(self.k.GetProcessId(handle) == pid and self.image(handle) == _absolute(image)
                 and _integer(actual_birth, 1, 2 ** 64 - 1)
-                and (created is None or actual_birth == created), 'NU_PROCESS')
+                and (created is None or actual_birth == created), 'IDENTITY')
             return handle
         except BaseException:
             try:
@@ -1091,15 +1122,15 @@ class _NativeOps:
 
     def exitcode(self, handle):
         status = self.k.WaitForSingleObject(handle, 0)
-        _require(status in (0, 258), 'NU_PROCESS')
+        _process_require(status in (0, 258), 'EXIT')
         if status == 258:
             return None
         code = self.w.DWORD()
-        _require(self.k.GetExitCodeProcess(handle, self.c.byref(code)), 'NU_PROCESS')
+        _process_require(self.k.GetExitCodeProcess(handle, self.c.byref(code)), 'EXIT')
         return code.value
 
     def wait_zero(self, handle, seconds=120):
-        _require(type(seconds) is int and 0 <= seconds <= 120, 'NU_PROCESS')
+        _process_require(type(seconds) is int and 0 <= seconds <= 120, 'EXIT')
         result = self.k.WaitForSingleObject(handle, seconds * 1000)
         _require(result == 0, 'NU_STOP_TIMEOUT')
         _require(self.exitcode(handle) == 0, 'NU_STOP')
@@ -1152,16 +1183,16 @@ class _NativeOps:
             nul = self._register(self.k.CreateFileW('NUL', 0xc0000000, 3, c.byref(security), 3, 0x80, None))
             size = c.c_size_t()
             c.set_last_error(0)
-            _require(not self.k.InitializeProcThreadAttributeList(None, 2, 0, c.byref(size))
-                and c.get_last_error() == 122 and 0 < size.value <= 65536, 'NU_PROCESS')
+            _process_require(not self.k.InitializeProcThreadAttributeList(None, 2, 0, c.byref(size))
+                and c.get_last_error() == 122 and 0 < size.value <= 65536, 'SETUP')
             attributes = c.create_string_buffer(size.value)
-            _require(self.k.InitializeProcThreadAttributeList(attributes, 2, 0, c.byref(size)), 'NU_PROCESS')
+            _process_require(self.k.InitializeProcThreadAttributeList(attributes, 2, 0, c.byref(size)), 'SETUP')
             initialized = True
             jobs, inherit = (w.HANDLE * 1)(job), (w.HANDLE * 1)(nul)
-            _require(self.k.UpdateProcThreadAttribute(attributes, 0, 0x0002000d,
-                jobs, c.sizeof(jobs), None, None), 'NU_PROCESS')
-            _require(self.k.UpdateProcThreadAttribute(attributes, 0, 0x00020002,
-                inherit, c.sizeof(inherit), None, None), 'NU_PROCESS')
+            _process_require(self.k.UpdateProcThreadAttribute(attributes, 0, 0x0002000d,
+                jobs, c.sizeof(jobs), None, None), 'SETUP')
+            _process_require(self.k.UpdateProcThreadAttribute(attributes, 0, 0x00020002,
+                inherit, c.sizeof(inherit), None, None), 'SETUP')
             startup, result = self.SIX(), self.PI()
             startup.si.cb, startup.si.flags = c.sizeof(startup), 0x100
             startup.si.stdin = startup.si.stdout = startup.si.stderr = nul
@@ -1193,7 +1224,7 @@ class _NativeOps:
                         facts.setdefault('secondary_codes', []).append('NU_PROCESS')
                         facts.setdefault('setup_handles', []).append(handle)
             if primary is None and facts.get('secondary_codes'):
-                _fail('NU_PROCESS')
+                _process_fail('SETUP')
 
 
 def _replace_private(path, value, limit):
@@ -1211,13 +1242,13 @@ def _replace_private(path, value, limit):
 
 
 def _runtime(value, installation):
-    _require(type(value) is dict and set(value) == {'instance', 'shutdownToken', 'port', 'version', 'pid', 'build'}
+    _process_require(type(value) is dict and set(value) == {'instance', 'shutdownToken', 'port', 'version', 'pid', 'build'}
         and type(value['instance']) is str and re.fullmatch('[a-f0-9]{48}', value['instance'])
         and type(value['shutdownToken']) is str and re.fullmatch('[a-f0-9]{64}', value['shutdownToken'])
         and type(value['port']) is int and value['port'] == installation.port
         and type(value['pid']) is int and 0 < value['pid'] <= 0xffffffff
         and type(value['version']) is str and 0 < len(value['version']) <= 64
-        and value['build'] == 'package:' + installation.build_id, 'NU_PROCESS')
+        and value['build'] == 'package:' + installation.build_id, 'RECORD')
     return value
 
 
@@ -1265,9 +1296,9 @@ def _runtime_http(record, path, *, stop=False):
 
 
 def _running_reply(reply, record):
-    _require(type(reply) is dict and set(reply) == {'instance', 'version', 'build', 'stopping'}
+    _process_require(type(reply) is dict and set(reply) == {'instance', 'version', 'build', 'stopping'}
         and all(reply[key] == record[key] for key in ('instance', 'version', 'build'))
-        and reply['stopping'] is False, 'NU_PROCESS')
+        and reply['stopping'] is False, 'REPLY')
 
 
 def complete_admission(capability, runtime_record, *, reused=False):
@@ -1679,7 +1710,7 @@ class BrowserOwner:
             elif self._fence_cap is not None:
                 failures.append('NU_PROCESS')
             if primary is None and failures:
-                _fail('NU_PROCESS')
+                _process_fail('CLEANUP')
 
     def finish_runtime(self):
         self._owned()
@@ -1995,14 +2026,14 @@ def _stop_owned(cap, ops):
     if not os.path.lexists(runtime_path):
         # A never-admitted fresh workspace has no browser or runtime to stop.
         control = _object(cap._control_raw)
-        _require(control['first_admission_generation'] == 0 and not os.path.lexists(browser_path), 'NU_PROCESS')
+        _process_require(control['first_admission_generation'] == 0 and not os.path.lexists(browser_path), 'STATE')
         return
     record, runtime_raw = _runtime_snapshot(installation)
     intent, unused_intent_raw, unused_initial = _intent(origin, _object(cap._control_raw)['transaction_id'])
     _require(intent['stop_runtime_instance'] == record['instance']
         and intent['stop_runtime_sha256'] == _sha(runtime_raw), 'NU_BROWSER')
     process = ops.process(record['pid'], installation.program)
-    _require(ops.exitcode(process) is None, 'NU_PROCESS')
+    _process_require(ops.exitcode(process) is None, 'STATE')
     before, unused_raw = _read_browser(browser_path, origin)
     _require(before['eligible'] and before['runtime_instance'] == record['instance']
         and before['release_generation'] == _object(cap._control_raw)['release_generation']
@@ -2040,7 +2071,7 @@ def _stop_owned(cap, ops):
                 _require(ops.in_job(browser_process, job), 'NU_BROWSER')
                 browser_handles.append(browser_process)
                 identities.add(identity)
-    _require(_read_runtime(installation) == record, 'NU_PROCESS')
+    _process_require(_read_runtime(installation) == record, 'STATE')
     reply = _runtime_http(record, '/api/runtime')
     _running_reply(reply, record)
     response = _runtime_http(record, '/api/shutdown', stop=True)

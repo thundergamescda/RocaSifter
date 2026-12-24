@@ -2565,3 +2565,257 @@ class NativeUpdatePureContractTests(unittest.TestCase):
         self.assertEqual(update.NativeUpdateError('unknown').code, 'NU_INTERNAL')
         self.assertFalse(update.publisher_enabled())
 
+
+        # R21 observes a failed process check only. Public labels never reveal
+        # exception text, private process identity, return codes or a cause.
+        expected_observations = {
+            'PLATFORM': 'The workspace process platform could not be verified.',
+            'HANDLE': 'The workspace process handle could not be verified.',
+            'CLOSE': 'The workspace process handle closure could not be confirmed.',
+            'BIRTH': 'The original workspace process creation time could not be verified.',
+            'IMAGE': 'The original workspace program could not be verified.',
+            'IDENTITY': 'The original workspace process identity could not be verified.',
+            'EXIT': 'The original workspace process exit could not be verified.',
+            'SETUP': 'The workspace process setup could not be confirmed.',
+            'RECORD': 'The workspace runtime record could not be verified.',
+            'REPLY': 'The workspace runtime reply could not be verified.',
+            'STATE': 'The original workspace process state could not be verified.',
+            'CLEANUP': 'The workspace update cleanup could not be confirmed.',
+        }
+        self.assertEqual(dict(update.PROCESS_OBSERVATION_MESSAGES), expected_observations)
+        self.assertEqual(len(set(expected_observations.values())), 12)
+        self.assertFalse(set(expected_observations.values()) & set(update.MESSAGES.values()))
+        with self.assertRaises(TypeError):
+            update.PROCESS_OBSERVATION_MESSAGES['UNKNOWN'] = 'not admitted'
+
+        def observation(label, action):
+            with self.assertRaises(update.NativeUpdateError) as raised:
+                action()
+            error = raised.exception
+            self.assertIs(type(error), update.NativeUpdateError)
+            self.assertEqual(error.code, 'NU_PROCESS')
+            self.assertEqual(error._process_observation, label)
+            self.assertEqual(update.safe_message(error), expected_observations[label])
+            self.assertEqual(str(error), 'NU_PROCESS')
+            return error
+
+        for label in expected_observations:
+            with self.subTest(process_observation=label):
+                error = observation(label, lambda: update._process_fail(label))
+                self.assertEqual(error.secondary_codes, ())
+                self.assertIsNone(update._process_require(True, label))
+                observation(label, lambda: update._process_require(False, label))
+
+        class HostileValue:
+            def __hash__(self):
+                raise AssertionError('untrusted observation hash')
+            def __eq__(self, unused):
+                raise AssertionError('untrusted observation equality')
+            def __bool__(self):
+                raise AssertionError('untrusted observation truth')
+            def __str__(self):
+                raise AssertionError('FICTIONAL_PRIVATE_PROCESS_OBSERVATION')
+            __repr__ = __str__
+
+        class HostileString(str):
+            def __hash__(self):
+                raise AssertionError('untrusted string hash')
+            def __eq__(self, unused):
+                raise AssertionError('untrusted string equality')
+            def __str__(self):
+                raise AssertionError('FICTIONAL_PRIVATE_PROCESS_STRING')
+            __repr__ = __str__
+
+        class HostileError(update.NativeUpdateError):
+            def __getattribute__(self, unused):
+                raise AssertionError('subclass attribute hook')
+
+        class HostileUnexpected(RuntimeError):
+            def __getattribute__(self, unused):
+                raise AssertionError('unexpected attribute hook')
+
+        for label in (None, 1, True, 'UNKNOWN', 'FICTIONAL_PRIVATE_LABEL',
+                HostileValue(), HostileString('IMAGE')):
+            self.assertIsNone(update._process_require(True, label))
+            with self.assertRaises(update.NativeUpdateError) as raised:
+                update._process_require(False, label)
+            error = raised.exception
+            self.assertIs(type(error), update.NativeUpdateError)
+            self.assertEqual(error.code, 'NU_PROCESS')
+            self.assertFalse(hasattr(error, '_process_observation'))
+            self.assertEqual(update.safe_message(error), update.MESSAGES['NU_PROCESS'])
+            error._process_observation = label
+            self.assertEqual(update.safe_message(error), update.MESSAGES['NU_PROCESS'])
+        for code, text in update.MESSAGES.items():
+            error = update.NativeUpdateError(code)
+            if code == 'NU_PROCESS':
+                self.assertEqual(update.safe_message(error), text)
+            else:
+                error._process_observation = 'IMAGE'
+                self.assertEqual(update.safe_message(error), text)
+        for code in (HostileValue(), HostileString('NU_PROCESS'), None, 1):
+            error = update.NativeUpdateError('NU_PROCESS')
+            error.code = code
+            error._process_observation = 'IMAGE'
+            self.assertEqual(update.safe_message(error), update.MESSAGES['NU_INTERNAL'])
+        for hostile_type in (HostileError, HostileUnexpected):
+            error = RuntimeError.__new__(hostile_type)
+            self.assertEqual(update.safe_message(error), update.MESSAGES['NU_INTERNAL'])
+
+        image = Path('fictional-owned-image.exe')
+
+        def owned_ops():
+            ops = object.__new__(update._NativeOps)
+            ops.handles, ops.cleanup_failures = set(), []
+            ops.c = SimpleNamespace(byref=lambda value: value,
+                create_unicode_buffer=lambda unused: SimpleNamespace(value=str(image)))
+            ops.w = SimpleNamespace(DWORD=lambda value=0: SimpleNamespace(value=value),
+                FILETIME=lambda: SimpleNamespace(dwHighDateTime=0, dwLowDateTime=0))
+            def times(handle, created, exited, kernel, user):
+                created.dwHighDateTime = FILETIME_FIXTURE >> 32
+                created.dwLowDateTime = FILETIME_FIXTURE & 0xffffffff
+                return True
+            def query(handle, flags, buffer, size):
+                size.value = len(str(image))
+                return True
+            def exit_code(handle, code):
+                code.value = 0
+                return True
+            ops.k = SimpleNamespace(OpenProcess=Mock(return_value=77),
+                GetProcessId=Mock(return_value=132), CloseHandle=Mock(return_value=True),
+                GetProcessTimes=Mock(side_effect=times),
+                QueryFullProcessImageNameW=Mock(side_effect=query),
+                WaitForSingleObject=Mock(return_value=0),
+                GetExitCodeProcess=Mock(side_effect=exit_code))
+            return ops
+
+        # The actual constructor fails at its unchanged first platform guard,
+        # before ctypes/WinDLL setup; all other adapters bypass that constructor.
+        with patch.object(update.os, 'name', 'posix'):
+            observation('PLATFORM', update._NativeOps)
+
+        ops = owned_ops()
+        observation('HANDLE', lambda: ops._register(0))
+        self.assertEqual(ops.handles, set())
+        self.assertEqual(ops._register(77), 77)
+        ops.k.CloseHandle.return_value = False
+        observation('CLOSE', lambda: ops.close_handle(77))
+        self.assertEqual(ops.handles, {77})
+        ops.k.CloseHandle.return_value = True
+        self.assertIsNone(ops.close_handle(77))
+        self.assertEqual(ops.handles, set())
+
+        ops = owned_ops()
+        ops.k.GetProcessTimes.side_effect = None
+        ops.k.GetProcessTimes.return_value = False
+        observation('BIRTH', lambda: ops.birth(77))
+        ops = owned_ops()
+        self.assertEqual(ops.birth(77), FILETIME_FIXTURE)
+        ops.k.QueryFullProcessImageNameW.side_effect = None
+        ops.k.QueryFullProcessImageNameW.return_value = False
+        observation('IMAGE', lambda: ops.image(77))
+        ops = owned_ops()
+        with patch.object(update, '_absolute', side_effect=Path):
+            self.assertEqual(ops.image(77), image)
+
+        ops = owned_ops()
+        observation('IDENTITY', lambda: ops.process(True, image))
+        ops.k.OpenProcess.assert_not_called()
+        ops.k.GetProcessId.return_value = 133
+        with patch.object(update, '_absolute', side_effect=Path):
+            observation('IDENTITY', lambda: ops.process(132, image, FILETIME_FIXTURE))
+        ops.k.QueryFullProcessImageNameW.assert_not_called()  # Same short circuit.
+        ops.k.CloseHandle.assert_called_once_with(77)
+        ops = owned_ops()
+        with patch.object(update, '_absolute', side_effect=Path):
+            self.assertEqual(ops.process(132, image, FILETIME_FIXTURE), 77)
+        self.assertEqual(ops.handles, {77})
+
+        # An inner observation failure stays primary through outer identity
+        # validation and failed handle cleanup; no later retag overwrites it.
+        for earlier in ('BIRTH', 'IMAGE'):
+            with self.subTest(nested_observation=earlier):
+                ops = owned_ops()
+                selected = (ops.k.GetProcessTimes if earlier == 'BIRTH'
+                    else ops.k.QueryFullProcessImageNameW)
+                selected.side_effect, selected.return_value = None, False
+                ops.k.CloseHandle.return_value = False
+                with patch.object(update, '_absolute', side_effect=Path):
+                    error = observation(earlier, lambda: ops.process(132, image, FILETIME_FIXTURE))
+                self.assertEqual(error._process_observation, earlier)
+                self.assertEqual(ops.cleanup_failures, ['NU_PROCESS'])
+                ops.k.CloseHandle.assert_called_once_with(77)
+
+        ops = owned_ops()
+        ops.k.WaitForSingleObject.return_value = 999
+        observation('EXIT', lambda: ops.exitcode(77))
+        ops.k.GetExitCodeProcess.assert_not_called()
+        ops.k.WaitForSingleObject.return_value = 258
+        self.assertIsNone(ops.exitcode(77))
+        ops.k.GetExitCodeProcess.assert_not_called()
+        ops.k.WaitForSingleObject.return_value = 0
+        ops.k.GetExitCodeProcess.side_effect = None
+        ops.k.GetExitCodeProcess.return_value = False
+        observation('EXIT', lambda: ops.exitcode(77))
+        ops = owned_ops()
+        self.assertEqual(ops.exitcode(77), 0)
+        ops.k.WaitForSingleObject.reset_mock()
+        observation('EXIT', lambda: ops.wait_zero(77, True))
+        ops.k.WaitForSingleObject.assert_not_called()
+
+        # Real launch setup reaches only the first attribute sizing guard;
+        # every SDK adapter is inert and no process creation is attempted.
+        ops = owned_ops()
+        ops.SA = lambda *unused: SimpleNamespace()
+        ops.c.sizeof = lambda unused: 24
+        ops.c.c_size_t = lambda: SimpleNamespace(value=0)
+        ops.c.set_last_error = Mock()
+        ops.c.get_last_error = Mock(return_value=122)
+        ops.k.CreateFileW = Mock(return_value=88)
+        ops.k.InitializeProcThreadAttributeList = Mock(return_value=True)
+        ops.k.CreateProcessW = Mock()
+        facts = {}
+        with patch.object(update, '_absolute', side_effect=Path):
+            observation('SETUP', lambda: ops.launch(99, (str(image), '--fixture'), facts))
+        ops.k.CreateProcessW.assert_not_called()
+        ops.k.CloseHandle.assert_called_once_with(88)
+        self.assertEqual(ops.handles, set())
+        self.assertNotIn('launch_requested', facts)
+
+        installation = SimpleNamespace(port=8123, build_id='fixture-build',
+            profile=Path('fictional-owned-profile'))
+        record = {'instance': 'a' * 48, 'shutdownToken': 'b' * 64,
+            'port': installation.port, 'version': 'fixture', 'pid': 132,
+            'build': 'package:' + installation.build_id}
+        self.assertIs(update._runtime(record, installation), record)
+        observation('RECORD', lambda: update._runtime(dict(record, build='wrong'), installation))
+        reply = {key: record[key] for key in ('instance', 'version', 'build')}
+        reply['stopping'] = False
+        self.assertIsNone(update._running_reply(reply, record))
+        observation('REPLY', lambda: update._running_reply(dict(reply, stopping=True), record))
+
+        cap = SimpleNamespace(installation=installation, startup=SimpleNamespace(origin=object()),
+            _control_raw=b'{"first_admission_generation":1}')
+        ops = SimpleNamespace(process=Mock())
+        with patch.object(update.os.path, 'lexists', return_value=False) as exists:
+            observation('STATE', lambda: update._stop_owned(cap, ops))
+            self.assertEqual(exists.call_count, 1)  # Unchanged admission short circuit.
+            ops.process.assert_not_called()
+        cap._control_raw = b'{"first_admission_generation":0}'
+        with patch.object(update.os.path, 'lexists', return_value=False) as exists:
+            self.assertIsNone(update._stop_owned(cap, ops))
+            self.assertEqual(exists.call_count, 2)
+            ops.process.assert_not_called()
+
+        cleanup_ops = SimpleNamespace(close=Mock(return_value=['NU_PROCESS']))
+        cleanup_cap = SimpleNamespace(close=Mock())
+        observation('CLEANUP', lambda: update._cleanup(cleanup_ops, cleanup_cap, None))
+        cleanup_ops.close.return_value = []
+        self.assertIsNone(update._cleanup(cleanup_ops, cleanup_cap, None))
+        primary = observation('IMAGE', lambda: update._process_fail('IMAGE'))
+        cleanup_ops.close.side_effect = OSError('FICTIONAL_PRIVATE_CLEANUP')
+        self.assertIsNone(update._cleanup(cleanup_ops, cleanup_cap, primary))
+        self.assertEqual(primary.code, 'NU_PROCESS')
+        self.assertEqual(primary._process_observation, 'IMAGE')
+        self.assertEqual(primary.secondary_codes, ('NU_PROCESS',))
+        self.assertEqual(update.safe_message(primary), expected_observations['IMAGE'])

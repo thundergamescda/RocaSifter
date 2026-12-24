@@ -664,9 +664,34 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             'NU_ROLLBACK': 'This release cannot be rolled back automatically after workspace admission.',
             'NU_INTERNAL': 'The update could not finish. Existing work was kept.',
         }
-        self.assertEqual(smoke.UPDATE_FAILURE_REASONS, expected_update_reasons)
+        # R21 categories match only the fixed source copy, never an actual
+        # exception type/code, failed process predicate, or historical cause.
+        import station_native_update as native_update
+        self.assertEqual(expected_update_reasons, native_update.MESSAGES)
+        expected_process_reasons = {
+            'NU_PROCESS_OBSERVATION_PLATFORM': "The workspace process platform could not be verified.",
+            'NU_PROCESS_OBSERVATION_HANDLE': "The workspace process handle could not be verified.",
+            'NU_PROCESS_OBSERVATION_CLOSE': "The workspace process handle closure could not be confirmed.",
+            'NU_PROCESS_OBSERVATION_BIRTH': "The original workspace process creation time could not be verified.",
+            'NU_PROCESS_OBSERVATION_IMAGE': "The original workspace program could not be verified.",
+            'NU_PROCESS_OBSERVATION_IDENTITY': "The original workspace process identity could not be verified.",
+            'NU_PROCESS_OBSERVATION_EXIT': "The original workspace process exit could not be verified.",
+            'NU_PROCESS_OBSERVATION_SETUP': "The workspace process setup could not be confirmed.",
+            'NU_PROCESS_OBSERVATION_RECORD': "The workspace runtime record could not be verified.",
+            'NU_PROCESS_OBSERVATION_REPLY': "The workspace runtime reply could not be verified.",
+            'NU_PROCESS_OBSERVATION_STATE': "The original workspace process state could not be verified.",
+            'NU_PROCESS_OBSERVATION_CLEANUP': "The workspace update cleanup could not be confirmed.",
+        }
+        self.assertEqual(expected_process_reasons, {
+            'NU_PROCESS_OBSERVATION_' + label: public_body
+            for label, public_body in native_update.PROCESS_OBSERVATION_MESSAGES.items()
+        })
+        self.assertEqual(len(expected_process_reasons), 12)
+        all_update_reasons = {**expected_update_reasons, **expected_process_reasons}
+        self.assertEqual(smoke.UPDATE_FAILURE_REASONS, all_update_reasons)
         self.assertEqual(len(set(expected_update_reasons.values())), 29)
-        for reason, public_reason in expected_update_reasons.items():
+        self.assertEqual(len(set(all_update_reasons.values())), 41)
+        for reason, public_reason in all_update_reasons.items():
             fixed_body = smoke.STATUS['FAILED'] + ' ' + public_reason
             fixed_code = 'CU_ACK_UPDATE_' + reason
             self.assertIn(fixed_code, smoke.ERRORS)
@@ -739,6 +764,54 @@ class NativeUpdateActorPureTests(unittest.TestCase):
                 ui, smoke.InputBudget()).acknowledge(owner, 'FAILED'))
             ui.u.SendInput.assert_not_called()
             self.assertEqual(state['events'], [])
+
+        # The new public process-observation copy does not outrank the
+        # unchanged failed-dialog shape, owner, exact-text or focus guards.
+        for observation_reason, public_observation in expected_process_reasons.items():
+            process_body = smoke.STATUS['FAILED'] + ' ' + public_observation
+            process_rows = stop_rows(process_body, [2])
+            for code, rows in (
+                    ('CU_ACK_TEXT_OTHER', stop_rows(process_body + ' ', [2])),
+                    ('CU_ACK_TEXT_OTHER', stop_rows(public_observation, [2])),
+                    ('CU_ACK_TEXT_OTHER', stop_rows(
+                        smoke.STATUS['FAILED'] + ' FICTIONAL_PRIVATE_PROCESS_REASON', [2])),
+                    ('CU_ACK_TEXT_COUNT', process_rows
+                        + [control(60, 'FICTIONAL_PRIVATE_SECOND_BODY', 'Static')]),
+                    ('CU_ACK_BUTTONS', stop_rows(process_body, [])),
+                    ('CU_ACK_BUTTONS', stop_rows(process_body, [1, 2])),
+                    ('CU_ACK_BUTTONS', [process_rows[0],
+                        replace(process_rows[1], enabled=False)]),
+                    ('CU_ACK_SNAPSHOT', process_rows + [control(60, '', 'Edit')]),
+                    ('CU_ACK_SNAPSHOT', process_rows + [process_rows[1]]),
+                    ('CU_ACK_SNAPSHOT', [process_rows[0],
+                        replace(process_rows[1], visible=False)]),
+                    ('CU_OWNER', [process_rows[0],
+                        replace(process_rows[1], pid=PID + 1)]),
+                    ('CU_OWNER', [process_rows[0],
+                        replace(process_rows[1], thread=THREAD + 1)]),
+                    ('CU_OWNER', [process_rows[0],
+                        replace(process_rows[1], root=ROOT + 1)])):
+                with self.subTest(process_observation_refusal=(observation_reason, code)):
+                    ui = FakeUI(rows, [51], 'Stock & Sleeve')
+                    ui.top = replace(ui.top, class_name='#32770')
+                    with self.assertRaises(smoke.ActorError) as caught:
+                        smoke.KeyboardActor(ui, smoke.InputBudget()).acknowledge(
+                            ui.owner, 'FAILED')
+                    self.assertEqual(caught.exception.code, code)
+                    self.assertEqual(str(caught.exception), code)
+                    self.assertNotIn('FICTIONAL_PRIVATE', str(caught.exception))
+                    self.assertEqual(ui.sent(), [])
+                    self.assertFalse(any(row[0] == 'focus' for row in ui.calls))
+            with self.subTest(process_observation_focus_drift=observation_reason), \
+                    patch.object(smoke.time, 'monotonic', return_value=0):
+                ui, state = adapter(process_rows, 51,
+                    extra=[control(52, '', 'Button', control_id=2)],
+                    focus_sequence=(51, 52))
+                ui.find = Mock(return_value=top)
+                self.assert_code('CU_FOCUS', lambda: smoke.KeyboardActor(
+                    ui, smoke.InputBudget()).acknowledge(owner, 'FAILED'))
+                ui.u.SendInput.assert_not_called()
+                self.assertEqual(state['events'], [])
 
         # R17 observes only failed predicates. Exact LF remains the sole
         # positive message, including the existing Yes/No selection contract.
