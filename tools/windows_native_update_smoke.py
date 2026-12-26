@@ -93,6 +93,51 @@ READY_TITLE = 'Stock & Sleeve Setup - Choose workspace'
 DONE_TITLE = 'Stock & Sleeve Setup - Installed'
 ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_CHANGED', 'CU_BOUND', 'CU_OWNER', 'CU_FOCUS', 'CU_TEXT', 'CU_PROVIDER',
+    'CU_OWNER_OBSERVATION_CONTROL_DTO',
+    'CU_OWNER_OBSERVATION_TEXT_CONTEXT',
+    'CU_OWNER_OBSERVATION_TEXT_FOCUS_BOOKEND',
+    'CU_OWNER_OBSERVATION_TAB_FOCUS_BOOKEND',
+    'CU_OWNER_OBSERVATION_KEYBOARD_CONTEXT',
+    'CU_OWNER_OBSERVATION_KEYBOARD_BOOKEND',
+    'CU_OWNER_OBSERVATION_HANDLE_REGISTER',
+    'CU_OWNER_OBSERVATION_HANDLE_CLOSE',
+    'CU_OWNER_OBSERVATION_BIRTH_API',
+    'CU_OWNER_OBSERVATION_IMAGE_API',
+    'CU_OWNER_OBSERVATION_EXIT_API',
+    'CU_OWNER_OBSERVATION_OWNER_RECORD',
+    'CU_OWNER_OBSERVATION_OWNER_PID',
+    'CU_OWNER_OBSERVATION_OWNER_BIRTH',
+    'CU_OWNER_OBSERVATION_OWNER_IMAGE',
+    'CU_OWNER_OBSERVATION_OWNER_FILE',
+    'CU_OWNER_OBSERVATION_SHELL_START',
+    'CU_OWNER_OBSERVATION_SNAPSHOT_RECORD',
+    'CU_OWNER_OBSERVATION_SNAPSHOT_PIN',
+    'CU_OWNER_OBSERVATION_WAIT_PROOF_TABLE',
+    'CU_OWNER_OBSERVATION_WAIT_HANDLE_TOKEN',
+    'CU_OWNER_OBSERVATION_WAIT_BOOKEND',
+    'CU_OWNER_OBSERVATION_TERMINAL_PROOF_TABLE',
+    'CU_OWNER_OBSERVATION_TERMINAL_PROOF_RECORD',
+    'CU_OWNER_OBSERVATION_TERMINAL_PROOF_IDENTITY',
+    'CU_OWNER_OBSERVATION_TERMINAL_PID',
+    'CU_OWNER_OBSERVATION_TERMINAL_BIRTH',
+    'CU_OWNER_OBSERVATION_TERMINAL_WAIT',
+    'CU_OWNER_OBSERVATION_TERMINAL_EXIT',
+    'CU_OWNER_OBSERVATION_TERMINAL_BOOKEND',
+    'CU_OWNER_OBSERVATION_WINDOW_THREAD',
+    'CU_OWNER_OBSERVATION_WINDOW_PARENT',
+    'CU_OWNER_OBSERVATION_WINDOW_CONTEXT',
+    'CU_OWNER_OBSERVATION_WINDOW_UNIQUE',
+    'CU_OWNER_OBSERVATION_TARGET_IDENTITY',
+    'CU_OWNER_OBSERVATION_NATIVE_FOCUS_OWNER',
+    'CU_OWNER_OBSERVATION_SEND_BOOKEND',
+    'CU_OWNER_OBSERVATION_CLOSE_ALL',
+    'CU_OWNER_OBSERVATION_OBSERVED_BIRTH',
+    'CU_OWNER_OBSERVATION_RUNTIME_BIRTH',
+    'CU_OWNER_OBSERVATION_RUNTIME_PARENT',
+    'CU_OWNER_OBSERVATION_RUNTIME_CHAIN_LIMIT',
+    'CU_OWNER_OBSERVATION_RUNTIME_LISTENER',
+    'CU_OWNER_OBSERVATION_CHOOSER_CONTEXT',
+    'CU_OWNER_OBSERVATION_BROWSER_COMMAND',
     'CU_FINAL_OWNER_RECORD', 'CU_FINAL_OWNER_PID', 'CU_FINAL_OWNER_BIRTH',
     'CU_FINAL_OWNER_IMAGE', 'CU_FINAL_OWNER_FILE', 'CU_FINAL_OWNER_EXIT',
     'CU_INPUT_PARTIAL', 'CU_TIMEOUT', 'CU_WAIT', 'CU_CONTROL', 'CU_RECEIPT',
@@ -150,6 +195,54 @@ ERRORS = frozenset(('CU_INPUT', 'CU_BINDING', 'CU_PREPARER', 'CU_BASELINE',
     'CU_ACK_UPDATE_NU_CONSENT',
     'CU_ACK_UPDATE_NU_ROLLBACK',
     'CU_ACK_UPDATE_NU_INTERNAL'))
+OWNER_OBSERVATIONS = frozenset((
+    'CONTROL_DTO',
+    'TEXT_CONTEXT',
+    'TEXT_FOCUS_BOOKEND',
+    'TAB_FOCUS_BOOKEND',
+    'KEYBOARD_CONTEXT',
+    'KEYBOARD_BOOKEND',
+    'HANDLE_REGISTER',
+    'HANDLE_CLOSE',
+    'BIRTH_API',
+    'IMAGE_API',
+    'EXIT_API',
+    'OWNER_RECORD',
+    'OWNER_PID',
+    'OWNER_BIRTH',
+    'OWNER_IMAGE',
+    'OWNER_FILE',
+    'SHELL_START',
+    'SNAPSHOT_RECORD',
+    'SNAPSHOT_PIN',
+    'WAIT_PROOF_TABLE',
+    'WAIT_HANDLE_TOKEN',
+    'WAIT_BOOKEND',
+    'TERMINAL_PROOF_TABLE',
+    'TERMINAL_PROOF_RECORD',
+    'TERMINAL_PROOF_IDENTITY',
+    'TERMINAL_PID',
+    'TERMINAL_BIRTH',
+    'TERMINAL_WAIT',
+    'TERMINAL_EXIT',
+    'TERMINAL_BOOKEND',
+    'WINDOW_THREAD',
+    'WINDOW_PARENT',
+    'WINDOW_CONTEXT',
+    'WINDOW_UNIQUE',
+    'TARGET_IDENTITY',
+    'NATIVE_FOCUS_OWNER',
+    'SEND_BOOKEND',
+    'CLOSE_ALL',
+    'OBSERVED_BIRTH',
+    'RUNTIME_BIRTH',
+    'RUNTIME_PARENT',
+    'RUNTIME_CHAIN_LIMIT',
+    'RUNTIME_LISTENER',
+    'CHOOSER_CONTEXT',
+    'BROWSER_COMMAND',
+))
+
 HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': '883e9d3d91049195f97af9b38d521bdadbba21297e56b8f2fe552c4215be5bbd',
@@ -189,6 +282,28 @@ def failure_code(error):
         if type(code) is str and code in ERRORS:
             return code
     return 'CU_UNEXPECTED'
+
+
+def _owner_failure(code, observation):
+    error = ActorError(code)
+    if type(code) is str and code == 'CU_OWNER' and type(observation) is str \
+            and observation in OWNER_OBSERVATIONS:
+        error.__dict__['_owner_observation'] = observation
+    return error
+
+
+def _owner_require(condition, code, observation):
+    if not condition:
+        raise _owner_failure(code, observation)
+
+
+def primary_owner_failure_code(error):
+    code = failure_code(error)
+    if type(error) is ActorError and code == 'CU_OWNER':
+        observation = error.__dict__.get('_owner_observation')
+        if type(observation) is str and observation in OWNER_OBSERVATIONS:
+            return 'CU_OWNER_OBSERVATION_' + observation
+    return code
 
 
 def digest(raw):
@@ -302,9 +417,9 @@ class Control:
 
 
 def owned_control(control, owner, top):
-    require(type(control) is Control and control.hwnd > 0 and control.visible
+    _owner_require(type(control) is Control and control.hwnd > 0 and control.visible
         and control.pid == owner.pid and control.thread == top.thread
-        and control.root == top.hwnd, 'CU_OWNER')
+        and control.root == top.hwnd, 'CU_OWNER', 'CONTROL_DTO')
 
 
 def _require_installer_workspace_name(ui, owner, entry, top):
@@ -325,17 +440,17 @@ def _wait_owned_exact_text(ui, owner, entry, top, expected):
         and len(expected.encode('utf-16-le')) // 2 <= 512, 'CU_INPUT')
     require(type(ui.deadline) in (int, float)
         and 0 < ui.deadline < float('inf'), 'CU_TIMEOUT')
-    require(all(type(value) is int and value > 0 for value in
+    _owner_require(all(type(value) is int and value > 0 for value in
         (owner.handle, owner.pid, owner.created, owner.thread))
         and type(owner.image_pin) is dict and top.pid == owner.pid
-        and top.thread == owner.thread and top.root == top.hwnd, 'CU_OWNER')
+        and top.thread == owner.thread and top.root == top.hwnd, 'CU_OWNER', 'TEXT_CONTEXT')
     identity = (owner.handle, owner.pid, owner.created, owner.thread)
     image_pin = dict(owner.image_pin)
     until = min(ui.deadline, time.monotonic() + 2.0)
 
     def owned_focused():
-        require((owner.handle, owner.pid, owner.created, owner.thread) == identity
-            and owner.image_pin == image_pin, 'CU_OWNER')
+        _owner_require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+            and owner.image_pin == image_pin, 'CU_OWNER', 'TEXT_FOCUS_BOOKEND')
         ui._target(owner, entry, top)
         require(ui.u.IsWindowVisible(top.hwnd) and ui.u.IsWindowEnabled(top.hwnd)
             and ui.u.IsWindowVisible(entry) and ui.u.IsWindowEnabled(entry), 'CU_FOCUS')
@@ -367,8 +482,8 @@ def _wait_owned_focus_change(ui, owner, top, target, previous, *, identity, imag
     until = min(deadline, time.monotonic() + 1.0)
 
     def bookend():
-        require((owner.handle, owner.pid, owner.created, owner.thread) == identity
-            and owner.image_pin == image_pin, 'CU_OWNER')
+        _owner_require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+            and owner.image_pin == image_pin, 'CU_OWNER', 'TAB_FOCUS_BOOKEND')
         require(ui.deadline == deadline, 'CU_TIMEOUT')
         ui._target(owner, top.hwnd, top)
         ui._target(owner, target.hwnd, top)
@@ -599,9 +714,9 @@ class KeyboardActor:
     def focus(self, owner, top, target, bound):
         require(bound in (8, 12), 'CU_INPUT')
         owned_control(target, owner, top)
-        require(all(type(value) is int and value > 0 for value in
+        _owner_require(all(type(value) is int and value > 0 for value in
             (owner.handle, owner.pid, owner.created, owner.thread))
-            and type(owner.image_pin) is dict, 'CU_OWNER')
+            and type(owner.image_pin) is dict, 'CU_OWNER', 'KEYBOARD_CONTEXT')
         deadline = self.ui.deadline
         require(type(deadline) in (int, float) and 0 < deadline < float('inf')
             and time.monotonic() < deadline, 'CU_TIMEOUT')
@@ -616,8 +731,8 @@ class KeyboardActor:
             else:
                 focused = _wait_owned_focus_change(self.ui, owner, top, target, previous,
                     identity=identity, image_pin=image_pin, deadline=deadline)
-            require((owner.handle, owner.pid, owner.created, owner.thread) == identity
-                and owner.image_pin == image_pin, 'CU_OWNER')
+            _owner_require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+                and owner.image_pin == image_pin, 'CU_OWNER', 'KEYBOARD_BOOKEND')
             require(self.ui.deadline == deadline and time.monotonic() < deadline,
                     'CU_TIMEOUT')
             if focused == target.hwnd:
@@ -789,7 +904,7 @@ class NativeIO:
 
     def register(self, handle):
         value = int(handle or 0)
-        require(value not in (0, -1, 2 ** 64 - 1), 'CU_OWNER')
+        _owner_require(value not in (0, -1, 2 ** 64 - 1), 'CU_OWNER', 'HANDLE_REGISTER')
         self.handles.append(value)  # Before identity/facts/callbacks can fail.
         if not hasattr(self, '_handle_tokens'):
             self._handle_tokens = {}
@@ -799,37 +914,37 @@ class NativeIO:
     def close_handle(self, handle):
         # Even an adverse close attempt permanently invalidates this lifetime.
         getattr(self, '_handle_tokens', {}).pop(handle, None)
-        require(handle in self.handles and self.k.CloseHandle(handle), 'CU_OWNER')
+        _owner_require(handle in self.handles and self.k.CloseHandle(handle), 'CU_OWNER', 'HANDLE_CLOSE')
         self.handles.remove(handle)
 
     def birth(self, handle):
         values = [self.w.FILETIME() for unused in range(4)]
-        require(self.k.GetProcessTimes(handle, *(self.c.byref(v) for v in values)), 'CU_OWNER')
+        _owner_require(self.k.GetProcessTimes(handle, *(self.c.byref(v) for v in values)), 'CU_OWNER', 'BIRTH_API')
         return (int(values[0].dwHighDateTime) << 32) | int(values[0].dwLowDateTime)
 
     def image(self, handle):
         buffer = self.c.create_unicode_buffer(32768); count = self.w.DWORD(len(buffer))
-        require(self.k.QueryFullProcessImageNameW(handle, 0, buffer, self.c.byref(count))
-            and 0 < count.value < len(buffer), 'CU_OWNER')
+        _owner_require(self.k.QueryFullProcessImageNameW(handle, 0, buffer, self.c.byref(count))
+            and 0 < count.value < len(buffer), 'CU_OWNER', 'IMAGE_API')
         return Path(buffer.value).resolve(strict=True)
 
     def exitcode(self, handle):
         code = self.w.DWORD()
-        require(self.k.GetExitCodeProcess(handle, self.c.byref(code)), 'CU_OWNER')
+        _owner_require(self.k.GetExitCodeProcess(handle, self.c.byref(code)), 'CU_OWNER', 'EXIT_API')
         return None if code.value == 259 else int(code.value)
 
     def check_owner(self, owner):
         # Fixed observation location only; acceptance and call order are unchanged.
         self._owner_phase = 'RECORD'
-        require(type(owner) is OriginalOwner and owner.handle in self.handles, 'CU_OWNER')
+        _owner_require(type(owner) is OriginalOwner and owner.handle in self.handles, 'CU_OWNER', 'OWNER_RECORD')
         self._owner_phase = 'PID'
-        require(self.k.GetProcessId(owner.handle) == owner.pid, 'CU_OWNER')
+        _owner_require(self.k.GetProcessId(owner.handle) == owner.pid, 'CU_OWNER', 'OWNER_PID')
         self._owner_phase = 'BIRTH'
-        require(self.birth(owner.handle) == owner.created, 'CU_OWNER')
+        _owner_require(self.birth(owner.handle) == owner.created, 'CU_OWNER', 'OWNER_BIRTH')
         self._owner_phase = 'IMAGE'
-        require(str(self.image(owner.handle)) == owner.image_pin['path'], 'CU_OWNER')
+        _owner_require(str(self.image(owner.handle)) == owner.image_pin['path'], 'CU_OWNER', 'OWNER_IMAGE')
         self._owner_phase = 'FILE'
-        require(file_pin(Path(owner.image_pin['path'])) == owner.image_pin, 'CU_OWNER')
+        _owner_require(file_pin(Path(owner.image_pin['path'])) == owner.image_pin, 'CU_OWNER', 'OWNER_FILE')
         self._owner_phase = None
 
     def launch(self, executable, arguments, environment, budget):
@@ -864,7 +979,7 @@ class NativeIO:
         returned = self.shell.ShellExecuteExW(self.c.byref(item))
         handle = self.register(item.process) if item.process else None
         effect.update(returned=bool(returned), handle_registered=handle is not None)
-        require(returned and handle is not None, 'CU_OWNER')
+        _owner_require(returned and handle is not None, 'CU_OWNER', 'SHELL_START')
         pid = int(self.k.GetProcessId(handle)); effect['pid'] = pid
         owner = OriginalOwner(handle, pid, self.birth(handle), image)
         self.check_owner(owner)  # A shell handle is not assumed to be the APP.
@@ -874,17 +989,17 @@ class NativeIO:
 
     @staticmethod
     def _terminal_snapshot(owner):
-        require(type(owner) is OriginalOwner
+        _owner_require(type(owner) is OriginalOwner
             and all(type(value) is int and value > 0
                 for value in (owner.handle, owner.pid, owner.created))
             and type(owner.thread) is int and owner.thread >= 0
             and type(owner.image_pin) is dict and 3 <= len(owner.image_pin) <= 16,
-            'CU_OWNER')
+            'CU_OWNER', 'SNAPSHOT_RECORD')
         pin = owner.image_pin
-        require(all(type(key) is str and type(value) in (str, int)
+        _owner_require(all(type(key) is str and type(value) in (str, int)
                 for key, value in pin.items())
             and type(pin.get('path')) is str and type(pin.get('bytes')) is int
-            and type(pin.get('sha256')) is str, 'CU_OWNER')
+            and type(pin.get('sha256')) is str, 'CU_OWNER', 'SNAPSHOT_PIN')
         return (owner.handle, owner.pid, owner.created, owner.thread,
             tuple(sorted(pin.items())))
 
@@ -892,7 +1007,7 @@ class NativeIO:
         if not hasattr(self, '_wait_proofs'):
             self._wait_proofs = {}
         proofs = self._wait_proofs
-        require(type(proofs) is dict, 'CU_OWNER')
+        _owner_require(type(proofs) is dict, 'CU_OWNER', 'WAIT_PROOF_TABLE')
         # A newer attempt must not be overwritten by this in-flight wait.
         attempt = (owner, None)
         proofs[id(owner)] = attempt
@@ -902,53 +1017,53 @@ class NativeIO:
         snapshot = self._terminal_snapshot(owner)
         handle, process = snapshot[0], owner.process
         token = getattr(self, '_handle_tokens', {}).get(handle)
-        require(token is not None and handle in self.handles, 'CU_OWNER')
+        _owner_require(token is not None and handle in self.handles, 'CU_OWNER', 'WAIT_HANDLE_TOKEN')
         require(self.k.WaitForSingleObject(handle, seconds * 1000) == 0, 'CU_TIMEOUT')
         code = self.exitcode(handle)
         if process is not None:
             require(process.wait(timeout=1) == code, 'CU_WAIT')
         owner.waited, owner.returncode = True, code
         require(type(code) is int and code == expected, 'CU_WAIT')
-        require(self._wait_proofs is proofs and proofs.get(id(owner)) is attempt
+        _owner_require(self._wait_proofs is proofs and proofs.get(id(owner)) is attempt
             and self._terminal_snapshot(owner) == snapshot and owner.process is process
             and handle in self.handles
-            and getattr(self, '_handle_tokens', {}).get(handle) is token, 'CU_OWNER')
+            and getattr(self, '_handle_tokens', {}).get(handle) is token, 'CU_OWNER', 'WAIT_BOOKEND')
         proofs[id(owner)] = (owner, snapshot, process, token, code)
 
     def proved_terminal(self, owner):
         # Finalization only: this proves an original exit, not current file state.
         self._owner_phase = 'RECORD'
         proofs = getattr(self, '_wait_proofs', {})
-        require(type(proofs) is dict, 'CU_OWNER')
+        _owner_require(type(proofs) is dict, 'CU_OWNER', 'TERMINAL_PROOF_TABLE')
         if id(owner) not in proofs:
             self._owner_phase = None
             return False
         proof = proofs[id(owner)]
-        require(type(proof) is tuple and len(proof) == 5 and proof[0] is owner,
-            'CU_OWNER')
+        _owner_require(type(proof) is tuple and len(proof) == 5 and proof[0] is owner,
+            'CU_OWNER', 'TERMINAL_PROOF_RECORD')
         unused_owner, snapshot, process, token, expected = proof
-        require(self._terminal_snapshot(owner) == snapshot and owner.process is process
+        _owner_require(self._terminal_snapshot(owner) == snapshot and owner.process is process
             and owner.handle in self.handles
             and getattr(self, '_handle_tokens', {}).get(owner.handle) is token
             and owner.waited is True and type(owner.returncode) is int
             and owner.returncode == expected
-            and type(expected) is int and expected in (0, 1, 2), 'CU_OWNER')
+            and type(expected) is int and expected in (0, 1, 2), 'CU_OWNER', 'TERMINAL_PROOF_IDENTITY')
         handle = snapshot[0]
         self._owner_phase = 'PID'
-        require(self.k.GetProcessId(handle) == snapshot[1], 'CU_OWNER')
+        _owner_require(self.k.GetProcessId(handle) == snapshot[1], 'CU_OWNER', 'TERMINAL_PID')
         self._owner_phase = 'BIRTH'
-        require(self.birth(handle) == snapshot[2], 'CU_OWNER')
+        _owner_require(self.birth(handle) == snapshot[2], 'CU_OWNER', 'TERMINAL_BIRTH')
         self._owner_phase = 'EXIT'
         result = self.k.WaitForSingleObject(handle, 0)
-        require(type(result) is int and result == 0, 'CU_OWNER')
+        _owner_require(type(result) is int and result == 0, 'CU_OWNER', 'TERMINAL_WAIT')
         code = self.exitcode(handle)
-        require(type(code) is int and code == expected, 'CU_OWNER')
-        require(self._wait_proofs is proofs and proofs.get(id(owner)) is proof
+        _owner_require(type(code) is int and code == expected, 'CU_OWNER', 'TERMINAL_EXIT')
+        _owner_require(self._wait_proofs is proofs and proofs.get(id(owner)) is proof
             and self._terminal_snapshot(owner) == snapshot and owner.process is process
             and handle in self.handles
             and getattr(self, '_handle_tokens', {}).get(handle) is token
             and owner.waited is True and type(owner.returncode) is int
-            and owner.returncode == code, 'CU_OWNER')
+            and owner.returncode == code, 'CU_OWNER', 'TERMINAL_BOOKEND')
         self._owner_phase = None
         return True
 
@@ -1026,15 +1141,15 @@ class NativeIO:
                     continue
                 if self._caption(hwnd) != title:
                     continue
-                require(thread > 0 and (not owner.thread or owner.thread == thread), 'CU_OWNER')
+                _owner_require(thread > 0 and (not owner.thread or owner.thread == thread), 'CU_OWNER', 'WINDOW_THREAD')
                 parent = int(self.u.GetWindow(hwnd, 4) or 0)
                 if parent:
-                    require(self._ids(parent)[0] == owner.pid, 'CU_OWNER')
-                require(parent or ownerless or title in
-                    ('Stock & Sleeve update', 'Stock & Sleeve workspace', READY_TITLE, DONE_TITLE), 'CU_OWNER')
+                    _owner_require(self._ids(parent)[0] == owner.pid, 'CU_OWNER', 'WINDOW_PARENT')
+                _owner_require(parent or ownerless or title in
+                    ('Stock & Sleeve update', 'Stock & Sleeve workspace', READY_TITLE, DONE_TITLE), 'CU_OWNER', 'WINDOW_CONTEXT')
                 matches.append(Control(hwnd, parent, pid, thread, hwnd, self._class(hwnd), title,
                                        int(self.u.GetDlgCtrlID(hwnd))))
-            require(len(matches) <= 1, 'CU_OWNER')
+            _owner_require(len(matches) <= 1, 'CU_OWNER', 'WINDOW_UNIQUE')
             if matches:
                 owner.thread = matches[0].thread
                 self.deadline = deadline
@@ -1048,8 +1163,8 @@ class NativeIO:
     def _target(self, owner, hwnd, top):
         self.check_owner(owner)
         pid, thread = self._ids(hwnd)
-        require(pid == owner.pid and thread == top.thread
-            and (hwnd == top.hwnd or self.u.IsChild(top.hwnd, hwnd)), 'CU_OWNER')
+        _owner_require(pid == owner.pid and thread == top.thread
+            and (hwnd == top.hwnd or self.u.IsChild(top.hwnd, hwnd)), 'CU_OWNER', 'TARGET_IDENTITY')
         require(self.deadline is not None and time.monotonic() < self.deadline, 'CU_TIMEOUT')
 
     def read_text(self, owner, hwnd, top):
@@ -1084,7 +1199,7 @@ class NativeIO:
         require(self.u.GetGUIThreadInfo(top.thread, self.c.byref(info)), 'CU_FOCUS')
         focused = int(info.focus or 0)
         require(focused and (focused == top.hwnd or self.u.IsChild(top.hwnd, focused)), 'CU_FOCUS')
-        require(self._ids(focused) == (owner.pid, top.thread), 'CU_OWNER')
+        _owner_require(self._ids(focused) == (owner.pid, top.thread), 'CU_OWNER', 'NATIVE_FOCUS_OWNER')
         return focused
 
     def send(self, owner, top, action, budget, target=None, text=None, *, closing=False):
@@ -1128,8 +1243,8 @@ class NativeIO:
         deadline = self.deadline
         inserted = int(self.u.SendInput(len(array), array, self.c.sizeof(self.INPUT)))
         budget.add(len(events), inserted)
-        require((owner.handle, owner.pid, owner.created, owner.thread) == identity
-            and owner.image_pin == image_pin, 'CU_OWNER')
+        _owner_require((owner.handle, owner.pid, owner.created, owner.thread) == identity
+            and owner.image_pin == image_pin, 'CU_OWNER', 'SEND_BOOKEND')
         if closing:
             # A qualified dismissal can destroy its old HWND before SendInput
             # returns. This is only an insertion result, never an exit or
@@ -1148,7 +1263,7 @@ class NativeIO:
                 self.close_handle(handle)
             except Exception:
                 errors.append('CU_OWNER')
-        require(not errors, 'CU_OWNER')
+        _owner_require(not errors, 'CU_OWNER', 'CLOSE_ALL')
 
 
 CHECKS = {
@@ -1203,7 +1318,7 @@ def scenario_order(include_cu07):
 
 def preserve_failure(primary, cleanup_errors):
     require(type(cleanup_errors) in (tuple, list) and len(cleanup_errors) <= 8, 'CU_BOUND')
-    return {'primary': None if primary is None else failure_code(primary),
+    return {'primary': None if primary is None else primary_owner_failure_code(primary),
             'secondary': [failure_code(error) for error in cleanup_errors]}
 
 
@@ -1841,7 +1956,7 @@ class Acceptance:
     def _observe_process(self, pid, image, expected_created=None):
         handle = self.ui.register(self.ui.k.OpenProcess(0x00101000, False, pid))
         owner = OriginalOwner(handle, pid, self.ui.birth(handle), file_pin(image))
-        require(expected_created is None or owner.created == expected_created, 'CU_OWNER')
+        _owner_require(expected_created is None or owner.created == expected_created, 'CU_OWNER', 'OBSERVED_BIRTH')
         self.ui.check_owner(owner)
         return owner
 
@@ -1852,25 +1967,25 @@ class Acceptance:
         # original ShellExecute process. Never adopt a PID from a name or file.
         import psutil
         observed = self._observe_process(record['pid'], executable)
-        require(observed.created >= root.created, 'CU_OWNER')
+        _owner_require(observed.created >= root.created, 'CU_OWNER', 'RUNTIME_BIRTH')
         process = psutil.Process(record['pid'])
         seen = {process.pid}
         for unused in range(4):
             parent = process.parent()
-            require(parent is not None and parent.pid not in seen
-                and Path(parent.exe()).resolve(strict=True) == executable, 'CU_OWNER')
+            _owner_require(parent is not None and parent.pid not in seen
+                and Path(parent.exe()).resolve(strict=True) == executable, 'CU_OWNER', 'RUNTIME_PARENT')
             if parent.pid == root.pid:
                 self.ui.check_owner(root); self.ui.check_owner(observed)
                 return observed
             seen.add(parent.pid); process = parent
-        raise ActorError('CU_OWNER')
+        raise _owner_failure('CU_OWNER', 'RUNTIME_CHAIN_LIMIT')
 
     def _listener(self, record, owner):
         import psutil
         self.ui.check_owner(owner)
         rows = psutil.Process(owner.pid).net_connections(kind='inet')
-        require(len(rows) <= 256 and any(row.status == 'LISTEN' and row.laddr
-            and row.laddr.ip == '127.0.0.1' and row.laddr.port == record['port'] for row in rows), 'CU_OWNER')
+        _owner_require(len(rows) <= 256 and any(row.status == 'LISTEN' and row.laddr
+            and row.laddr.ip == '127.0.0.1' and row.laddr.port == record['port'] for row in rows), 'CU_OWNER', 'RUNTIME_LISTENER')
         self.ui.check_owner(owner)
 
     def start(self, workspace, location='desktop', *, fail_bind=False):
@@ -1890,7 +2005,7 @@ class Acceptance:
         # Bind its original window/native GUI thread/foreground/current focus;
         # do not invent native text for its unmirrored ttk Start button.
         self.ui.check_owner(root)
-        require(top.pid == root.pid and top.thread == root.thread, 'CU_OWNER')
+        _owner_require(top.pid == root.pid and top.thread == root.thread, 'CU_OWNER', 'CHOOSER_CONTEXT')
         self.ui.focus(root, top)
         self.ui.send(root, top, 'ALT_S', self.budget, closing=True)
         if fail_bind:
@@ -1933,7 +2048,7 @@ class Acceptance:
             item = self._observe_process(fact['pid'], Path(fact['image']), fact['created'])
             item.thread = fact['tid']
             import psutil
-            require(psutil.Process(item.pid).cmdline() == expected_argv, 'CU_OWNER')
+            _owner_require(psutil.Process(item.pid).cmdline() == expected_argv, 'CU_OWNER', 'BROWSER_COMMAND')
             self.ui.check_owner(item)
             require(self.ui.member(item.handle, job), 'CU_JOB')
             roots.append(item); self.browser_handles.append(item)
@@ -2259,7 +2374,7 @@ class Acceptance:
                 row['checks'][key] = True  # Only after every actual case oracle returns.
             row['status'] = 'PASS'
         except BaseException as error:
-            row['status'], row['safe_code'] = 'FAIL', failure_code(error)
+            row['status'], row['safe_code'] = 'FAIL', primary_owner_failure_code(error)
             raise
         finally:
             row['elapsed_ms'] = int((time.monotonic() - start) * 1000)

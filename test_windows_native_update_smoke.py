@@ -183,6 +183,245 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             pass
         self.assertEqual(smoke.failure_code(Derived('CU_FOCUS')), 'CU_UNEXPECTED')
 
+
+        # R22 projects only fresh fixed source observations at primary
+        # boundaries. Internal errors and every secondary stay CU_OWNER.
+        expected_observations = (
+            'CONTROL_DTO',
+            'TEXT_CONTEXT',
+            'TEXT_FOCUS_BOOKEND',
+            'TAB_FOCUS_BOOKEND',
+            'KEYBOARD_CONTEXT',
+            'KEYBOARD_BOOKEND',
+            'HANDLE_REGISTER',
+            'HANDLE_CLOSE',
+            'BIRTH_API',
+            'IMAGE_API',
+            'EXIT_API',
+            'OWNER_RECORD',
+            'OWNER_PID',
+            'OWNER_BIRTH',
+            'OWNER_IMAGE',
+            'OWNER_FILE',
+            'SHELL_START',
+            'SNAPSHOT_RECORD',
+            'SNAPSHOT_PIN',
+            'WAIT_PROOF_TABLE',
+            'WAIT_HANDLE_TOKEN',
+            'WAIT_BOOKEND',
+            'TERMINAL_PROOF_TABLE',
+            'TERMINAL_PROOF_RECORD',
+            'TERMINAL_PROOF_IDENTITY',
+            'TERMINAL_PID',
+            'TERMINAL_BIRTH',
+            'TERMINAL_WAIT',
+            'TERMINAL_EXIT',
+            'TERMINAL_BOOKEND',
+            'WINDOW_THREAD',
+            'WINDOW_PARENT',
+            'WINDOW_CONTEXT',
+            'WINDOW_UNIQUE',
+            'TARGET_IDENTITY',
+            'NATIVE_FOCUS_OWNER',
+            'SEND_BOOKEND',
+            'CLOSE_ALL',
+            'OBSERVED_BIRTH',
+            'RUNTIME_BIRTH',
+            'RUNTIME_PARENT',
+            'RUNTIME_CHAIN_LIMIT',
+            'RUNTIME_LISTENER',
+            'CHOOSER_CONTEXT',
+            'BROWSER_COMMAND',
+        )
+        self.assertEqual(smoke.OWNER_OBSERVATIONS, frozenset(expected_observations))
+        self.assertEqual(len(smoke.ERRORS), 147)
+        seen_errors = []
+        def observation(label, action):
+            with self.assertRaises(smoke.ActorError) as caught:
+                action()
+            error = caught.exception
+            self.assertIs(type(error), smoke.ActorError)
+            self.assertEqual(error.code, 'CU_OWNER')
+            self.assertEqual(error.args, ('CU_OWNER',))
+            self.assertEqual(str(error), 'CU_OWNER')
+            self.assertEqual(smoke.failure_code(error), 'CU_OWNER')
+            self.assertEqual(smoke.primary_owner_failure_code(error),
+                'CU_OWNER_OBSERVATION_' + label)
+            return error
+        for label in expected_observations:
+            with self.subTest(direct_owner_observation=label):
+                error = observation(label, lambda: smoke._owner_require(
+                    False, 'CU_OWNER', label))
+                self.assertTrue(all(error is not prior for prior in seen_errors))
+                seen_errors.append(error)
+                self.assertIn('CU_OWNER_OBSERVATION_' + label, smoke.ERRORS)
+                self.assertLessEqual(len('CU_OWNER_OBSERVATION_' + label), 64)
+                self.assertEqual(smoke.preserve_failure(error, [error]), {
+                    'primary': 'CU_OWNER_OBSERVATION_' + label,
+                    'secondary': ['CU_OWNER']})
+        with patch.object(smoke, '_owner_failure',
+                side_effect=AssertionError('passing guard must not build an error')):
+            self.assertIsNone(smoke._owner_require(True, 'CU_OWNER', object()))
+        class ObservationPoison:
+            def __hash__(self):
+                raise AssertionError('private observation must not hash')
+            def __eq__(self, other):
+                raise AssertionError('private observation must not compare')
+            def __str__(self):
+                raise AssertionError('private observation must not render')
+            def __repr__(self):
+                raise AssertionError('private observation must not repr')
+            def __bool__(self):
+                raise AssertionError('private observation must not coerce')
+        class ObservationText(str):
+            __hash__ = ObservationPoison.__hash__
+            __eq__ = ObservationPoison.__eq__
+            __str__ = ObservationPoison.__str__
+        for value in (None, 0, True, 'UNKNOWN_FIXED_LABEL', ObservationPoison(),
+                ObservationText('OWNER_PID')):
+            with self.subTest(untrusted_observation_type=type(value).__name__):
+                error = smoke.ActorError('CU_OWNER')
+                error.__dict__['_owner_observation'] = value
+                self.assertEqual(smoke.primary_owner_failure_code(error), 'CU_OWNER')
+                self.assertEqual(smoke.failure_code(error), 'CU_OWNER')
+                fresh = smoke._owner_failure('CU_OWNER', value)
+                self.assertEqual(smoke.primary_owner_failure_code(fresh), 'CU_OWNER')
+        tagged = smoke._owner_failure('CU_OWNER', 'OWNER_PID')
+        self.assertEqual(smoke.primary_owner_failure_code(smoke.ActorError('CU_OWNER')),
+            'CU_OWNER')  # No earlier observation is reused.
+        self.assertEqual(smoke.primary_owner_failure_code(smoke.ActorError('CU_FOCUS')),
+            'CU_FOCUS')
+        tagged.code = 'CU_FOCUS'
+        self.assertEqual(smoke.primary_owner_failure_code(tagged), 'CU_FOCUS')
+        derived = Derived('CU_OWNER')
+        derived.__dict__['_owner_observation'] = 'OWNER_PID'
+        self.assertEqual(smoke.primary_owner_failure_code(derived), 'CU_UNEXPECTED')
+        self.assertEqual(smoke.primary_owner_failure_code(Foreign('private path/token')),
+            'CU_UNEXPECTED')
+        changed = smoke.ActorError('CU_OWNER')
+        changed.code = ObservationPoison()
+        changed.__dict__['_owner_observation'] = 'OWNER_PID'
+        self.assertEqual(smoke.primary_owner_failure_code(changed), 'CU_UNEXPECTED')
+
+        pin = {'path': 'owned.exe', 'bytes': 128, 'sha256': IMAGE}
+        def native_owner():
+            ui = object.__new__(smoke.NativeIO)
+            ui.handles = [77]
+            ui._handle_tokens = {77: object()}
+            ui._wait_proofs = {}
+            ui.k = SimpleNamespace(GetProcessId=Mock(return_value=PID),
+                CloseHandle=Mock(return_value=1), WaitForSingleObject=Mock(return_value=0))
+            ui.birth = Mock(return_value=133000000000000000)
+            ui.image = Mock(return_value=Path('owned.exe'))
+            ui.u = SimpleNamespace(SendInput=Mock())
+            owner = smoke.OriginalOwner(77, PID, 133000000000000000,
+                dict(pin), thread=THREAD)
+            return ui, owner
+        for label in ('OWNER_RECORD', 'OWNER_PID', 'OWNER_BIRTH',
+                'OWNER_IMAGE', 'OWNER_FILE'):
+            ui, owner = native_owner()
+            observed_pin = dict(pin)
+            if label == 'OWNER_RECORD':
+                ui.handles = []
+            elif label == 'OWNER_PID':
+                ui.k.GetProcessId.return_value = PID + 1
+            elif label == 'OWNER_BIRTH':
+                ui.birth.return_value += 1
+            elif label == 'OWNER_IMAGE':
+                ui.image.return_value = Path('different.exe')
+            else:
+                observed_pin['bytes'] += 1
+            with self.subTest(actual_check_owner=label), \
+                    patch.object(smoke, 'file_pin', return_value=observed_pin) as file_read:
+                observation(label, lambda: ui.check_owner(owner))
+                ui.u.SendInput.assert_not_called()
+                if label == 'OWNER_RECORD':
+                    ui.k.GetProcessId.assert_not_called()
+                if label in ('OWNER_RECORD', 'OWNER_PID'):
+                    ui.birth.assert_not_called()
+                if label in ('OWNER_RECORD', 'OWNER_PID', 'OWNER_BIRTH'):
+                    ui.image.assert_not_called()
+                if label != 'OWNER_FILE':
+                    file_read.assert_not_called()
+        ui, owner = native_owner()
+        ui.birth.side_effect = smoke._owner_failure('CU_OWNER', 'BIRTH_API')
+        with patch.object(smoke, 'file_pin') as file_read:
+            observation('BIRTH_API', lambda: ui.check_owner(owner))
+            ui.image.assert_not_called()
+            file_read.assert_not_called()
+        ui, owner = native_owner()
+        ui.birth.side_effect = smoke.ActorError('CU_FOCUS')
+        with patch.object(smoke, 'file_pin') as file_read:
+            self.assert_code('CU_FOCUS', lambda: ui.check_owner(owner))
+            ui.image.assert_not_called()
+            file_read.assert_not_called()
+        ui, owner = native_owner()
+        observation('HANDLE_REGISTER', lambda: ui.register(0))
+        ui.handles = []
+        observation('HANDLE_CLOSE', lambda: ui.close_handle(77))
+        ui.k.CloseHandle.assert_not_called()
+        observation('SNAPSHOT_RECORD', lambda: smoke.NativeIO._terminal_snapshot(object()))
+        ui, owner = native_owner()
+        owner.image_pin['path'] = 1
+        observation('SNAPSHOT_PIN', lambda: smoke.NativeIO._terminal_snapshot(owner))
+        ui, owner = native_owner()
+        ui._wait_proofs = []
+        observation('WAIT_PROOF_TABLE', lambda: ui.wait(owner, 0))
+        ui.k.GetProcessId.assert_not_called()
+        ui.k.WaitForSingleObject.assert_not_called()
+        ui, owner = native_owner()
+        ui._wait_proofs[id(owner)] = (owner, None)
+        observation('TERMINAL_PROOF_RECORD', lambda: ui.proved_terminal(owner))
+        ui.k.GetProcessId.assert_not_called()
+        ui.k.WaitForSingleObject.assert_not_called()
+
+        import ctypes as c
+        from ctypes import wintypes as w
+        for label, method, api in (('BIRTH_API', 'birth', 'GetProcessTimes'),
+                ('IMAGE_API', 'image', 'QueryFullProcessImageNameW'),
+                ('EXIT_API', 'exitcode', 'GetExitCodeProcess')):
+            with self.subTest(actual_native_observation=label):
+                ui, owner = native_owner()
+                ui.c, ui.w = c, w
+                setattr(ui.k, api, Mock(return_value=0))
+                observation(label, lambda: getattr(smoke.NativeIO, method)(ui, 77))
+                ui.u.SendInput.assert_not_called()
+        ui, owner = native_owner()
+        top = control(ROOT, 'Owned', '#32770', parent=0)
+        observation('CONTROL_DTO', lambda: smoke.owned_control(
+            control(51, pid=PID + 1), owner, top))
+        ui.check_owner = Mock()
+        ui._ids = Mock(return_value=(PID + 1, THREAD))
+        ui.u.IsChild = Mock()
+        observation('TARGET_IDENTITY', lambda: ui._target(owner, 51, top))
+        ui.u.IsChild.assert_not_called()
+        ui.u.SendInput.assert_not_called()
+
+        # The unchanged finalizer consumes internal CU_OWNER and its own phase.
+        # Unknown phase stays unprojected even when the error has a valid tag.
+        for phase, expected in (('RECORD', 'CU_FINAL_OWNER_RECORD'), (None, 'CU_OWNER')):
+            ui, owner = native_owner()
+            fake = SimpleNamespace(_owner_phase=None, text_reads=0, effects=[],
+                close=Mock(), exitcode=Mock(), u=ui.u)
+            def checked(unused_owner):
+                fake._owner_phase = phase
+                raise smoke._owner_failure('CU_OWNER', 'OWNER_PID')
+            fake.check_owner = Mock(side_effect=checked)
+            context = object.__new__(smoke.Acceptance)
+            context.ui, context.owners = fake, [('UPDATE', owner)]
+            context.owned_fault = None
+            context.budget = smoke.InputBudget()
+            context.receipt = {'cleanup': {}, 'processes': []}
+            errors = context.finalize()
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(smoke.failure_code(errors[0]), expected)
+            self.assertEqual(smoke.preserve_failure(None, errors),
+                {'primary': None, 'secondary': [expected]})
+            self.assertEqual(context.receipt['cleanup']['remaining_original_roots'], 1)
+            fake.exitcode.assert_not_called()
+            fake.u.SendInput.assert_not_called()
+
+
     def test_closed_json_rejects_nested_duplicates_nonfinite_and_invalid_bytes(self):
         self.assertEqual(smoke.closed_json(b'{"v":{"n":2}}', 32), {'v': {'n': 2}})
         for raw in (b'{"v":1,"v":2}', b'{"v":{"n":1,"n":2}}',
