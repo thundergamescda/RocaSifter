@@ -234,7 +234,7 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             'BROWSER_COMMAND',
         )
         self.assertEqual(smoke.OWNER_OBSERVATIONS, frozenset(expected_observations))
-        self.assertEqual(len(smoke.ERRORS), 147)
+        self.assertEqual(len(smoke.ERRORS), 149)
         seen_errors = []
         def observation(label, action):
             with self.assertRaises(smoke.ActorError) as caught:
@@ -926,10 +926,24 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             for label, public_body in native_update.PROCESS_OBSERVATION_MESSAGES.items()
         })
         self.assertEqual(len(expected_process_reasons), 12)
-        all_update_reasons = {**expected_update_reasons, **expected_process_reasons}
+        # R24 adds only two fixed public stop-reopen body-copy categories.
+        # They do not prove an exception/API/predicate, transaction state, or cause.
+        expected_stop_image_reasons = {
+            'NU_PROCESS_IMAGE_STOP_RUNTIME_REOPEN':
+                'The workspace runtime program could not be verified before the stop request.',
+            'NU_PROCESS_IMAGE_STOP_BROWSER_ROOT_REOPEN':
+                'The workspace browser program could not be verified before the stop request.',
+        }
+        self.assertEqual(expected_stop_image_reasons, {
+            'NU_PROCESS_IMAGE_' + label: public_body
+            for label, public_body in native_update.PROCESS_IMAGE_CONTEXT_MESSAGES.items()
+        })
+        self.assertEqual(len(expected_stop_image_reasons), 2)
+        all_update_reasons = {
+            **expected_update_reasons, **expected_process_reasons, **expected_stop_image_reasons}
         self.assertEqual(smoke.UPDATE_FAILURE_REASONS, all_update_reasons)
         self.assertEqual(len(set(expected_update_reasons.values())), 29)
-        self.assertEqual(len(set(all_update_reasons.values())), 41)
+        self.assertEqual(len(set(all_update_reasons.values())), 43)
         for reason, public_reason in all_update_reasons.items():
             fixed_body = smoke.STATUS['FAILED'] + ' ' + public_reason
             fixed_code = 'CU_ACK_UPDATE_' + reason
@@ -1004,9 +1018,10 @@ class NativeUpdateActorPureTests(unittest.TestCase):
             ui.u.SendInput.assert_not_called()
             self.assertEqual(state['events'], [])
 
-        # The new public process-observation copy does not outrank the
-        # unchanged failed-dialog shape, owner, exact-text or focus guards.
-        for observation_reason, public_observation in expected_process_reasons.items():
+        # Fixed process-observation and stop-reopen context copy do not outrank
+        # the unchanged failed-dialog shape, owner, exact-text or focus guards.
+        for observation_reason, public_observation in {
+                **expected_process_reasons, **expected_stop_image_reasons}.items():
             process_body = smoke.STATUS['FAILED'] + ' ' + public_observation
             process_rows = stop_rows(process_body, [2])
             for code, rows in (

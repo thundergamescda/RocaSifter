@@ -88,6 +88,11 @@ PROCESS_OBSERVATION_MESSAGES = MappingProxyType({
     'CLEANUP': 'The workspace update cleanup could not be confirmed.',
 })
 
+PROCESS_IMAGE_CONTEXT_MESSAGES = MappingProxyType({
+    'STOP_RUNTIME_REOPEN': 'The workspace runtime program could not be verified before the stop request.',
+    'STOP_BROWSER_ROOT_REOPEN': 'The workspace browser program could not be verified before the stop request.',
+})
+
 CONTROL_KEYS = frozenset(('format', 'original_record_sha256', 'revision',
     'release_generation', 'phase', 'transaction_id', 'current_release',
     'candidate_release', 'previous_release', 'first_admission_generation',
@@ -125,6 +130,10 @@ def safe_message(error):
     if type(code) is str and code == 'NU_PROCESS':
         observation = getattr(error, '_process_observation', None)
         if type(observation) is str and observation in PROCESS_OBSERVATION_MESSAGES:
+            if observation == 'IMAGE':
+                context = getattr(error, '_process_image_context', None)
+                if type(context) is str and context in PROCESS_IMAGE_CONTEXT_MESSAGES:
+                    return PROCESS_IMAGE_CONTEXT_MESSAGES[context]
             return PROCESS_OBSERVATION_MESSAGES[observation]
     return MESSAGES.get(code, MESSAGES['NU_INTERNAL']) if type(code) is str else MESSAGES['NU_INTERNAL']
 
@@ -149,6 +158,16 @@ def _process_require(value, observation):
     if not value:
         _process_fail(observation)
 
+
+def _tag_stop_image_context(error, context):
+    if type(error) is not NativeUpdateError:
+        return
+    code = getattr(error, 'code', None)
+    observation = getattr(error, '_process_observation', None)
+    if (type(code) is str and code == 'NU_PROCESS'
+            and type(observation) is str and observation == 'IMAGE'
+            and type(context) is str and context in PROCESS_IMAGE_CONTEXT_MESSAGES):
+        error._process_image_context = context
 
 def _installer():
     import station_installer
@@ -2099,7 +2118,11 @@ def _stop_owned(cap, ops):
     intent, unused_intent_raw, unused_initial = _intent(origin, _object(cap._control_raw)['transaction_id'])
     _require(intent['stop_runtime_instance'] == record['instance']
         and intent['stop_runtime_sha256'] == _sha(runtime_raw), 'NU_BROWSER')
-    process = ops.process(record['pid'], installation.program)
+    try:
+        process = ops.process(record['pid'], installation.program)
+    except NativeUpdateError as error:
+        _tag_stop_image_context(error, 'STOP_RUNTIME_REOPEN')
+        raise
     _process_require(ops.exitcode(process) is None, 'STATE')
     before, unused_raw = _read_browser(browser_path, origin)
     _require(before['eligible'] and before['runtime_instance'] == record['instance']
@@ -2146,7 +2169,11 @@ def _stop_owned(cap, ops):
             if root_identity in terminal_roots:
                 continue
             if identity not in identities:
-                browser_process = ops.process(root['pid'], Path(root['image']), root['created'])
+                try:
+                    browser_process = ops.process(root['pid'], Path(root['image']), root['created'])
+                except NativeUpdateError as error:
+                    _tag_stop_image_context(error, 'STOP_BROWSER_ROOT_REOPEN')
+                    raise
                 _require(ops.in_job(browser_process, job), 'NU_BROWSER')
                 browser_handles.append(browser_process)
                 identities.add(identity)

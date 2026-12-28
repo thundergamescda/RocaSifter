@@ -3141,3 +3141,232 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                     self.assertEqual(json.loads(cap._control_raw)['release_generation'], 1)
                 finally:
                     cap.close()
+
+
+        # R24 labels only the two existing stop-owned IMAGE call locations.
+        # Existing internal code/observation, predicates and reads remain exact.
+        expected_contexts = {
+            'STOP_RUNTIME_REOPEN': 'The workspace runtime program could not be verified before the stop request.',
+            'STOP_BROWSER_ROOT_REOPEN': 'The workspace browser program could not be verified before the stop request.',
+        }
+        self.assertEqual(dict(update.PROCESS_IMAGE_CONTEXT_MESSAGES), expected_contexts)
+        self.assertEqual(len(set(expected_contexts.values())), 2)
+        self.assertFalse(set(expected_contexts.values()) & set(expected_observations.values()))
+        self.assertFalse(set(expected_contexts.values()) & set(update.MESSAGES.values()))
+        with self.assertRaises(TypeError):
+            update.PROCESS_IMAGE_CONTEXT_MESSAGES['UNKNOWN'] = 'not admitted'
+        for context, text in expected_contexts.items():
+            error = update.NativeUpdateError('NU_PROCESS')
+            error._process_observation = 'IMAGE'
+            error.secondary_codes = ('NU_PROCESS',)
+            self.assertIsNone(update._tag_stop_image_context(error, context))
+            self.assertEqual(error.code, 'NU_PROCESS')
+            self.assertEqual(error._process_observation, 'IMAGE')
+            self.assertEqual(error.secondary_codes, ('NU_PROCESS',))
+            self.assertEqual(str(error), 'NU_PROCESS')
+            self.assertEqual(update.safe_message(error), text)
+        for context in (None, True, 1, 'UNKNOWN', HostileValue(),
+                HostileString('STOP_RUNTIME_REOPEN')):
+            error = update.NativeUpdateError('NU_PROCESS')
+            error._process_observation = 'IMAGE'
+            self.assertIsNone(update._tag_stop_image_context(error, context))
+            self.assertNotIn('_process_image_context', vars(error))
+            error._process_image_context = context
+            self.assertEqual(update.safe_message(error), expected_observations['IMAGE'])
+        for label in ('BIRTH', 'IDENTITY', 'UNKNOWN', HostileValue(), HostileString('IMAGE')):
+            error = update.NativeUpdateError('NU_PROCESS')
+            error._process_observation = label
+            self.assertIsNone(update._tag_stop_image_context(error, 'STOP_RUNTIME_REOPEN'))
+            self.assertNotIn('_process_image_context', vars(error))
+            error._process_image_context = 'STOP_RUNTIME_REOPEN'
+            expected = expected_observations.get(label, update.MESSAGES['NU_PROCESS']) if type(label) is str else update.MESSAGES['NU_PROCESS']
+            self.assertEqual(update.safe_message(error), expected)
+        for code, text in update.MESSAGES.items():
+            if code != 'NU_PROCESS':
+                error = update.NativeUpdateError(code)
+                error._process_observation = 'IMAGE'
+                self.assertIsNone(update._tag_stop_image_context(error, 'STOP_RUNTIME_REOPEN'))
+                self.assertNotIn('_process_image_context', vars(error))
+                error._process_image_context = 'STOP_RUNTIME_REOPEN'
+                self.assertEqual(update.safe_message(error), text)
+        for code in (None, True, 1, HostileValue(), HostileString('NU_PROCESS')):
+            error = update.NativeUpdateError('NU_PROCESS')
+            error.code, error._process_observation = code, 'IMAGE'
+            self.assertIsNone(update._tag_stop_image_context(error, 'STOP_RUNTIME_REOPEN'))
+            self.assertNotIn('_process_image_context', vars(error))
+            self.assertEqual(update.safe_message(error), update.MESSAGES['NU_INTERNAL'])
+        for hostile_type in (HostileError, HostileUnexpected):
+            error = RuntimeError.__new__(hostile_type)
+            self.assertIsNone(update._tag_stop_image_context(error, 'STOP_RUNTIME_REOPEN'))
+            self.assertEqual(update.safe_message(error), update.MESSAGES['NU_INTERNAL'])
+        generic_ops = owned_ops()
+        generic_ops.k.QueryFullProcessImageNameW.side_effect = None
+        generic_ops.k.QueryFullProcessImageNameW.return_value = False
+        generic = observation('IMAGE', lambda: generic_ops.image(77))
+        self.assertNotIn('_process_image_context', vars(generic))
+        generic_ops.k.QueryFullProcessImageNameW.assert_called_once()
+
+        # Actual _stop_owned plus real NativeOps.process/image, with only inert
+        # SDK adapters. The selected failure prevents HTTP/input/wait effects.
+        real_faults = ('IMAGE', 'BIRTH', 'IDENTITY', 'OS_ERROR')
+        faults = real_faults + ('OTHER_CODE', 'UNKNOWN_OBSERVATION',
+            'HOSTILE_OBSERVATION', 'HOSTILE_CODE', 'SUBCLASS', 'UNEXPECTED')
+        for context in expected_contexts:
+            for fault in faults:
+                native = owned_ops()  # Capture the real class before updater_adapters.
+                with self.subTest(stop_image_context=context, fault=fault), \
+                        tempfile.TemporaryDirectory(prefix='ss-stop-image-context-') as temporary, \
+                        InstalledFixture(Path(temporary) / 'installed') as fixture, updater_adapters(fixture):
+                    cap = update.acquire_startup(fixture.startup())
+                    try:
+                        update.begin_admission(cap)
+                        record = runtime_fixture(fixture)
+                        runtime_raw = canonical(record)
+                        runtime_path = update._runtime_path(cap.installation)
+                        runtime_path.write_bytes(runtime_raw)
+                        intent, unused_raw, unused_root = transaction_fixture(fixture, cap,
+                            next_release(fixture.origin), stop_runtime_raw=runtime_raw)
+                        current = json.loads(cap._control_raw)
+                        update._cas_control(cap, cap._control_raw, dict(current,
+                            revision=current['revision'] + 1, phase='STOPPING',
+                            transaction_id=intent['transaction_id'],
+                            candidate_release=intent['candidate_release'],
+                            previous_release=current['current_release']))
+                        before = browser_fixture(fixture, record, sealed=False)
+                        browser_path = update._browser_path(fixture.profile)
+                        browser_raw = canonical(before)
+                        browser_path.write_bytes(browser_raw)
+                        protected = fixture.protected()
+                        browser_location = context == 'STOP_BROWSER_ROOT_REOPEN'
+                        target = 202 if browser_location else 101
+                        prefix = int(browser_location)
+                        pid_by_handle = {101: record['pid'], 202: before['root']['pid']}
+                        image_by_handle = {101: str(cap.installation.program),
+                            202: before['root']['image']}
+
+                        def open_original(rights, inherit, pid):
+                            self.assertEqual((rights, inherit), (0x00101000, False))
+                            self.assertIn(pid, pid_by_handle.values())
+                            return 101 if pid == record['pid'] else 202
+
+                        def original_times(handle, created, exited, kernel, user):
+                            if handle == target and fault == 'BIRTH':
+                                return False
+                            created.dwHighDateTime = FILETIME_FIXTURE >> 32
+                            created.dwLowDateTime = FILETIME_FIXTURE & 0xffffffff
+                            return True
+
+                        def original_pid(handle):
+                            value = pid_by_handle[handle]
+                            return value + 1 if handle == target and fault == 'IDENTITY' else value
+
+                        def original_image(handle, flags, buffer, size):
+                            self.assertEqual(flags, 0)
+                            if handle == target and fault == 'OS_ERROR':
+                                raise OSError('FICTIONAL_PRIVATE_IMAGE_ERROR')
+                            if handle == target and fault == 'IMAGE':
+                                return False
+                            buffer.value = image_by_handle[handle]
+                            size.value = len(buffer.value)
+                            return True
+
+                        native.k.OpenProcess.side_effect = open_original
+                        native.k.GetProcessTimes.side_effect = original_times
+                        native.k.GetProcessId.side_effect = original_pid
+                        native.k.QueryFullProcessImageNameW.side_effect = original_image
+                        native.image = Mock(wraps=native.image)
+                        native.close_handle = Mock(wraps=native.close_handle)
+                        real_process = native.process
+                        injected = None
+                        if fault == 'OTHER_CODE':
+                            injected = update.NativeUpdateError('NU_BROWSER')
+                            injected._process_observation = 'IMAGE'
+                        elif fault in ('UNKNOWN_OBSERVATION', 'HOSTILE_OBSERVATION', 'HOSTILE_CODE'):
+                            injected = update.NativeUpdateError('NU_PROCESS')
+                            injected._process_observation = ('UNKNOWN' if fault == 'UNKNOWN_OBSERVATION'
+                                else HostileString('IMAGE') if fault == 'HOSTILE_OBSERVATION' else 'IMAGE')
+                            if fault == 'HOSTILE_CODE':
+                                injected.code = HostileString('NU_PROCESS')
+                        elif fault == 'SUBCLASS':
+                            injected = RuntimeError.__new__(HostileError)
+                        elif fault == 'UNEXPECTED':
+                            injected = RuntimeError.__new__(HostileUnexpected)
+                        produced = []
+
+                        def original_process(pid, selected_image, created=None):
+                            selected_handle = 101 if pid == record['pid'] else 202
+                            try:
+                                if selected_handle == target and injected is not None:
+                                    raise injected
+                                return real_process(pid, selected_image, created)
+                            except BaseException as error:
+                                produced.append(error)
+                                raise
+
+                        native.process = Mock(side_effect=original_process)
+                        native.exitcode = Mock(return_value=None)
+                        native.open_job = Mock(return_value=88)
+                        native.in_job, native.wait_zero, native.job_active = Mock(), Mock(), Mock()
+                        with patch.object(update, '_runtime_snapshot', wraps=update._runtime_snapshot) as snapshots, \
+                                patch.object(update, '_read_browser', wraps=update._read_browser) as browser_reads, \
+                                patch.object(update, '_runtime_http') as http, \
+                                patch.object(update.time, 'sleep') as sleep:
+                            with self.assertRaises(BaseException) as caught:
+                                update._stop_owned(cap, native)
+                        error = caught.exception
+                        self.assertEqual(len(produced), 1)
+                        self.assertIs(error, produced[0])  # Original error is re-raised unchanged.
+                        if injected is not None:
+                            self.assertIs(error, injected)
+                        if fault == 'IMAGE':
+                            self.assertIs(type(error), update.NativeUpdateError)
+                            self.assertEqual(error.code, 'NU_PROCESS')
+                            self.assertEqual(error._process_observation, 'IMAGE')
+                            self.assertEqual(error._process_image_context, context)
+                            self.assertEqual(error.secondary_codes, ())
+                            self.assertEqual(str(error), 'NU_PROCESS')
+                            self.assertEqual(update.safe_message(error), expected_contexts[context])
+                        else:
+                            if type(error) is update.NativeUpdateError:
+                                self.assertNotIn('_process_image_context', vars(error))
+                            expected = (expected_observations[fault] if fault in ('BIRTH', 'IDENTITY')
+                                else update.MESSAGES['NU_BROWSER'] if fault == 'OTHER_CODE'
+                                else update.MESSAGES['NU_PROCESS'] if fault in
+                                    ('UNKNOWN_OBSERVATION', 'HOSTILE_OBSERVATION')
+                                else update.MESSAGES['NU_INTERNAL'])
+                            self.assertEqual(update.safe_message(error), expected)
+                        self.assertNotIn('FICTIONAL_PRIVATE', update.safe_message(error))
+                        snapshots.assert_called_once_with(cap.installation)
+                        self.assertEqual(browser_reads.call_count, prefix)
+                        self.assertEqual(native.process.call_count, 1 + prefix)
+                        self.assertEqual(native.process.call_args_list[0].args,
+                            (record['pid'], cap.installation.program))
+                        if browser_location:
+                            self.assertEqual(native.process.call_args_list[1].args,
+                                (before['root']['pid'], Path(before['root']['image']), before['root']['created']))
+                            native.exitcode.assert_called_once_with(101)
+                            native.open_job.assert_called_once_with(before['job_name'])
+                        else:
+                            native.exitcode.assert_not_called()
+                            native.open_job.assert_not_called()
+                        target_native = int(fault in real_faults)
+                        self.assertEqual(native.k.OpenProcess.call_count, prefix + target_native)
+                        self.assertEqual(native.k.GetProcessTimes.call_count, prefix + target_native)
+                        self.assertEqual(native.k.GetProcessId.call_count,
+                            prefix + int(fault in real_faults and fault != 'BIRTH'))
+                        expected_images = prefix + int(fault in ('IMAGE', 'OS_ERROR'))
+                        self.assertEqual(native.image.call_count, expected_images)
+                        self.assertEqual(native.k.QueryFullProcessImageNameW.call_count, expected_images)
+                        self.assertEqual(native.close_handle.call_count, target_native)
+                        self.assertEqual(native.k.CloseHandle.call_count, target_native)
+                        self.assertEqual(native.handles, {101} if browser_location else set())
+                        for observer in (http, sleep, native.in_job, native.wait_zero,
+                                native.job_active, native.k.WaitForSingleObject,
+                                native.k.GetExitCodeProcess):
+                            observer.assert_not_called()
+                        self.assertEqual(runtime_path.read_bytes(), runtime_raw)
+                        self.assertEqual(browser_path.read_bytes(), browser_raw)
+                        self.assertEqual(fixture.protected(), protected)
+                        self.assertEqual(json.loads(cap._control_raw)['release_generation'], 1)
+                    finally:
+                        cap.close()
