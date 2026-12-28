@@ -1839,11 +1839,13 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                         primary_path = update._browser_path(fixture.profile)
                         primary_raw = canonical(prior)
                         primary_path.write_bytes(primary_raw)
+                        native_handles = {88, 177, 178}
                         native = SimpleNamespace(open_job=Mock(return_value=88),
                             new_job=Mock(return_value=99), job_active=Mock(return_value=1),
                             process=Mock(return_value=178), in_job=Mock(return_value=same_job),
                             exitcode=Mock(side_effect=lambda handle: None if handle == 178 else 0),
-                            close=Mock(return_value=[]), close_handle=Mock(), wait_zero=Mock())
+                            handles=native_handles, close=Mock(return_value=[]),
+                            close_handle=Mock(side_effect=native_handles.remove), wait_zero=Mock())
                         order = []
                         thread_type, workers = deferred_threads(order)
 
@@ -2819,3 +2821,323 @@ class NativeUpdatePureContractTests(unittest.TestCase):
         self.assertEqual(primary._process_observation, 'IMAGE')
         self.assertEqual(primary.secondary_codes, ('NU_PROCESS',))
         self.assertEqual(update.safe_message(primary), expected_observations['IMAGE'])
+
+        # R23 keeps the existing retained-handle model. A newly observed
+        # terminal zero belongs only to this same original; no token/lifetime,
+        # OS-image, global census or historical failure claim is invented.
+        import tempfile
+        for fault in ('success', 'live', 'nonzero', 'bool-zero', 'poll-error',
+                'wrong-handle', 'root-replaced', 'root-drift', 'launch-drift',
+                'close-error', 'close-drift', 'argv-drift-at-job-query', 'missing-initial',
+                'missing-at-poll', 'handles-replaced', 'close-noop', 'tid-drift',
+                'profile-drift', 'job-handle-at-poll', 'job-handle-at-close',
+                'job-handle-at-query', 'job-missing-initial', 'job-missing-at-poll',
+                'job-missing-at-close', 'job-missing-at-query', 'record-path-at-poll',
+                'job-name-at-close', 'runtime-at-query', 'generation-at-poll',
+                'record-sha-at-close'):
+            with self.subTest(terminal_original=fault), tempfile.TemporaryDirectory(
+                    prefix='ss-terminal-record-') as temporary, \
+                    InstalledFixture(Path(temporary) / 'installed') as fixture, updater_adapters(fixture):
+                cap, owner = update.acquire_startup(fixture.startup()), None
+                try:
+                    update.begin_admission(cap)
+                    record = dict(runtime_fixture(fixture), pid=132 if os.getpid() != 132 else 131)
+                    update._runtime_path(cap.installation).write_bytes(canonical(record))
+                    counts, publications, sealed_before_fault = {'poll': 0, 'job': 0}, [], []
+                    native = SimpleNamespace(handles={77, 88}, close=Mock(return_value=[]),
+                        image=Mock(), birth=Mock(), process=Mock(), wait_zero=Mock())
+                    with patch.object(update, '_NativeOps', return_value=native):
+                        owner = update.browser_observer(cap, record)
+                    owner.job, owner.process = 88, 77
+                    owner.facts = browser_fixture(fixture, record)
+                    protected = fixture.protected()
+                    if fault == 'missing-initial':
+                        native.handles.remove(77)
+                    elif fault == 'job-missing-initial':
+                        native.handles.remove(88)
+
+                    def exit_observation(handle):
+                        self.assertEqual(handle, 77)
+                        counts['poll'] += 1
+                        if counts['poll'] == 1:
+                            return None  # The actual seal observes this original live.
+                        self.assertEqual(counts['poll'], 2)
+                        if fault == 'poll-error':
+                            raise OSError('FICTIONAL_PRIVATE_TERMINAL_POLL')
+                        if fault == 'wrong-handle':
+                            owner.process = 79
+                        elif fault == 'root-replaced':
+                            owner.facts['root'] = copy.deepcopy(owner.facts['root'])
+                        elif fault == 'root-drift':
+                            owner.facts['root']['created'] += 1
+                        elif fault == 'launch-drift':
+                            owner.facts['launch_pid'] += 1
+                        elif fault == 'missing-at-poll':
+                            native.handles.remove(77)
+                        elif fault == 'handles-replaced':
+                            native.handles = set(native.handles)
+                        elif fault == 'tid-drift':
+                            owner.facts['root']['tid'] += 1
+                        elif fault == 'profile-drift':
+                            owner.facts['root']['browser_profile_sha256'] = '8' * 64
+                        elif fault == 'job-handle-at-poll':
+                            owner.job = 99
+                        elif fault == 'job-missing-at-poll':
+                            native.handles.remove(88)
+                        elif fault == 'record-path-at-poll':
+                            owner._record_path = fixture.profile / 'station_data/drifted-selected-record.json'
+                        elif fault == 'generation-at-poll':
+                            owner.facts['release_generation'] += 1
+                        return None if fault == 'live' else 7 if fault == 'nonzero' else False if fault == 'bool-zero' else 0
+
+                    def close_original(handle):
+                        self.assertEqual(handle, 77)
+                        self.assertFalse(owner.facts['original_root_terminal'])
+                        self.assertIsNone(owner.facts['original_root_exitcode'])
+                        if fault == 'close-error':
+                            raise update.NativeUpdateError('NU_PROCESS')
+                        if fault == 'close-noop':
+                            return  # Same as close_handle's absent/no-op outcome.
+                        native.handles.remove(handle)
+                        if fault == 'close-drift':
+                            owner.facts['root']['image_sha256'] = '8' * 64
+                        elif fault == 'job-handle-at-close':
+                            owner.job = 99
+                        elif fault == 'job-missing-at-close':
+                            native.handles.remove(88)
+                        elif fault == 'job-name-at-close':
+                            owner.facts['job_name'] = owner.facts['job_name'][:-1] + '6'
+                        elif fault == 'record-sha-at-close':
+                            sealed_before_fault.append(owner._record_path.read_bytes())
+                            owner.facts['original_record_sha256'] = '8' * 64
+
+                    def job_observation(job):
+                        self.assertEqual(job, 88)
+                        counts['job'] += 1
+                        if counts['job'] == 2:
+                            if fault == 'argv-drift-at-job-query':
+                                owner.facts['root']['argv_sha256'] = '8' * 64
+                            elif fault == 'job-handle-at-query':
+                                owner.job = 99
+                            elif fault == 'job-missing-at-query':
+                                native.handles.remove(88)
+                            elif fault == 'runtime-at-query':
+                                owner.facts['runtime_instance'] = '8' * 48
+                        return 0
+
+                    native.exitcode = Mock(side_effect=exit_observation)
+                    native.close_handle = Mock(side_effect=close_original)
+                    native.job_active = Mock(side_effect=job_observation)
+                    private_write = update._replace_private
+
+                    def publish(path, value, limit):
+                        if path == owner._record_path:
+                            publications.append(copy.deepcopy(value))
+                        return private_write(path, value, limit)
+
+                    with patch.object(update, '_replace_private', side_effect=publish):
+                        if fault in ('success', 'live'):
+                            self.assertIsNone(owner.close())
+                        elif fault == 'poll-error':
+                            with self.assertRaises(OSError):
+                                owner.close()
+                        else:
+                            self.assert_code('NU_PROCESS' if fault == 'close-error' else 'NU_BROWSER', owner.close)
+                    self.assertEqual(counts['poll'], 1 if fault in (
+                        'missing-initial', 'job-missing-initial') else 2)
+                    expected_jobs = 2 if fault in ('success', 'live', 'argv-drift-at-job-query',
+                        'job-handle-at-query', 'job-missing-at-query', 'runtime-at-query') else 1
+                    self.assertEqual(counts['job'], expected_jobs)
+                    self.assertEqual([item.args for item in native.job_active.call_args_list],
+                        [(88,)] * expected_jobs)  # Captured job only, including adverse callback drift.
+                    # Membership, close and publication use the SAME existing poll.
+                    self.assertTrue(publications)
+                    self.assertFalse(publications[0]['original_root_terminal'])
+                    self.assertIsNone(publications[0]['original_root_exitcode'])
+                    saved = json.loads(owner._record_path.read_bytes())
+                    if fault == 'success':
+                        self.assertTrue(saved['original_root_terminal'])
+                        self.assertEqual(saved['original_root_exitcode'], 0)
+                        self.assertTrue(saved['eligible'])
+                        native.close_handle.assert_called_once_with(77)
+                    else:
+                        self.assertFalse(any(value['original_root_terminal'] for value in publications))
+                        self.assertIsNone(saved['original_root_exitcode'])
+                        if fault == 'record-sha-at-close':
+                            # The real seal was persisted before this invalid-origin
+                            # mutation. The unchanged validator refuses the later
+                            # uncertain save, so the last valid capsule stays exact.
+                            self.assertEqual(len(sealed_before_fault), 1)
+                            self.assertEqual(owner._record_path.read_bytes(), sealed_before_fault[0])
+                            self.assertTrue(saved['sealed'])
+                            self.assertTrue(saved['eligible'])
+                        elif fault != 'live':
+                            self.assertFalse(saved['eligible'])
+                        if fault in ('live', 'nonzero', 'bool-zero', 'poll-error',
+                                'wrong-handle', 'root-replaced', 'root-drift', 'launch-drift',
+                                'missing-initial', 'missing-at-poll', 'handles-replaced',
+                                'tid-drift', 'profile-drift', 'job-missing-initial',
+                                'job-handle-at-poll', 'job-missing-at-poll',
+                                'record-path-at-poll', 'generation-at-poll'):
+                            native.close_handle.assert_not_called()
+                    for name in ('image', 'birth', 'process', 'wait_zero'):
+                        getattr(native, name).assert_not_called()
+                    native.close.assert_called_once_with(last=owner.job)
+                    self.assertEqual(fixture.protected(), protected)
+                finally:
+                    if owner is not None and not owner._closed:
+                        owner.close()
+                    cap.close()
+
+        # Cross-record zero facts must cover the same full root, including a
+        # later handoff occurrence. Runtime wait, HTTP, protected state and
+        # final job-zero proof remain mandatory even when no browser is reopened.
+        root_fields = ('pid', 'tid', 'created', 'image', 'image_sha256',
+            'argv_sha256', 'browser_profile_sha256')
+        stop_cases = [(fault, field, False) for fault, field in (
+            [(None, None), ('live-job', None), ('missing-proof', None),
+             ('unsealed', None), ('nonzero', None), ('bool-zero', None),
+             ('foreign-record', None)] + [('different-root', field) for field in root_fields])]
+        stop_cases += [('later-witness', None, reverse) for reverse in (False, True)]
+        stop_cases += [('witness-conflict', field, reverse)
+            for field in ('tid', 'image_sha256') for reverse in (False, True)]
+        for fault, changed_field, reverse_rows in stop_cases:
+            with self.subTest(terminal_handoff=fault, root_field=changed_field,
+                    reverse_rows=reverse_rows), \
+                    tempfile.TemporaryDirectory(prefix='ss-terminal-handoff-') as temporary, \
+                    InstalledFixture(Path(temporary) / 'installed') as fixture, updater_adapters(fixture):
+                cap = update.acquire_startup(fixture.startup())
+                try:
+                    update.begin_admission(cap)
+                    protected = fixture.protected()
+                    record = runtime_fixture(fixture)
+                    runtime_raw = canonical(record)
+                    runtime_path = update._runtime_path(cap.installation)
+                    runtime_path.write_bytes(runtime_raw)
+                    intent, intent_raw, unused = transaction_fixture(fixture, cap,
+                        next_release(fixture.origin), stop_runtime_raw=runtime_raw)
+                    current = json.loads(cap._control_raw)
+                    update._cas_control(cap, cap._control_raw, dict(current,
+                        revision=current['revision'] + 1, phase='STOPPING',
+                        transaction_id=intent['transaction_id'],
+                        candidate_release=intent['candidate_release'],
+                        previous_release=current['current_release']))
+                    before = browser_fixture(fixture, record, sealed=True)
+                    auxiliary = copy.deepcopy(before)
+                    auxiliary['root'].update(pid=233, tid=234, created=FILETIME_FIXTURE + 1)
+                    auxiliary.update(launch_pid=233, launch_tid=234,
+                        launch_created=FILETIME_FIXTURE + 1)
+                    auxiliary['handoff_root'] = copy.deepcopy(before['root'])
+                    witness = None
+                    if fault in ('later-witness', 'witness-conflict'):
+                        witness = copy.deepcopy(before)
+                        before.update(original_root_terminal=False, original_root_exitcode=None)
+                        if fault == 'witness-conflict':
+                            if changed_field == 'tid':
+                                witness['root']['tid'] += 1
+                                witness['launch_tid'] = witness['root']['tid']
+                            else:
+                                witness['root'][changed_field] = '8' * 64
+                    if fault == 'missing-proof':
+                        before.update(original_root_terminal=False, original_root_exitcode=None)
+                    elif fault == 'unsealed':
+                        before['sealed'] = False
+                    elif fault == 'nonzero':
+                        before['original_root_exitcode'] = 7
+                    elif fault == 'bool-zero':
+                        before['original_root_exitcode'] = False
+                    elif fault == 'foreign-record':
+                        auxiliary['original_record_sha256'] = '0' * 64
+                    elif fault == 'different-root':
+                        root = auxiliary['handoff_root']
+                        if changed_field in ('pid', 'tid', 'created'):
+                            root[changed_field] += 1
+                        elif changed_field == 'image':
+                            root[changed_field] = str(fixture.root / 'other-inert-browser.exe')
+                        else:
+                            root[changed_field] = '8' * 64
+                    browser_path = update._browser_path(fixture.profile)
+                    browser_path.write_bytes(canonical(before))
+                    owned_rows = [auxiliary] if witness is None else [auxiliary, witness]
+                    if reverse_rows:
+                        owned_rows.reverse()
+                    for index, row in enumerate(owned_rows):
+                        update._browser_aux_path(fixture.profile, record['instance'], index).write_bytes(canonical(row))
+                    http_calls = []
+
+                    def original_process(pid, image, created=None):
+                        if pid != record['pid']:
+                            raise update.NativeUpdateError('NU_PROCESS')
+                        self.assertEqual(image, cap.installation.program)
+                        self.assertIsNone(created)
+                        return 101
+
+                    native = SimpleNamespace(process=Mock(side_effect=original_process),
+                        exitcode=Mock(return_value=None), open_job=Mock(return_value=88),
+                        in_job=Mock(), close_handle=Mock(), wait_zero=Mock(),
+                        job_active=Mock(return_value=1 if fault == 'live-job' else 0))
+
+                    def stop_reply(actual, path, *, stop=False):
+                        self.assertEqual(actual, record)
+                        http_calls.append((path, stop))
+                        if not stop:
+                            return {key: record[key] for key in ('instance', 'version', 'build')} | {'stopping': False}
+                        self.assertEqual(path, '/api/shutdown')
+                        runtime_path.unlink()
+                        after = dict(before, revision=before['revision'] + 1,
+                            original_root_terminal=True, original_root_exitcode=0)
+                        after_raw = canonical(after)
+                        browser_path.write_bytes(after_raw)
+                        rows = update._browser_auxiliaries(fixture.origin, after)
+                        control = json.loads(cap._control_raw)
+                        proof = {'format': update.QUIESCENCE_FORMAT,
+                            'original_record_sha256': digest(fixture.origin.record_raw),
+                            'release_generation': after['release_generation'],
+                            'runtime_instance': record['instance'], 'runtime_sha256': digest(runtime_raw),
+                            'job_name': after['job_name'], 'job_policy': update.JOB_POLICY,
+                            'primary_sha256': digest(after_raw),
+                            'primary_b64': base64.b64encode(after_raw).decode('ascii'),
+                            'auxiliaries': [{'index': row[0], 'sha256': digest(row[3])} for row in rows],
+                            'fence': update._fence_value(fixture.origin, control, cap._control_raw,
+                                'UPDATER_PENDING_PHASE', record['instance'], digest(runtime_raw)),
+                            'job_active_count': 0,
+                            'terminals': [update._terminal_fact(root)
+                                for root in update._expected_roots(after, rows)]}
+                        update._quiescence_path(fixture.profile, record['instance']).write_bytes(canonical(proof))
+                        return {'status': 'stopping'}
+
+                    with patch.object(update, '_runtime_http', side_effect=stop_reply), \
+                            patch.object(update.time, 'monotonic', side_effect=[0, 1]), \
+                            patch.object(update.time, 'sleep') as sleep:
+                        if fault in (None, 'later-witness'):
+                            self.assertIsNone(update._stop_owned(cap, native))
+                        else:
+                            conflict = fault == 'witness-conflict' or (
+                                fault == 'different-root' and changed_field not in ('pid', 'created'))
+                            self.assert_code('NU_PROCESS' if fault == 'missing-proof' or (
+                                fault == 'different-root' and not conflict) else 'NU_BROWSER',
+                                lambda: update._stop_owned(cap, native))
+                    if fault in (None, 'live-job', 'later-witness'):
+                        native.process.assert_called_once_with(record['pid'], cap.installation.program)
+                        native.exitcode.assert_called_once_with(101)
+                        native.wait_zero.assert_called_once_with(101, 119)
+                        native.job_active.assert_called_once_with(88)
+                        self.assertEqual(http_calls, [('/api/runtime', False), ('/api/shutdown', True)])
+                        self.assertFalse(runtime_path.exists())
+                    else:
+                        self.assertEqual(http_calls, [])
+                        native.wait_zero.assert_not_called()
+                        native.job_active.assert_not_called()
+                        self.assertTrue(runtime_path.exists())
+                        if fault == 'missing-proof' or (
+                                fault == 'different-root' and changed_field in ('pid', 'created')):
+                            self.assertEqual(native.process.call_count, 2)
+                        else:
+                            native.process.assert_called_once_with(record['pid'], cap.installation.program)
+                    native.in_job.assert_not_called()
+                    native.close_handle.assert_not_called()
+                    sleep.assert_not_called()
+                    self.assertEqual(fixture.protected(), protected)
+                    self.assertEqual(json.loads(cap._control_raw)['release_generation'], 1)
+                finally:
+                    cap.close()

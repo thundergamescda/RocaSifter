@@ -1392,6 +1392,19 @@ def _browser_shape(value, origin):
     return value
 
 
+def _browser_root_identity(root):
+    _require(type(root) is dict and all(type(key) is str for key in root)
+        and set(root) == {'pid', 'tid', 'created', 'image', 'image_sha256',
+            'argv_sha256', 'browser_profile_sha256'}, 'NU_BROWSER')
+    _require(_integer(root['pid'], 1, 0xffffffff) and _integer(root['tid'], 1, 0xffffffff)
+        and _integer(root['created'], 1, 2 ** 64 - 1)
+        and type(root['image']) is str and bool(root['image'])
+        and all(_hash(root[key]) for key in ('image_sha256', 'argv_sha256',
+            'browser_profile_sha256')), 'NU_BROWSER')
+    return tuple(root[key] for key in ('pid', 'tid', 'created', 'image',
+        'image_sha256', 'argv_sha256', 'browser_profile_sha256'))
+
+
 class BrowserOwner:
     __slots__ = ('origin', 'installation', 'record', 'generation', 'ops', 'job', 'process',
         'facts', '_prior_root', '_pid', '_thread', '_sealed', '_closed', '_record_path',
@@ -1657,13 +1670,67 @@ class BrowserOwner:
                 members = {self.process} if self.process is not None else set()
                 if self._prior_root is not None:
                     members.add(self._prior_root[1])
+                original = None
+                if self.process is not None:
+                    handles = getattr(self.ops, 'handles', None)
+                    _require(type(handles) is set, 'NU_BROWSER')
+                    original = (self.ops, handles, self.facts, self.facts['root'],
+                        self.process, _browser_root_identity(self.facts['root']),
+                        self.job, self._record_path,
+                        tuple(self.facts[key] for key in ('job_name', 'runtime_instance',
+                            'release_generation', 'original_record_sha256')))
+
+                def same_original(*, closed=False):
+                    return (original is not None and self._reuse is True
+                        and self._closed is False and self._sealed is True
+                        and self.ops is original[0]
+                        and getattr(self.ops, 'handles', None) is original[1]
+                        and self.facts is original[2]
+                        and type(self.job) is int and self.job > 0
+                        and self.job == original[6] and original[6] in original[1]
+                        and self._record_path is original[7]
+                        and type(self.facts['job_name']) is str
+                        and type(self.facts['runtime_instance']) is str
+                        and type(self.facts['release_generation']) is int
+                        and type(self.facts['original_record_sha256']) is str
+                        and tuple(self.facts[key] for key in ('job_name', 'runtime_instance',
+                            'release_generation', 'original_record_sha256')) == original[8]
+                        and type(self.process) is int and self.process > 0
+                        and self.process == original[4]
+                        and (original[4] not in original[1] if closed
+                            else original[4] in original[1])
+                        and self.facts['root'] is original[3]
+                        and _browser_root_identity(original[3]) == original[5]
+                        and all(type(self.facts['launch_' + key]) is int
+                            for key in ('pid', 'tid', 'created'))
+                        and tuple(self.facts['launch_' + key]
+                            for key in ('pid', 'tid', 'created')) == original[5][:3])
+
+                if original is not None:
+                    _require(same_original(), 'NU_BROWSER')
+                terminal_original = False
                 for handle in members:
-                    if self.ops.exitcode(handle) is not None:
+                    code = self.ops.exitcode(handle)
+                    if original is not None and handle == original[4]:
+                        _require(same_original(), 'NU_BROWSER')
+                    if code is not None:
+                        _require(type(code) is int and code == 0, 'NU_BROWSER')
                         self.ops.close_handle(handle)
+                        if original is not None and handle == original[4]:
+                            _require(same_original(closed=True), 'NU_BROWSER')
+                            terminal_original = True
                 # Keep the job owned. Query AFTER terminal member references
                 # are released, then durably save this actual final snapshot.
                 # A live member remains live; no wait/close/zero is fabricated.
-                self.facts['job_active_count'] = self.ops.job_active(self.job)
+                if original is not None:
+                    _require(same_original(closed=terminal_original), 'NU_BROWSER')
+                active = (original[0].job_active(original[6]) if original is not None
+                    else self.ops.job_active(self.job))
+                if original is not None:
+                    _require(same_original(closed=terminal_original), 'NU_BROWSER')
+                if terminal_original:
+                    self.facts.update(original_root_terminal=True, original_root_exitcode=0)
+                self.facts['job_active_count'] = active
                 self.facts['revision'] += 1
                 self._save()
         except BaseException as error:
@@ -2054,6 +2121,14 @@ def _stop_owned(cap, ops):
             for key in ('job_name', 'runtime_instance', 'release_generation', 'original_record_sha256')), 'NU_BROWSER')
         auxiliary.append((path, raw))
         owned_records.append(item)
+    # Reject a conflicting full DTO before any browser PID is reopened.
+    _expected_roots(before, [(index, None, item, None)
+        for index, item in enumerate(owned_records[1:])])
+    terminal_roots = tuple(_browser_root_identity(item['root'])
+        for item in owned_records if item['sealed'] is True
+        and item['original_root_terminal'] is True
+        and type(item['original_root_exitcode']) is int
+        and item['original_root_exitcode'] == 0 and item['root'] is not None)
     # A live root is pinned by original birth/image. An already-terminal root
     # requires the original owner's sealed zero-exit record, never PID adoption.
     browser_handles = []
@@ -2064,7 +2139,11 @@ def _stop_owned(cap, ops):
                 continue
             identity = (root['pid'], root['created'], root['image'])
             if terminal:
-                _require(item['original_root_exitcode'] == 0, 'NU_BROWSER')
+                _require(item['sealed'] is True
+                    and type(item['original_root_exitcode']) is int
+                    and item['original_root_exitcode'] == 0, 'NU_BROWSER')
+            root_identity = _browser_root_identity(root)
+            if root_identity in terminal_roots:
                 continue
             if identity not in identities:
                 browser_process = ops.process(root['pid'], Path(root['image']), root['created'])
