@@ -3311,9 +3311,13 @@ class NativeUpdatePureContractTests(unittest.TestCase):
                                 patch.object(update, '_read_browser', wraps=update._read_browser) as browser_reads, \
                                 patch.object(update, '_runtime_http') as http, \
                                 patch.object(update.time, 'sleep') as sleep:
-                            with self.assertRaises(BaseException) as caught:
+                            caught = []
+                            try:
                                 update._stop_owned(cap, native)
-                        error = caught.exception
+                            except BaseException as stopped_error:
+                                caught.append(stopped_error)
+                        self.assertEqual(len(caught), 1)
+                        error = caught[0]
                         self.assertEqual(len(produced), 1)
                         self.assertIs(error, produced[0])  # Original error is re-raised unchanged.
                         if injected is not None:

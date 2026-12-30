@@ -251,13 +251,13 @@ HELPER_PINS = {
     'station_installer.py': '6aec39f920e000b1ac2e694fa5ee4bab3f2e2a6dbace7adb44ef898592fb6bc7',
     'station_native_update.py': 'fdd114eaa0f93bbd62dcda87b80085c35b958513eee846e42d3d936cf934817f',
     'station_windows_shell.py': '4778a3a018b776b6cc4c61fbc7ae62eda657552dc330576d9c7f633fa9ad695a',
-    'tools/prepare_native_update_fixtures.py': '2e8f3b3f104674592a653da67be3b0821a92eedf4e644e4d65823e7d79d34fa2',
+    'tools/prepare_native_update_fixtures.py': '61efd6f30e0eda1c1a0542847630972da93d6fe61722c4a05016aaac79246388',
     'station_browser.py': 'da21fc896df4feb3fb6ade7e1d388da4af44906871b3410b0dafced45c33b1a2',
     'tools/windows_cold_restart_smoke.py': '82474b73b542e752981280b37ae016661e47e15600437b1db58333be7ff127b8',
     'tools/windows_native_installer_smoke.py': 'dd1c0fd986a428ad86a961033c0aa3e60e646c9488391698c67db2b0071124f5',
 }
 _HELPER_CACHE = None
-PREPARER_GO = 'f2f72ba4923877b281e8bbcc1e25a43a8cfdb1947442f740869d34e2e7baf007'
+PREPARER_GO = 'e31e00a9dfc42e288ad0ae81ba5276074a73251879350359eff9dd588eee3eec'
 REQUEST_KEYS = frozenset(('format', 'sealed_manifest', 'sealed_manifest_sha256',
     'baseline_archive', 'baseline_archive_sha256', 'baseline_source_root',
     'baseline_acceptance', 'baseline_acceptance_sha256', 'provider_receipt',
